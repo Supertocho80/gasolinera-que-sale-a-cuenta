@@ -1,6 +1,6 @@
 // Contador de repostajes Aleix vs Samuel.
 // Cloudflare Worker + D1. Login por PIN (hash en secrets), token HMAC.
-// Secrets necesarios: TOKEN_SECRET, PIN_SALT, ALEIX_PIN_HASH, SAMUEL_PIN_HASH
+// Secrets necesarios: TOKEN_SECRET, PIN_SALT, ALEIX_PIN_HASH, SAMUEL_PIN_HASH, VERONICA_PIN_HASH
 // ALEIX_PIN_HASH = SHA-256 hex de `${PIN_SALT}:aleix:${pin}` (igual para samuel).
 
 const ALLOWED_ORIGINS = new Set([
@@ -8,7 +8,7 @@ const ALLOWED_ORIGINS = new Set([
   "http://localhost:8000",
   "http://127.0.0.1:8000",
 ]);
-const USERS = new Set(["aleix", "samuel"]);
+const USERS = new Set(["aleix", "samuel", "veronica"]);
 const TOKEN_DAYS = 90;
 
 function corsHeaders(request) {
@@ -139,8 +139,9 @@ async function login(request, env) {
   if (recent && recent.fails >= 5) {
     return json(request, { error: "Demasiados intentos. Espera 15 minutos." }, 429);
   }
-  const expected = username === "aleix" ? env.ALEIX_PIN_HASH : env.SAMUEL_PIN_HASH;
-  const actual = await sha256Hex(`${env.PIN_SALT}:${username}:${pin}`);
+  const expected = env[username.toUpperCase() + "_PIN_HASH"];
+  const salt = env[username.toUpperCase() + "_PIN_SALT"] || env.PIN_SALT;
+  const actual = await sha256Hex(`${salt}:${username}:${pin}`);
   const ok = Boolean(expected) && timingSafeEqual(actual, expected);
   await env.DB.prepare(
     "INSERT INTO login_attempts (username, ip, success) VALUES (?, ?, ?)",

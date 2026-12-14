@@ -5,16 +5,23 @@ var state = {
   cars: [
     { name: "Aleix · Corsa B 1.7 diésel 1998", fuel: "diesel", city: 6.5, hw: 5.0, mixed: 5.5, tank: 46 },
     { name: "Samuel · Astra G 1.6 gasolina 2002", fuel: "gasolina", city: 10, hw: 7, mixed: 8.5, tank: 52 },
-    { name: "Citroën C4 1.6 HDi 110 cv 2010", fuel: "diesel", city: 6, hw: 4.5, mixed: 4.9, tank: 60 },
+    { name: "Verónica · Citroën C4 1.6 HDi 110 cv 2010", fuel: "diesel", city: 6, hw: 4.5, mixed: 4.9, tank: 60 },
     { name: "Mi coche", fuel: "gasolina", city: 8, hw: 6, mixed: 7, tank: 50, custom: true }
   ],
   carIdx: 0,
   discounts: [
-    { label: "Repsol · Waylet", terms: ["REPSOL", "CAMPSA", "PETRONOR"], cents: 10, note: "Saldo Waylet: 10 cént/l en campaña hasta el 10/01/2027 (base 5). Edítalo si cambia." },
-    { label: "bonÀrea", terms: ["BONAREA"], cents: 0, note: "Sin descuento de socio verificado; su surtidor ya es de los más bajos." },
-    { label: "Costco", terms: ["COSTCO"], cents: 0, note: "El precio publicado es el de socio. Si no eres socio, pon un valor negativo como recargo." },
-    { label: "Family Cash", terms: ["FAMILY"], cents: 0, note: "Sin descuento de socio verificado. Edítalo si te descuentan por ser socio." },
-    { label: "Ballenoil", terms: ["BALLENOIL"], cents: 0, note: "Sin descuento verificado; edítalo si tienes alguno." }
+    { label: "Repsol · Waylet", terms: ["REPSOL", "CAMPSA", "PETRONOR"], type: "cents", value: 10, on: true, note: "Saldo Waylet: 10 cént/l en campaña hasta el 10/01/2027 (base 5). Requiere pagar con Waylet." },
+    { label: "Moeve/Cepsa · gow", terms: ["MOEVE", "CEPSA"], type: "cents", value: 10, on: true, note: "Saldo gow: 10 cént/l en campaña hasta el 31/12/2026 (habitual 5). Requiere registro en Moeve gow." },
+    { label: "BP · miBP", terms: ["BP"], type: "cents", value: 10, on: true, note: "10 cént/l en Regular hasta el 10/01/2027 activando la oferta en miBP (15 en Ultimate)." },
+    { label: "Carrefour · Club", terms: ["CARREFOUR"], type: "percent", value: 8, on: true, note: "8 % en ChequeAhorro para socios del Club Carrefour. No es descuento en surtidor: se gasta en compras Carrefour." },
+    { label: "Shell/DISA · Mi Energía", terms: ["SHELL", "DISA"], type: "cents", value: 3, on: true, note: "3 cént/l en carburantes básicos (5 en V-Power/DISAmax) con Mi Energía DISA." },
+    { label: "Galp · Mundo Galp", terms: ["GALP"], type: "cents", value: 0, on: true, note: "Sin descuento general: solo campañas e invitaciones (hasta 15 cént/l en un repostaje). Ponlo si tienes una activa." },
+    { label: "Avia · Club Avia", terms: ["AVIA"], type: "percent", value: 2, on: true, note: "2 % en carburante en Eurovales con Club Avia gratuito." },
+    { label: "Alcampo", terms: ["ALCAMPO"], type: "cents", value: 0, on: true, note: "Sin descuento de socio verificado; su precio de surtidor ya es bajo." },
+    { label: "bonÀrea", terms: ["BONAREA"], type: "cents", value: 0, on: true, note: "Sin descuento de socio verificado; su surtidor ya es de los más bajos." },
+    { label: "Costco", terms: ["COSTCO"], type: "cents", value: 0, on: true, note: "El precio publicado es el de socio. Si no eres socio, pon un valor negativo como recargo." },
+    { label: "Family Cash", terms: ["FAMILY"], type: "cents", value: 0, on: true, note: "Sin descuento de socio verificado. Edítalo si te descuentan por ser socio." },
+    { label: "Ballenoil / Plenoil / Petroprix", terms: ["BALLENOIL", "PLENOIL", "PLENERGY", "PETROPRIX"], type: "cents", value: 0, on: true, note: "Low-cost sin descuento general: el precio bajo ya va en el surtidor." }
   ],
   mode: "euros", amount: 50, radiusKm: 15,
   origin: { lat: HOME.lat, lon: HOME.lon, label: HOME.label, manual: false },
@@ -315,7 +322,11 @@ function compute() {
     var reach = dest ? corridorKm(s.lat, s.lon, o, dest) : haversineKm(o.lat, o.lon, s.lat, s.lon);
     if (reach > state.radiusKm) return;
     var disc = discountFor(s.rotulo);
-    var eff = Math.max(0.01, pump - (disc ? disc.cents / 100 : 0));
+    var eff = pump;
+    if (disc && disc.on && disc.value) {
+      eff = disc.type === "percent" ? pump * (1 - disc.value / 100) : pump - disc.value / 100;
+    }
+    eff = Math.max(0.01, eff);
     var straightExtra = dest
       ? Math.max(0, haversineKm(o.lat, o.lon, s.lat, s.lon) + haversineKm(s.lat, s.lon, dest.lat, dest.lon) - haversineKm(o.lat, o.lon, dest.lat, dest.lon))
       : 2 * haversineKm(o.lat, o.lon, s.lat, s.lon);
@@ -404,7 +415,7 @@ function render(list, nearest, direct) {
 
   $("status").innerHTML = "Desde <b>" + esc(o.label) + "</b>" +
     (dest ? " hacia <b>" + esc(dest.label) + "</b> (solo cuenta el desvío" +
-      (direct && direct.road ? "; ruta directa " + fmt(direct.km, 1) + " km" : "") + ")"
+      (direct && direct.road ? "; ruta directa " + fmt(direct.km, 2) + " km" : "") + ")"
       : " (ida y vuelta)") +
     " · " + (c.fuel === "diesel" ? "Diésel" : "Gasolina 95") + " · " +
     (state.mode === "euros" ? fmt(state.amount, 0) + " €" : fmt(state.amount, 0) + " l") +
@@ -413,10 +424,10 @@ function render(list, nearest, direct) {
   var html = list.map(function (cand, i) {
     var s = cand.s, winner = i === 0;
     var priceHtml = "";
-    if (cand.disc && cand.disc.cents !== 0) {
+    if (cand.disc && cand.disc.on && cand.disc.value !== 0) {
       priceHtml = '<div class="pump">' + fmt(cand.pump, 3) + ' €/l</div>' +
         '<div class="price">' + fmt(cand.eff, 3) + ' <small>€/l</small></div>' +
-        '<span class="badge">' + esc(cand.disc.label) + " " + (cand.disc.cents > 0 ? "−" : "+") + fmt(Math.abs(cand.disc.cents), 0) + ' cént/l</span>';
+         '<span class="badge">' + esc(cand.disc.label) + " " + (cand.disc.value > 0 ? "−" : "+") + fmt(Math.abs(cand.disc.value), 0) + (cand.disc.type === "percent" ? " %" : " cént/l") + "</span>";
     } else {
       priceHtml = '<div class="price">' + fmt(cand.eff, 3) + ' <small>€/l</small></div>';
     }
@@ -425,8 +436,8 @@ function render(list, nearest, direct) {
     var stats, saving = "";
     if (state.mode === "euros") {
       stats =
-        stat(fmt(cand.litresGot, 1) + " l", "te llevas") +
-        stat(fmt(cand.net, 1) + " l", "netos tras el viaje") +
+        stat(fmt(cand.litresGot, 2) + " l", "te llevas") +
+        stat(fmt(cand.net, 2) + " l", "netos tras el viaje") +
         stat(cand.netPrice ? fmt(cand.netPrice, 3) + " €/l" : "—", "precio neto real");
       var diffL = cand.net - ref.net;
       if (cand !== ref) {
@@ -451,11 +462,11 @@ function render(list, nearest, direct) {
 
     var mixLine;
     if (cand.mix.road) {
-      mixLine = (dest ? "Desvío" : "Ida y vuelta") + ": <b>" + fmt(cand.extraKm, 1) + " km</b> por carretera (" +
-        fmt(cand.mix.cityKm, 1) + " km ciudad · " + fmt(cand.mix.hwKm, 1) + " km autovía en la ruta) · " +
-        "consumo aplicado <b>" + fmt(cand.appliedCons, 1) + " l/100 km</b> · viaje <b>" + fmt(cand.tripFuel, 1) + " l</b> (con 0,5 l de margen)";
+      mixLine = (dest ? "Desvío" : "Ida y vuelta") + ": <b>" + fmt(cand.extraKm, 2) + " km</b> por carretera (" +
+        fmt(cand.mix.cityKm, 2) + " km ciudad · " + fmt(cand.mix.hwKm, 2) + " km autovía en la ruta) · " +
+        "consumo aplicado <b>" + fmt(cand.appliedCons, 2) + " l/100 km</b> · viaje <b>" + fmt(cand.tripFuel, 2) + " l</b> (con 0,5 l de margen)";
     } else {
-      mixLine = "Distancia estimada en línea recta: <b>" + fmt(cand.extraKm, 1) + " km</b> · viaje <b>" + fmt(cand.tripFuel, 1) + " l</b> (con 0,5 l de margen)";
+      mixLine = "Distancia estimada en línea recta: <b>" + fmt(cand.extraKm, 2) + " km</b> · viaje <b>" + fmt(cand.tripFuel, 2) + " l</b> (con 0,5 l de margen)";
     }
     return '<article class="station' + (winner ? " winner" : "") + '">' +
       '<div class="st-top"><div class="rank">' + (i + 1) + '</div>' +
@@ -478,8 +489,8 @@ function render(list, nearest, direct) {
       "</div>" +
       '<div class="mapwrap" hidden><div class="route-map"></div>' +
       '<div class="map-legend">' +
-      '<span><span class="sw city"></span>Ciudad · ' + fmt(cand.mix.cityKm, 1) + " km · " + fmt(c.city, 1) + " l/100 km</span>" +
-      '<span><span class="sw hw"></span>Autovía / carretera rápida · ' + fmt(cand.mix.hwKm, 1) + " km · " + fmt(c.hw, 1) + " l/100 km</span>" +
+      '<span><span class="sw city"></span>Ciudad · ' + fmt(cand.mix.cityKm, 2) + " km · " + fmt(c.city, 2) + " l/100 km</span>" +
+      '<span><span class="sw hw"></span>Autovía / carretera rápida · ' + fmt(cand.mix.hwKm, 2) + " km · " + fmt(c.hw, 2) + " l/100 km</span>" +
       "</div></div>" +
       "</article>";
   }).join("");
@@ -565,10 +576,10 @@ function renderCars() {
   });
   var c = car();
   $("car-hint").textContent = c.custom
-    ? "Tu coche: " + (c.fuel === "diesel" ? "diésel" : "gasolina 95") + " · urbano " + fmt(c.city, 1) +
-      " · autovía " + fmt(c.hw, 1) + " · mixto " + fmt(c.mixed, 1) + " l/100 km (media) · depósito " + c.tank + " l."
+    ? "Tu coche: " + (c.fuel === "diesel" ? "diésel" : "gasolina 95") + " · urbano " + fmt(c.city, 2) +
+      " · autovía " + fmt(c.hw, 2) + " · mixto " + fmt(c.mixed, 1) + " l/100 km (media) · depósito " + c.tank + " l."
     : "Combustible automático según el coche: " + (c.fuel === "diesel" ? "diésel" : "gasolina 95") +
-      ". Consumo ciudad " + fmt(c.city, 1) + " · autovía " + fmt(c.hw, 1) + " · mixto " + fmt(c.mixed, 1) +
+      ". Consumo ciudad " + fmt(c.city, 2) + " · autovía " + fmt(c.hw, 2) + " · mixto " + fmt(c.mixed, 1) +
       " l/100 km. ¿No es el tuyo? Toca «Mi coche» y pon tus consumos.";
 }
 function syncMyCar() {
@@ -611,13 +622,21 @@ function syncAmount() {
 }
 function renderDiscounts() {
   $("discounts").innerHTML = state.discounts.map(function (d, i) {
-    return '<div class="disc"><div class="lbl"><b>' + esc(d.label) + "</b><small>" + esc(d.note) + "</small></div>" +
-      '<input type="number" step="0.5" min="-30" max="60" value="' + d.cents + '" data-i="' + i + '" aria-label="Descuento ' + esc(d.label) + ' en céntimos por litro"></div>';
+    return '<div class="disc"><div class="lbl"><label><input type="checkbox" data-on="' + i + '"' +
+      (d.on ? " checked" : "") + "> <b>" + esc(d.label) + "</b></label><small>" + esc(d.note) + "</small></div>" +
+      '<span class="disc-val"><input type="number" step="0.5" min="-30" max="60" value="' + d.value + '" data-i="' + i +
+      '" aria-label="Descuento ' + esc(d.label) + '"> ' + (d.type === "percent" ? "%" : "cént/l") + "</span></div>";
   }).join("");
-  Array.prototype.forEach.call($("discounts").querySelectorAll("input"), function (inp) {
+  Array.prototype.forEach.call($("discounts").querySelectorAll("input[data-i]"), function (inp) {
     inp.addEventListener("input", function () {
       var v = parseFloat(inp.value);
-      state.discounts[Number(inp.getAttribute("data-i"))].cents = isFinite(v) ? v : 0;
+      state.discounts[Number(inp.getAttribute("data-i"))].value = isFinite(v) ? v : 0;
+      schedule();
+    });
+  });
+  Array.prototype.forEach.call($("discounts").querySelectorAll("input[data-on]"), function (inp) {
+    inp.addEventListener("change", function () {
+      state.discounts[Number(inp.getAttribute("data-on"))].on = inp.checked;
       schedule();
     });
   });
@@ -668,8 +687,12 @@ function locate(manualClick) {
     if (manualClick) $("route-hint").textContent = "Tu navegador no permite ubicación. Busca tu origen a mano; de momento se usa " + state.origin.label + ".";
     return;
   }
-  navigator.geolocation.getCurrentPosition(function (pos) {
-    if (state.origin.manual && !manualClick) return; // no pisar un origen elegido a mano
+  var btn = $("locate");
+  if (manualClick && btn) { btn.disabled = true; btn.textContent = "Buscando tu ubicación…"; }
+  function done() { if (btn) { btn.disabled = false; btn.textContent = "Mi ubicación"; } }
+  function ok(pos) {
+    done();
+    if (state.origin.manual && !manualClick) return;
     state.origin = {
       lat: pos.coords.latitude, lon: pos.coords.longitude,
       label: "Tu ubicación" + (pos.coords.accuracy ? " (±" + Math.round(pos.coords.accuracy) + " m)" : ""),
@@ -678,15 +701,25 @@ function locate(manualClick) {
     $("origin-input").value = "";
     $("origin-input").placeholder = state.origin.label;
     routeHint(); schedule();
-  }, function () {
+  }
+  function fail(err) {
+    done();
     if (!state.origin.manual) {
       state.origin = { lat: HOME.lat, lon: HOME.lon, label: HOME.label + " (reserva)", manual: false };
       $("origin-input").placeholder = state.origin.label;
     }
     routeHint();
-    $("route-hint").textContent += " No se pudo obtener tu ubicación (permiso denegado o sin señal): se usa la reserva. Puedes buscar tu origen a mano o tocar «Mi ubicación».";
+    $("route-hint").textContent += err && err.code === 1
+      ? " Ubicación denegada: actívala para esta web en los ajustes del navegador y vuelve a tocar «Mi ubicación». De momento se usa la reserva."
+      : " No se pudo obtener tu ubicación (sin señal GPS): se usa la reserva. Prueba otra vez o busca tu origen a mano.";
     schedule();
-  }, { enableHighAccuracy: true, timeout: 9000, maximumAge: 60000 });
+  }
+  navigator.geolocation.getCurrentPosition(ok, function (err) {
+    if (err && err.code === 1) { fail(err); return; }
+    // Reintento sin alta precisión y sin caché: suele rescatar la ubicación en interiores.
+    navigator.geolocation.getCurrentPosition(ok, fail,
+      { enableHighAccuracy: false, timeout: 20000, maximumAge: 0 });
+  }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
 }
 
 /* ---------- Arranque ---------- */

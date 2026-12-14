@@ -188,7 +188,7 @@ function prefillRefuel(cand) {
   else if (/CARREFOUR/.test(rotulo)) $("ref-discount").value = "percent:8";
   else $("ref-discount").value = "none:0";
   var wanted = car().name.indexOf("Samuel") === 0 ? "astra-g"
-    : car().name.indexOf("Citro") === 0 ? "c4-hdi" : "corsa-b";
+    : car().name.indexOf("Verónica") === 0 ? "c4-hdi" : "corsa-b";
   if ([].some.call($("ref-car").options, function (o) { return o.value === wanted; })) {
     $("ref-car").value = wanted;
   }
