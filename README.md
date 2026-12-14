@@ -17,9 +17,9 @@ Spanish version: [README.es.md](README.es.md)
 
 | Piece | Source |
 |---|---|
-| Fuel prices | Ministry Geoportal, official open data, loaded in the browser |
+| Fuel prices | Ministry Geoportal, official open data. A GitHub Actions job refreshes `precios.json` in this repo every 6 hours, so the page loads prices from its own domain instead of depending on CORS or public proxies |
 | Road distance and detour | OSRM routing |
 | City vs motorway consumption | Route segments classified by road type and speed |
 | Directions | Google Maps link with origin, station waypoint and destination |
 
-Single static `index.html`, no build step, no account, nothing saved between visits.
+Static `index.html` plus the generated `precios.json`, no build step, no account, nothing saved between visits.

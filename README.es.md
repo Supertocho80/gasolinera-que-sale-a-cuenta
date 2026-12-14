@@ -17,9 +17,9 @@ Versión en inglés: [README.md](README.md)
 
 | Pieza | Fuente |
 |---|---|
-| Precios de carburante | Geoportal del Ministerio, datos oficiales abiertos, cargados en el navegador |
+| Precios de carburante | Geoportal del Ministerio, datos oficiales abiertos. GitHub Actions actualiza `precios.json` en este repo cada 6 horas, así la página carga los precios desde su propio dominio sin depender de CORS ni de proxies públicos |
 | Distancia por carretera y desvío | Rutas OSRM |
 | Consumo ciudad vs autovía | Tramos de la ruta clasificados por tipo de vía y velocidad |
 | Cómo llegar | Enlace a Google Maps con origen, parada y destino |
 
-Un único `index.html` estático, sin compilación, sin cuenta y sin guardar nada entre visitas.
+Un `index.html` estático más el `precios.json` generado, sin compilación, sin cuenta y sin guardar nada entre visitas.

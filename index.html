@@ -321,27 +321,56 @@ function parseMirror(data) {
 function fetchJson(url, ms) {
   var ctl = ("AbortController" in window) ? new AbortController() : null;
   var t = ctl ? setTimeout(function () { ctl.abort(); }, ms) : null;
+  function done() { if (t) clearTimeout(t); }
+  // El límite cubre también la descarga y el parseo del JSON, no solo las
+  // cabeceras: si no, una conexión que se atasca a mitad deja la página
+  // cargando para siempre.
   return fetch(url, ctl ? { signal: ctl.signal } : {}).then(function (r) {
-    if (t) clearTimeout(t);
     if (!r.ok) throw new Error("HTTP " + r.status);
     return r.json();
-  }, function (e) { if (t) clearTimeout(t); throw e; });
+  }).then(function (data) { done(); return data; },
+          function (e) { done(); throw e; });
+}
+function firstSuccess(attempts) {
+  return new Promise(function (resolve, reject) {
+    var pending = attempts.length, lastError = null;
+    if (!pending) { reject(new Error("sin intentos")); return; }
+    attempts.forEach(function (fn) {
+      fn().then(resolve, function (e) {
+        lastError = e;
+        if (--pending === 0) reject(lastError || new Error("sin datos"));
+      });
+    });
+  });
+}
+function pricesAgeHours(fecha) {
+  var m = String(fecha || "").match(/^(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}):(\d{2})(?::(\d{2}))?)?/);
+  if (!m) return Infinity;
+  var when = new Date(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0));
+  return (Date.now() - when.getTime()) / 3600000;
 }
 function loadPrices() {
   var mirror = "https://brutalmaps.app/gasolina.json";
-  var attempts = [
-    function () { return fetchJson("https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/", 15000).then(parseOfficial); },
-    function () { return fetchJson("https://api.allorigins.win/raw?url=" + encodeURIComponent(mirror), 30000).then(parseMirror); },
-    function () {
-      return fetchJson("https://api.allorigins.win/get?url=" + encodeURIComponent(mirror), 30000).then(function (d) {
-        return parseMirror(JSON.parse(d.contents));
-      });
-    },
-    function () { return fetchJson("https://api.codetabs.com/v1/proxy?quest=" + mirror, 30000).then(parseMirror); }
-  ];
-  var chain = Promise.reject(new Error("inicio"));
-  attempts.forEach(function (fn) { chain = chain.catch(fn); });
-  return chain;
+  function live() {
+    // En paralelo, no en serie: antes los tiempos de espera se sumaban y la
+    // página podía quedarse más de 100 segundos en "Cargando precios…".
+    return firstSuccess([
+      function () { return fetchJson("https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/", 12000).then(parseOfficial); },
+      function () {
+        return fetchJson("https://api.allorigins.win/get?url=" + encodeURIComponent(mirror), 20000).then(function (d) {
+          return parseMirror(JSON.parse(d.contents));
+        });
+      },
+      function () { return fetchJson("https://api.allorigins.win/raw?url=" + encodeURIComponent(mirror), 20000).then(parseMirror); }
+    ]);
+  }
+  // Camino normal: precios.json vive en el mismo dominio que la página
+  // (GitHub Pages) y lo actualiza GitHub Actions. Sin CORS ni proxies.
+  return fetchJson("precios.json", 12000).then(parseMirror).then(function (res) {
+    if (pricesAgeHours(res.fecha) <= 36) return res;
+    // Copia demasiado vieja: intenta en vivo y, si falla, usa la copia.
+    return live().catch(function () { return res; });
+  }, function () { return live(); });
 }
 
 /* ---------- Rutas por carretera (OSRM) ---------- */
