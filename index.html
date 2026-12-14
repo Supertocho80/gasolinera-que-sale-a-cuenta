@@ -6,6 +6,8 @@
 <meta name="color-scheme" content="light dark" />
 <link rel="icon" href="data:," />
 <title>Gasolinera que sale a cuenta</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
 <style>
   :root{
     --bg:#eef2f0; --card:#ffffff; --ink:#14201b; --muted:#5b6b63; --line:#d8e0db;
@@ -32,11 +34,11 @@
   main{max-width:760px;margin:0 auto;padding:16px 14px 40px}
   h1{font-size:1.55rem;line-height:1.15;margin:6px 0 4px;letter-spacing:-.01em}
   .sub{color:var(--muted);margin:0 0 14px;font-size:.95rem;line-height:1.45}
-  .panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px;box-shadow:var(--shadow)}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:16px;box-shadow:var(--shadow)}
   .panel h2{font-size:.82rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 0 10px}
   button,select,input{font:inherit;color:inherit}
   button{min-height:40px;cursor:pointer}
-  .cars{display:grid;grid-template-columns:repeat(auto-fit,minmax(158px,1fr));gap:8px}
+  .cars{display:grid;grid-template-columns:repeat(auto-fit,minmax(158px,1fr));gap:12px}
   .car{border:1.5px solid var(--line);background:var(--card);border-radius:14px;padding:10px 12px;text-align:left;line-height:1.3}
   .car .nm{font-weight:700;font-size:.95rem;display:block}
   .car .meta{color:var(--muted);font-size:.8rem;display:block;margin-top:2px}
@@ -51,8 +53,8 @@
   .mycar .seg button{background:var(--card)}
   .mycar .seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
   .mixed-out{display:flex;align-items:center;min-height:44px;border:1.5px dashed var(--line);border-radius:10px;background:var(--card);padding:8px 10px;font-weight:800;font-size:1.05rem}
-  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-  .row + .row{margin-top:10px}
+  .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+  .row + .row{margin-top:14px}
   label.fld{flex:1 1 200px;display:block}
   label.fld span{display:block;font-size:.8rem;color:var(--muted);margin-bottom:4px;font-weight:600}
   input[type="text"],input[type="number"],select{
@@ -63,11 +65,15 @@
   .btn{border:1.5px solid var(--line);background:var(--chip);border-radius:10px;padding:8px 14px;font-weight:600}
   .btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
   .btn.ghost{background:transparent}
-  .seg{display:flex;border:1.5px solid var(--line);border-radius:12px;overflow:hidden}
-  .seg button{flex:1;border:0;background:var(--card);padding:10px 6px;font-weight:700;min-height:44px}
-  .seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
-  .amount{display:flex;gap:8px;align-items:stretch}
+  .seg{display:flex;gap:12px}
+  .seg button{flex:1;border:1.5px solid var(--line);border-radius:12px;background:var(--card);padding:10px 6px;font-weight:700;min-height:48px}
+  .seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+  .amount{display:flex;gap:12px;align-items:stretch}
   .amount input{flex:1;font-size:1.3rem;font-weight:700;text-align:center}
+  .presets{display:flex;gap:12px;flex-wrap:wrap;margin-top:14px}
+  .preset{flex:1 1 70px;border:1.5px solid var(--accent);background:var(--accent-soft);color:var(--accent);border-radius:12px;padding:10px 6px;font-weight:800;font-size:1.05rem;min-height:52px}
+  .preset:active{transform:scale(.97)}
+  .preset.reset{flex:1 1 110px;border-color:var(--line);background:var(--chip);color:var(--muted);font-size:.92rem}
   input[type="range"]{width:100%;min-height:36px;accent-color:var(--accent)}
   .hint{font-size:.83rem;color:var(--muted);line-height:1.45;margin:8px 0 0}
   .warn{background:var(--amber-soft);color:var(--amber);border-radius:10px;padding:9px 12px;font-size:.88rem;font-weight:600;margin-top:10px;line-height:1.4}
@@ -78,7 +84,7 @@
   .suggest button{display:block;width:100%;text-align:left;border:0;background:var(--card);padding:11px 12px;font-size:.92rem;border-bottom:1px solid var(--line)}
   .suggest button:last-child{border-bottom:0}
   details.panel summary{cursor:pointer;font-weight:700;min-height:36px;display:flex;align-items:center}
-  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
   @media (max-width:560px){.grid2{grid-template-columns:1fr 1fr}}
   .disc{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
   .disc:last-child{border-bottom:0}
@@ -90,7 +96,7 @@
   .results-head .when{font-size:.8rem;color:var(--muted)}
   .refresh{border:1.5px solid var(--accent);background:var(--accent-soft);color:var(--accent);border-radius:999px;padding:6px 14px;font-size:.85rem;font-weight:600;min-height:36px}
   .refresh[disabled]{opacity:.55;cursor:wait}
-  .station{background:var(--card);border:1.5px solid var(--line);border-radius:16px;padding:14px;margin-bottom:10px;box-shadow:var(--shadow)}
+  .station{background:var(--card);border:1.5px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px;box-shadow:var(--shadow)}
   .station.winner{border-color:var(--accent);background:linear-gradient(0deg,var(--accent-soft),var(--accent-soft)) ,var(--card)}
   .st-top{display:flex;gap:10px;align-items:flex-start}
   .rank{flex:0 0 auto;width:34px;height:34px;border-radius:50%;background:var(--chip);display:flex;align-items:center;justify-content:center;font-weight:800}
@@ -104,7 +110,7 @@
   .badge{display:inline-block;background:var(--accent);color:var(--accent-ink);font-size:.72rem;font-weight:800;border-radius:999px;padding:2px 8px;margin-top:3px}
   .badge.best{background:var(--amber);color:#fff}
   @media (prefers-color-scheme: dark){.badge.best{color:#2a1a02}}
-  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
   @media (max-width:560px){.stats{grid-template-columns:repeat(3,1fr)}}
   .stat{background:var(--chip);border-radius:10px;padding:8px 9px;line-height:1.25}
   .winner .stat{background:var(--card)}
@@ -114,9 +120,17 @@
   .mix b{color:var(--ink)}
   .saving{font-weight:800;color:var(--accent);margin-top:8px;font-size:.95rem}
   .saving.neg{color:var(--danger)}
-  .go{display:inline-flex;align-items:center;justify-content:center;min-height:44px;margin-top:12px;
+  .actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:14px}
+  .go{display:inline-flex;align-items:center;justify-content:center;min-height:48px;flex:1 1 150px;
       background:var(--accent);color:var(--accent-ink);font-weight:800;text-decoration:none;
-      border-radius:12px;padding:10px 18px;width:100%}
+      border-radius:12px;padding:10px 18px}
+  .map-btn{flex:1 1 150px;border:1.5px solid var(--accent);background:transparent;color:var(--accent);font-weight:800;border-radius:12px;padding:10px 18px;min-height:48px}
+  .mapwrap{margin-top:14px}
+  .route-map{height:300px;border-radius:14px;overflow:hidden;border:1.5px solid var(--line);z-index:0}
+  .map-legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;font-size:.85rem;color:var(--muted);font-weight:600}
+  .map-legend .sw{display:inline-block;width:22px;height:6px;border-radius:3px;vertical-align:middle;margin-right:6px}
+  .sw.city{background:#d97706}
+  .sw.hw{background:#0c7a4d}
   .empty,.loading{padding:26px 16px;text-align:center;color:var(--muted);line-height:1.55}
   .spin{display:inline-block;width:22px;height:22px;border:3px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:sp 0.8s linear infinite;vertical-align:-6px;margin-right:8px}
   @keyframes sp{to{transform:rotate(360deg)}}
@@ -204,10 +218,16 @@
     </div>
     <div class="row">
       <div class="amount" style="flex:1">
-        <input type="number" id="amount" value="50" min="1" step="1" inputmode="decimal" aria-label="Cantidad">
+        <input type="number" id="amount" value="50" min="0" step="1" inputmode="decimal" aria-label="Cantidad">
       </div>
     </div>
-    <input type="range" id="amount-range" min="5" max="120" step="1" value="50" aria-label="Cantidad (deslizador)">
+    <div class="presets" role="group" aria-label="Cantidades como en el surtidor: se van sumando">
+      <button type="button" class="preset" data-add="5">+5 €</button>
+      <button type="button" class="preset" data-add="10">+10 €</button>
+      <button type="button" class="preset" data-add="50">+50 €</button>
+      <button type="button" class="preset reset" id="amount-reset">Reiniciar</button>
+    </div>
+    <input type="range" id="amount-range" min="0" max="200" step="1" value="50" aria-label="Cantidad (deslizador)">
     <p class="hint" id="amount-hint"></p>
     <div class="warn" id="tank-warn" hidden></div>
   </section>
@@ -255,7 +275,7 @@ var state = {
   origin: { lat: HOME.lat, lon: HOME.lon, label: HOME.label, manual: false },
   destination: null,
   stations: null, pricesFecha: "", pricesSource: "", refreshing: false, lastRefreshTry: 0,
-  routeCache: {}, seq: 0
+  routeCache: {}, routeGeoCache: {}, lastList: [], seq: 0
 };
 function car() { return state.cars[state.carIdx]; }
 function $(id) { return document.getElementById(id); }
@@ -493,6 +513,33 @@ function routeMix(points) {
     return mix;
   });
 }
+function routeSegments(points) {
+  // Geometría de la ruta paso a paso, para pintar en el mapa qué tramos
+  // cuentan como ciudad y cuáles como autovía/carretera rápida.
+  var key = points.map(function (p) { return p.lat.toFixed(5) + "," + p.lon.toFixed(5); }).join(";");
+  if (state.routeGeoCache[key]) return Promise.resolve(state.routeGeoCache[key]);
+  var coords = points.map(function (p) { return p.lon + "," + p.lat; }).join(";");
+  var url = "https://router.project-osrm.org/route/v1/driving/" + coords +
+    "?overview=false&steps=true&geometries=geojson";
+  return fetchJson(url, 20000).then(function (data) {
+    var route = data && data.routes && data.routes[0];
+    if (!route) throw new Error("sin ruta");
+    var segments = [];
+    route.legs.forEach(function (leg) {
+      leg.steps.forEach(function (s) {
+        if (!s.geometry || !s.geometry.coordinates || s.geometry.coordinates.length < 2) return;
+        var kind = classifyStep(s.distance, s.duration, s.ref || "");
+        var latlngs = s.geometry.coordinates.map(function (c) { return [c[1], c[0]]; });
+        var last = segments[segments.length - 1];
+        if (last && last.kind === kind) last.latlngs = last.latlngs.concat(latlngs.slice(1));
+        else segments.push({ kind: kind, latlngs: latlngs });
+      });
+    });
+    if (!segments.length) throw new Error("sin geometría");
+    state.routeGeoCache[key] = segments;
+    return segments;
+  });
+}
 function inBatches(items, size, fn) {
   var out = [], i = 0;
   function next() {
@@ -509,6 +556,12 @@ function compute() {
   var c = car(), o = state.origin, dest = state.destination;
   var final = dest || o;
   if (!state.stations) return;
+  if (!(state.amount > 0)) {
+    $("status").textContent = "";
+    $("results").innerHTML = '<div class="empty">Elige cuánto echas: pulsa +5, +10 o +50 como en el surtidor, ' +
+      'o escribe la cantidad a mano.</div>';
+    return;
+  }
   $("status").innerHTML = '<span class="spin"></span>Calculando rutas por carretera…';
   var cands = [];
   state.stations.forEach(function (s) {
@@ -667,9 +720,18 @@ function render(list, nearest, direct) {
       '<div class="pricebox">' + priceHtml + "</div></div>" +
       '<div class="stats">' + stats + "</div>" + saving +
       '<div class="mix">' + mixLine + "</div>" +
+      '<div class="actions">' +
+      '<button type="button" class="map-btn" data-map="' + i + '" aria-expanded="false">Ver ruta en mapa</button>' +
       '<a class="go" href="' + mapsUrl(cand) + '" target="_blank" rel="noopener">Cómo llegar</a>' +
+      "</div>" +
+      '<div class="mapwrap" hidden><div class="route-map"></div>' +
+      '<div class="map-legend">' +
+      '<span><span class="sw city"></span>Ciudad · ' + fmt(cand.mix.cityKm, 1) + " km · " + fmt(c.city, 1) + " l/100 km</span>" +
+      '<span><span class="sw hw"></span>Autovía / carretera rápida · ' + fmt(cand.mix.hwKm, 1) + " km · " + fmt(c.hw, 1) + " l/100 km</span>" +
+      "</div></div>" +
       "</article>";
   }).join("");
+  state.lastList = list;
   $("results").innerHTML = html;
   function stat(b, span) { return '<div class="stat"><b>' + b + "</b><span>" + span + "</span></div>"; }
 }
@@ -679,6 +741,57 @@ function titleCase(s) {
     return s.toLowerCase().replace(/(^|[\s·\-\/])([a-záéíóúñ])/g, function (m, a, b) { return a + b.toUpperCase(); });
   }
   return s;
+}
+
+function toggleRouteMap(btn) {
+  var cand = state.lastList[Number(btn.getAttribute("data-map"))];
+  if (!cand) return;
+  var wrap = btn.closest(".station").querySelector(".mapwrap");
+  if (!wrap.hidden) {
+    wrap.hidden = true;
+    btn.setAttribute("aria-expanded", "false");
+    btn.textContent = "Ver ruta en mapa";
+    return;
+  }
+  wrap.hidden = false;
+  btn.setAttribute("aria-expanded", "true");
+  btn.textContent = "Ocultar mapa";
+  var box = wrap.querySelector(".route-map");
+  if (box._map) { box._map.invalidateSize(); return; }
+  if (!window.L) {
+    box.innerHTML = '<div class="empty">No se ha podido cargar el mapa. Usa «Cómo llegar».</div>';
+    return;
+  }
+  box.innerHTML = '<div class="loading"><span class="spin"></span>Cargando la ruta…</div>';
+  var o = state.origin, dest = state.destination, final = dest || o;
+  routeSegments([o, cand.s, final]).then(function (segments) {
+    box.innerHTML = "";
+    var map = L.map(box, { scrollWheelZoom: false });
+    box._map = map;
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+    }).addTo(map);
+    var bounds = [];
+    segments.forEach(function (seg) {
+      L.polyline(seg.latlngs, {
+        color: seg.kind === "hw" ? "#0c7a4d" : "#d97706",
+        weight: 6, opacity: 0.9
+      }).addTo(map);
+      bounds = bounds.concat(seg.latlngs);
+    });
+    L.circleMarker([o.lat, o.lon], { radius: 8, color: "#1d4ed8", weight: 3, fillColor: "#fff", fillOpacity: 1 })
+      .addTo(map).bindTooltip("Origen: " + o.label);
+    L.circleMarker([cand.s.lat, cand.s.lon], { radius: 9, color: "#0c7a4d", weight: 3, fillColor: "#0c7a4d", fillOpacity: 0.9 })
+      .addTo(map).bindTooltip(titleCase(cand.s.rotulo));
+    if (dest) {
+      L.circleMarker([dest.lat, dest.lon], { radius: 8, color: "#7c3aed", weight: 3, fillColor: "#fff", fillOpacity: 1 })
+        .addTo(map).bindTooltip("Destino: " + dest.label);
+    }
+    map.fitBounds(bounds, { padding: [24, 24] });
+  }).catch(function () {
+    box.innerHTML = '<div class="empty">No se ha podido cargar la ruta ahora mismo. Usa «Cómo llegar».</div>';
+  });
 }
 
 /* ---------- Interfaz ---------- */
@@ -728,14 +841,19 @@ function syncCarEdit() {
 function syncAmount() {
   var c = car(), range = $("amount-range"), input = $("amount");
   if (state.mode === "litros") {
-    range.max = c.tank; range.min = 1;
+    range.max = c.tank; range.min = 0;
     if (state.amount > c.tank) state.amount = c.tank;
-    $("amount-hint").textContent = "Litros a repostar, máximo el depósito de este coche: " + c.tank + " l.";
+    $("amount-hint").textContent = "Como en el surtidor: +5, +10 y +50 se van sumando. También puedes escribir los litros a mano; máximo el depósito: " + c.tank + " l.";
   } else {
-    range.max = 150; range.min = 5;
-    $("amount-hint").textContent = "Euros a echar. Si compraran más litros de los que caben (" + c.tank + " l), se limita al depósito.";
+    range.max = 200; range.min = 0;
+    $("amount-hint").textContent = "Como en el surtidor: +5, +10 y +50 se van sumando (50 + 10 = 60 €). También puedes escribir los euros a mano. Si compraran más litros de los que caben (" + c.tank + " l), se limita al depósito.";
   }
-  input.value = state.amount; range.value = Math.min(Number(range.max), Math.max(Number(range.min), state.amount));
+  if (document.activeElement !== input) input.value = state.amount;
+  range.value = Math.min(Number(range.max), Math.max(Number(range.min), state.amount));
+  var unit = state.mode === "euros" ? " €" : " l";
+  Array.prototype.forEach.call(document.querySelectorAll(".preset[data-add]"), function (btn) {
+    btn.textContent = "+" + btn.getAttribute("data-add") + unit;
+  });
   $("mode-euros").setAttribute("aria-pressed", state.mode === "euros");
   $("mode-litros").setAttribute("aria-pressed", state.mode === "litros");
 }
@@ -877,8 +995,8 @@ function init() {
   });
   $("amount").addEventListener("input", function (e) {
     var v = parseFloat(e.target.value);
-    if (!isFinite(v) || v <= 0) return;
-    state.amount = state.mode === "litros" ? Math.min(v, car().tank) : v;
+    if (!isFinite(v) || v < 0) return;
+    state.amount = state.mode === "litros" ? Math.min(v, car().tank) : Math.min(v, 500);
     $("amount-range").value = Math.min(Number($("amount-range").max), state.amount);
     schedule();
   });
@@ -886,6 +1004,24 @@ function init() {
     state.amount = Number(e.target.value);
     $("amount").value = state.amount;
     schedule();
+  });
+  Array.prototype.forEach.call(document.querySelectorAll(".preset[data-add]"), function (btn) {
+    btn.addEventListener("click", function () {
+      var add = Number(btn.getAttribute("data-add"));
+      var cap = state.mode === "litros" ? car().tank : 500;
+      state.amount = Math.min(cap, (state.amount || 0) + add);
+      syncAmount();
+      schedule();
+    });
+  });
+  $("amount-reset").addEventListener("click", function () {
+    state.amount = 0;
+    syncAmount();
+    schedule();
+  });
+  $("results").addEventListener("click", function (e) {
+    var btn = e.target.closest ? e.target.closest("[data-map]") : null;
+    if (btn) toggleRouteMap(btn);
   });
   $("radius").addEventListener("change", function (e) {
     state.radiusKm = Number(e.target.value); schedule();
