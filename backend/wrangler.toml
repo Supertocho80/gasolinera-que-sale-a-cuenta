@@ -5,4 +5,4 @@ compatibility_date = "2026-12-14"
 [[d1_databases]]
 binding = "DB"
 database_name = "gasolinera-contador"
-database_id = "PONER_ID_DE_D1"
+database_id = "35c872a7-a3aa-4c46-9093-f3c5d35b468b"
