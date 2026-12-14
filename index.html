@@ -1063,12 +1063,29 @@ function renderCounterStats(stats) {
   }).join("");
 }
 function renderCounterHistory(refuels) {
+  var byCar = {};
+  refuels.slice().reverse().forEach(function (r) {
+    var prev = byCar[r.car_id];
+    if (prev && r.odometer_km && prev.odometer_km && r.odometer_km > prev.odometer_km) {
+      r.km_since_prev = r.odometer_km - prev.odometer_km;
+      r.prev_litres = prev.litres;
+      r.prev_total = prev.total_paid;
+    }
+    if (r.odometer_km) byCar[r.car_id] = r;
+  });
   $("counter-history").innerHTML = refuels.length ? refuels.map(function (r) {
+    var interval = r.km_since_prev
+      ? "<br>Con los " + fmt(r.prev_litres, 2) + " l anteriores (" + fmt(r.prev_total, 2) +
+        " €) hizo <b>" + fmt(r.km_since_prev, 0) + " km</b> · " +
+        fmt(r.prev_litres / r.km_since_prev * 100, 2) + " l/100 km · " +
+        fmt(r.prev_total / r.km_since_prev, 3) + " €/km"
+      : "";
     return '<div class="history-item"><b>' + esc(r.car_name) + "</b> · " + esc(r.station_name) +
-      "<br>" + fmt(r.litres, 2) + " l a " + fmt(r.effective_price, 3) + " €/l = <b>" +
+      "<br>Echó " + fmt(r.litres, 2) + " l a " + fmt(r.effective_price, 3) + " €/l = <b>" +
       fmt(r.total_paid, 2) + " €</b>" +
-      (r.odometer_km ? " · " + fmt(r.odometer_km, 0) + " km" : "") +
-      (r.full_tank ? " · lleno" : "") + " · por " + esc(r.created_by) + " · " + esc(r.created_at) +
+      (r.odometer_km ? " · cuentakilómetros " + fmt(r.odometer_km, 0) + " km" : "") +
+      (r.full_tank ? " · lleno" : "") + interval +
+      "<br>por " + esc(r.created_by) + " · " + esc(r.created_at) +
       (r.created_by === counter.user
         ? '<button type="button" class="preset reset" data-delete-ref="' + r.id + '">Borrar</button>' : "") +
       "</div>";
