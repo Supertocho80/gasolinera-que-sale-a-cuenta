@@ -125,6 +125,9 @@
       background:var(--accent);color:var(--accent-ink);font-weight:800;text-decoration:none;
       border-radius:12px;padding:10px 18px}
   .map-btn{flex:1 1 150px;border:1.5px solid var(--accent);background:transparent;color:var(--accent);font-weight:800;border-radius:12px;padding:10px 18px;min-height:48px}
+  .nav-options{display:flex;gap:12px;flex-wrap:wrap;margin-top:12px}
+  .nav-opt{flex:1 1 130px;display:inline-flex;align-items:center;justify-content:center;min-height:48px;border:1.5px solid var(--line);background:var(--chip);color:var(--ink);font-weight:700;text-decoration:none;border-radius:12px;padding:10px 12px;text-align:center}
+  .coords{flex:1 1 100%;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9rem;color:var(--muted);user-select:all;-webkit-user-select:all}
   .mapwrap{margin-top:14px}
   .route-map{height:300px;border-radius:14px;overflow:hidden;border:1.5px solid var(--line);z-index:0}
   .map-legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;font-size:.85rem;color:var(--muted);font-weight:600}
@@ -722,7 +725,13 @@ function render(list, nearest, direct) {
       '<div class="mix">' + mixLine + "</div>" +
       '<div class="actions">' +
       '<button type="button" class="map-btn" data-map="' + i + '" aria-expanded="false">Ver ruta en mapa</button>' +
-      '<a class="go" href="' + mapsUrl(cand) + '" target="_blank" rel="noopener">Cómo llegar</a>' +
+      '<button type="button" class="go" data-go="' + i + '" aria-expanded="false">¿Quieres ir?</button>' +
+      "</div>" +
+      '<div class="nav-options" hidden>' +
+      '<a class="nav-opt" href="' + mapsUrl(cand) + '" target="_blank" rel="noopener">Google Maps</a>' +
+      '<a class="nav-opt" href="https://waze.com/ul?ll=' + s.lat + "," + s.lon + '&navigate=yes" target="_blank" rel="noopener">Waze</a>' +
+      '<button type="button" class="nav-opt" data-copy="' + i + '">Copiar coordenadas</button>' +
+      '<span class="coords">' + s.lat + ", " + s.lon + "</span>" +
       "</div>" +
       '<div class="mapwrap" hidden><div class="route-map"></div>' +
       '<div class="map-legend">' +
@@ -759,7 +768,7 @@ function toggleRouteMap(btn) {
   var box = wrap.querySelector(".route-map");
   if (box._map) { box._map.invalidateSize(); return; }
   if (!window.L) {
-    box.innerHTML = '<div class="empty">No se ha podido cargar el mapa. Usa «Cómo llegar».</div>';
+    box.innerHTML = '<div class="empty">No se ha podido cargar el mapa. Usa «¿Quieres ir?».</div>';
     return;
   }
   box.innerHTML = '<div class="loading"><span class="spin"></span>Cargando la ruta…</div>';
@@ -790,7 +799,7 @@ function toggleRouteMap(btn) {
     }
     map.fitBounds(bounds, { padding: [24, 24] });
   }).catch(function () {
-    box.innerHTML = '<div class="empty">No se ha podido cargar la ruta ahora mismo. Usa «Cómo llegar».</div>';
+    box.innerHTML = '<div class="empty">No se ha podido cargar la ruta ahora mismo. Usa «¿Quieres ir?».</div>';
   });
 }
 
@@ -1020,8 +1029,35 @@ function init() {
     schedule();
   });
   $("results").addEventListener("click", function (e) {
-    var btn = e.target.closest ? e.target.closest("[data-map]") : null;
-    if (btn) toggleRouteMap(btn);
+    if (!e.target.closest) return;
+    var mapBtn = e.target.closest("[data-map]");
+    if (mapBtn) { toggleRouteMap(mapBtn); return; }
+    var goBtn = e.target.closest("[data-go]");
+    if (goBtn) {
+      var opts = goBtn.closest(".station").querySelector(".nav-options");
+      opts.hidden = !opts.hidden;
+      goBtn.setAttribute("aria-expanded", String(!opts.hidden));
+      return;
+    }
+    var copyBtn = e.target.closest("[data-copy]");
+    if (copyBtn) {
+      var cand = state.lastList[Number(copyBtn.getAttribute("data-copy"))];
+      if (!cand) return;
+      var text = cand.s.lat + ", " + cand.s.lon;
+      function done() {
+        copyBtn.textContent = "Copiado ✓";
+        setTimeout(function () { copyBtn.textContent = "Copiar coordenadas"; }, 2500);
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () { copyBtn.textContent = text; });
+      } else {
+        var ta = document.createElement("textarea");
+        ta.value = text; document.body.appendChild(ta); ta.select();
+        try { document.execCommand("copy"); done(); }
+        catch (err) { copyBtn.textContent = text; }
+        document.body.removeChild(ta);
+      }
+    }
   });
   $("radius").addEventListener("change", function (e) {
     state.radiusKm = Number(e.target.value); schedule();
