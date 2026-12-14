@@ -143,7 +143,7 @@ function planStops(cands, totalFuel, opts) {
       want = Math.min(usable, Math.max(0, targetFuel - posFuel));
       if (want <= fuel + 0.01) want = Math.min(usable, fuel + 1); // evita paradas de 0 l
     }
-    var buy = Math.max(0, Math.min(want - fuel, maxPerStop, usable - fuel));
+    var buy = Math.max(0, Math.min(Math.max(want - fuel, opts.minPerStopL || 0), maxPerStop, usable - fuel));
     fuel += buy;
     stops.push({ cand: cand, buy: buy, arriveL: arriveL, leaveL: fuel + opts.reserveL });
     if (buy <= 0.001) break;
@@ -202,7 +202,8 @@ function runPlanner() {
       startL: c.tank * planner.gauge / 100,
       reserveL: c.tank * planner.reserve / 100,
       strategy: planner.strategy,
-      maxPerStopL: maxMode === "litros" && maxVal > 0 ? maxVal : 0
+      maxPerStopL: maxMode === "litros" && maxVal > 0 ? maxVal : 0,
+      minPerStopL: parseFloat($("plan-min").value) || 0
     });
     if (maxMode === "euros" && maxVal > 0) {
       plan = planStops(slim, route.totalFuel, {
@@ -210,7 +211,8 @@ function runPlanner() {
         startL: c.tank * planner.gauge / 100,
         reserveL: c.tank * planner.reserve / 100,
         strategy: planner.strategy,
-        maxPerStopL: 0
+        maxPerStopL: 0,
+        minPerStopL: parseFloat($("plan-min").value) || 0
       });
       plan.stops.forEach(function (st) {
         var capL = maxVal / st.cand.eff;
