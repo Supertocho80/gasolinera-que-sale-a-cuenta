@@ -1,0 +1,8 @@
+name = "gasolinera-contador"
+main = "contador-worker.js"
+compatibility_date = "2026-12-14"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "gasolinera-contador"
+database_id = "PONER_ID_DE_D1"

@@ -128,6 +128,18 @@
   .nav-options{display:flex;gap:12px;flex-wrap:wrap;margin-top:12px}
   .nav-opt{flex:1 1 130px;display:inline-flex;align-items:center;justify-content:center;min-height:48px;border:1.5px solid var(--line);background:var(--chip);color:var(--ink);font-weight:700;text-decoration:none;border-radius:12px;padding:10px 12px;text-align:center}
   .coords{flex:1 1 100%;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9rem;color:var(--muted);user-select:all;-webkit-user-select:all}
+  .counter-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin-top:14px}
+  .counter-grid label{display:block;font-size:.85rem;font-weight:700;margin-bottom:6px}
+  .counter-grid input,.counter-grid select{width:100%;box-sizing:border-box;padding:11px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--chip);color:var(--ink);font:inherit}
+  .counter-actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:16px}
+  .counter-card{border:1.5px solid var(--line);border-radius:16px;padding:16px;margin-top:14px;background:var(--chip)}
+  .counter-card h3{margin:0 0 10px}
+  .counter-nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:12px}
+  .counter-nums b{display:block;font-size:1.15rem}
+  .counter-nums span{color:var(--muted);font-size:.8rem}
+  .history{margin-top:14px;display:grid;gap:10px}
+  .history-item{border-top:1px solid var(--line);padding-top:10px;font-size:.92rem}
+  .history-item button{margin-left:10px}
   .mapwrap{margin-top:14px}
   .route-map{height:300px;border-radius:14px;overflow:hidden;border:1.5px solid var(--line);z-index:0}
   .map-legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;font-size:.85rem;color:var(--muted);font-weight:600}
@@ -248,6 +260,50 @@
   </div>
   <p class="status" id="status"></p>
   <div id="results"><div class="loading"><span class="spin"></span>Cargando precios oficiales…</div></div>
+
+  <section class="panel" id="counter-panel">
+    <h2>Contador de repostajes · Aleix vs Samuel</h2>
+    <p class="hint" id="counter-status">Solo se ve tras iniciar sesión. Nadie más puede añadir repostajes.</p>
+    <div id="counter-login">
+      <div class="counter-grid">
+        <div><label for="counter-user">Usuario</label>
+          <select id="counter-user"><option value="aleix">Aleix</option><option value="samuel">Samuel</option></select></div>
+        <div><label for="counter-pin">PIN</label>
+          <input id="counter-pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="Tu PIN"></div>
+      </div>
+      <div class="counter-actions"><button type="button" class="go" id="counter-login-btn">Entrar</button></div>
+    </div>
+    <div id="counter-app" hidden>
+      <div class="counter-actions">
+        <button type="button" class="preset" data-period="all">Total histórico</button>
+        <button type="button" class="preset" data-period="month">Este mes</button>
+        <button type="button" class="preset reset" id="counter-logout">Salir</button>
+      </div>
+      <div id="counter-stats"></div>
+      <h3>Añadir repostaje</h3>
+      <div class="counter-grid">
+        <div><label for="ref-car">Coche</label><select id="ref-car"></select></div>
+        <div><label for="ref-station">Gasolinera</label><input id="ref-station" type="text" placeholder="Elige una del ranking o escríbela"></div>
+        <div><label for="ref-amount">Importe (€)</label><input id="ref-amount" type="number" min="0" step="0.01" value="40"></div>
+        <div><label for="ref-litres">Litros</label><input id="ref-litres" type="number" min="0" step="0.01"></div>
+        <div><label for="ref-price">Precio surtidor (€/l)</label><input id="ref-price" type="number" min="0" step="0.001"></div>
+        <div><label for="ref-discount">Oferta</label>
+          <select id="ref-discount">
+            <option value="none:0">Sin oferta</option>
+            <option value="cents:10">Repsol Waylet −10 cént/l</option>
+            <option value="percent:8">Carrefour Club 8 % ChequeAhorro</option>
+            <option value="cents:5">Repsol Waylet −5 cént/l</option>
+          </select></div>
+        <div><label for="ref-odo">Cuentakilómetros (km)</label><input id="ref-odo" type="number" min="0" step="1"></div>
+        <div><label for="ref-full">Depósito lleno</label>
+          <select id="ref-full"><option value="0">No</option><option value="1">Sí</option></select></div>
+      </div>
+      <p class="hint" id="ref-preview"></p>
+      <div class="counter-actions"><button type="button" class="go" id="ref-save">Guardar repostaje</button></div>
+      <h3>Últimos repostajes</h3>
+      <div class="history" id="counter-history"></div>
+    </div>
+  </section>
 
   <footer>
     <p><b>Cómo se calcula:</b> para cada gasolinera se mide la ruta por carretera desde tu origen exacto (ida y vuelta, o solo el desvío si pones destino). Cada tramo gasta según sea ciudad o autovía, con los consumos de tu coche, y se suma medio litro de margen. En modo euros gana quien más litros netos te deja; en modo litros, quien menos te cuesta en total.</p>
@@ -731,6 +787,7 @@ function render(list, nearest, direct) {
       '<a class="nav-opt" href="' + mapsUrl(cand) + '" target="_blank" rel="noopener">Google Maps</a>' +
       '<a class="nav-opt" href="https://waze.com/ul?ll=' + s.lat + "," + s.lon + '&navigate=yes" target="_blank" rel="noopener">Waze</a>' +
       '<button type="button" class="nav-opt" data-copy="' + i + '">Copiar coordenadas</button>' +
+      '<button type="button" class="nav-opt" data-register="' + i + '">Registrar repostaje</button>' +
       '<span class="coords">' + s.lat + ", " + s.lon + "</span>" +
       "</div>" +
       '<div class="mapwrap" hidden><div class="route-map"></div>' +
@@ -947,6 +1004,173 @@ function locate(manualClick) {
 }
 
 /* ---------- Arranque ---------- */
+/* ---------- Contador de repostajes (Cloudflare) ---------- */
+var COUNTER_API = ""; // URL del Worker, se rellena al desplegar
+var counter = { token: localStorage.getItem("counter-token") || "",
+  user: localStorage.getItem("counter-user") || "", period: "all", cars: [] };
+
+function counterFetch(path, opts) {
+  opts = opts || {};
+  opts.headers = Object.assign({ "Content-Type": "application/json" }, opts.headers || {});
+  if (counter.token) opts.headers.Authorization = "Bearer " + counter.token;
+  return fetch(COUNTER_API + path, opts).then(function (r) {
+    return r.json().catch(function () { return {}; }).then(function (data) {
+      if (!r.ok) throw new Error(data.error || ("Error " + r.status));
+      return data;
+    });
+  });
+}
+function refDiscount() {
+  var parts = $("ref-discount").value.split(":");
+  return { type: parts[0], value: Number(parts[1] || 0) };
+}
+function refEffective() {
+  var pump = Number($("ref-price").value || 0), d = refDiscount();
+  if (d.type === "cents") return pump - d.value / 100;
+  if (d.type === "percent") return pump * (1 - d.value / 100);
+  return pump;
+}
+function refPreview() {
+  var litres = Number($("ref-litres").value || 0), eff = refEffective();
+  $("ref-preview").textContent = litres > 0 && eff > 0
+    ? "Precio efectivo " + fmt(eff, 3) + " €/l · total " + fmt(litres * eff, 2) + " €"
+    : "Elige una gasolinera del ranking con «Registrar repostaje» o rellena precio e importe.";
+}
+function syncRefFromAmount() {
+  var eff = refEffective(), amount = Number($("ref-amount").value || 0);
+  if (eff > 0 && amount > 0) $("ref-litres").value = (amount / eff).toFixed(2);
+  refPreview();
+}
+function syncRefFromLitres() {
+  var eff = refEffective(), litres = Number($("ref-litres").value || 0);
+  if (eff > 0 && litres > 0) $("ref-amount").value = (litres * eff).toFixed(2);
+  refPreview();
+}
+function renderCounterStats(stats) {
+  $("counter-stats").innerHTML = stats.map(function (s) {
+    function num(v, unit, label) {
+      return "<div><b>" + (v === null || v === undefined ? "—" : fmt(v, unit === "€/km" ? 3 : 2) + " " + unit) +
+        "</b><span>" + label + "</span></div>";
+    }
+    return '<div class="counter-card"><h3>' + esc(s.name) + "</h3>" +
+      '<div class="counter-nums">' +
+      num(s.total_eur, "€", "gastado") + num(s.total_litres, "l", "echados") +
+      num(s.km_driven, "km", "recorridos") + num(s.eur_per_km, "€/km", "coste por km") +
+      num(s.litres_per_100km, "l/100", "consumo aprox.") + num(s.avg_price, "€/l", "precio medio") +
+      num(s.total_savings, "€", "ahorrado con ofertas") +
+      "<div><b>" + s.refuels + "</b><span>repostajes</span></div>" +
+      "</div></div>";
+  }).join("");
+}
+function renderCounterHistory(refuels) {
+  $("counter-history").innerHTML = refuels.length ? refuels.map(function (r) {
+    return '<div class="history-item"><b>' + esc(r.car_name) + "</b> · " + esc(r.station_name) +
+      "<br>" + fmt(r.litres, 2) + " l a " + fmt(r.effective_price, 3) + " €/l = <b>" +
+      fmt(r.total_paid, 2) + " €</b>" +
+      (r.odometer_km ? " · " + fmt(r.odometer_km, 0) + " km" : "") +
+      (r.full_tank ? " · lleno" : "") + " · por " + esc(r.created_by) + " · " + esc(r.created_at) +
+      (r.created_by === counter.user
+        ? '<button type="button" class="preset reset" data-delete-ref="' + r.id + '">Borrar</button>' : "") +
+      "</div>";
+  }).join("") : '<p class="hint">Todavía no hay repostajes.</p>';
+}
+function loadCounter() {
+  if (!COUNTER_API) {
+    $("counter-status").textContent = "Contador construido, pendiente de conectar la cuenta gratuita de Cloudflare para desplegarlo.";
+    $("counter-login-btn").disabled = true;
+    return;
+  }
+  if (!counter.token) return;
+  Promise.all([
+    counterFetch("/cars"),
+    counterFetch("/stats?period=" + counter.period),
+    counterFetch("/refuels")
+  ]).then(function (res) {
+    counter.cars = res[0].cars;
+    $("ref-car").innerHTML = counter.cars.map(function (c) {
+      return '<option value="' + esc(c.id) + '">' + esc(c.name) + "</option>";
+    }).join("");
+    renderCounterStats(res[1].stats);
+    renderCounterHistory(res[2].refuels);
+    $("counter-login").hidden = true;
+    $("counter-app").hidden = false;
+    $("counter-status").textContent = "Hola, " + counter.user + ". Puedes añadir repostajes a cualquier coche dado de alta.";
+  }).catch(function (err) {
+    if (/Inicia sesión/.test(err.message)) {
+      counter.token = ""; localStorage.removeItem("counter-token");
+      $("counter-login").hidden = false; $("counter-app").hidden = true;
+    }
+    $("counter-status").textContent = err.message;
+  });
+}
+function initCounter() {
+  $("counter-login-btn").addEventListener("click", function () {
+    counterFetch("/login", { method: "POST", body: JSON.stringify({
+      username: $("counter-user").value, pin: $("counter-pin").value }) })
+      .then(function (data) {
+        counter.token = data.token; counter.user = data.username;
+        localStorage.setItem("counter-token", data.token);
+        localStorage.setItem("counter-user", data.username);
+        $("counter-pin").value = "";
+        loadCounter();
+      }).catch(function (err) { $("counter-status").textContent = err.message; });
+  });
+  $("counter-logout").addEventListener("click", function () {
+    counter.token = ""; counter.user = "";
+    localStorage.removeItem("counter-token"); localStorage.removeItem("counter-user");
+    $("counter-app").hidden = true; $("counter-login").hidden = false;
+    $("counter-status").textContent = "Solo se ve tras iniciar sesión. Nadie más puede añadir repostajes.";
+  });
+  document.querySelectorAll("[data-period]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      counter.period = btn.getAttribute("data-period"); loadCounter();
+    });
+  });
+  ["ref-amount", "ref-price", "ref-discount"].forEach(function (id) {
+    $(id).addEventListener("input", syncRefFromAmount);
+    $(id).addEventListener("change", syncRefFromAmount);
+  });
+  $("ref-litres").addEventListener("input", syncRefFromLitres);
+  $("ref-save").addEventListener("click", function () {
+    var d = refDiscount();
+    counterFetch("/refuels", { method: "POST", body: JSON.stringify({
+      car_id: $("ref-car").value, station_name: $("ref-station").value,
+      litres: Number($("ref-litres").value), pump_price: Number($("ref-price").value),
+      discount_type: d.type, discount_value: d.value,
+      odometer_km: $("ref-odo").value === "" ? null : Number($("ref-odo").value),
+      full_tank: $("ref-full").value === "1" }) })
+      .then(function () { $("counter-status").textContent = "Repostaje guardado ✓"; loadCounter(); })
+      .catch(function (err) { $("counter-status").textContent = err.message; });
+  });
+  $("counter-history").addEventListener("click", function (e) {
+    var btn = e.target.closest ? e.target.closest("[data-delete-ref]") : null;
+    if (!btn) return;
+    counterFetch("/refuels/" + btn.getAttribute("data-delete-ref"), { method: "DELETE" })
+      .then(loadCounter)
+      .catch(function (err) { $("counter-status").textContent = err.message; });
+  });
+  loadCounter();
+  refPreview();
+}
+function prefillRefuel(cand) {
+  $("ref-station").value = titleCase(cand.s.rotulo) + " · " + titleCase(cand.s.direccion || "");
+  $("ref-price").value = cand.pump.toFixed(3);
+  var rotulo = (cand.s.rotulo || "").toUpperCase();
+  if (/REPSOL|CAMPSA|PETRONOR/.test(rotulo)) $("ref-discount").value = "cents:10";
+  else if (/CARREFOUR/.test(rotulo)) $("ref-discount").value = "percent:8";
+  else $("ref-discount").value = "none:0";
+  var wanted = car().name.indexOf("Samuel") === 0 ? "astra-g"
+    : car().name.indexOf("Citro") === 0 ? "c4-hdi" : "corsa-b";
+  if ([].some.call($("ref-car").options, function (o) { return o.value === wanted; })) {
+    $("ref-car").value = wanted;
+  }
+  syncRefFromAmount();
+  $("counter-panel").scrollIntoView({ behavior: "smooth" });
+  if (!counter.token) {
+    $("counter-status").textContent = "Inicia sesión para guardar este repostaje.";
+  }
+}
+
 function init() {
   renderCars(); syncCarEdit(); syncMyCar(); syncAmount(); renderDiscounts(); routeHint();
   $("origin-input").placeholder = state.origin.label;
@@ -1039,6 +1263,12 @@ function init() {
       goBtn.setAttribute("aria-expanded", String(!opts.hidden));
       return;
     }
+    var regBtn = e.target.closest("[data-register]");
+    if (regBtn) {
+      var rcand = state.lastList[Number(regBtn.getAttribute("data-register"))];
+      if (rcand) prefillRefuel(rcand);
+      return;
+    }
     var copyBtn = e.target.closest("[data-copy]");
     if (copyBtn) {
       var cand = state.lastList[Number(copyBtn.getAttribute("data-copy"))];
@@ -1083,6 +1313,7 @@ function init() {
   });
   setInterval(maybeAutoRefresh, 5 * 60000);
 
+  initCounter();
   locate(false);
   state.lastRefreshTry = Date.now();
   loadPrices(false).then(function (res) {
