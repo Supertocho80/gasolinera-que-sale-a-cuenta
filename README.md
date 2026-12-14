@@ -7,7 +7,9 @@ Official fuel prices from the Spanish Ministry (Geoportal de Gasolineras) are ra
 - Pick a preset car or enter your own city/motorway consumption and tank size.
 - Origin is detected, destination is optional: with a destination only the detour off your route counts.
 - Pump price and discounted price are both shown, discounts are editable.
-- Directions open in Google Maps with the station as a stop.
+- Amount presets like a petrol pump (+5, +10, +50 add up), plus manual entry.
+- Each station can show its route on a map, with city segments in amber and motorway/fast-road segments in green.
+- "¿Quieres ir?" opens Google Maps (station as a stop), Waze, or copies the coordinates for any other app.
 
 Live page: https://supertocho80.github.io/gasolinera-que-sale-a-cuenta/
 

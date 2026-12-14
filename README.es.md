@@ -7,7 +7,9 @@ Los precios oficiales del Ministerio (Geoportal de Gasolineras) se ordenan por *
 - Elige un coche predefinido o pon tu consumo urbano, tu consumo en autovía y tu depósito.
 - El origen se detecta y el destino es opcional: con destino solo cuenta el desvío sobre tu ruta.
 - Se ven el precio de surtidor y el precio con descuento, y los descuentos son editables.
-- El botón de cómo llegar abre Google Maps con la gasolinera como parada.
+- Cantidades como en el surtidor (+5, +10 y +50 se van sumando), además de entrada manual.
+- Cada gasolinera puede mostrar su ruta en un mapa, con los tramos de ciudad en ámbar y los de autovía/carretera rápida en verde.
+- «¿Quieres ir?» abre Google Maps (gasolinera como parada), Waze, o copia las coordenadas para cualquier otra app.
 
 Página en vivo: https://supertocho80.github.io/gasolinera-que-sale-a-cuenta/
 
