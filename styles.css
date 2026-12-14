@@ -147,3 +147,15 @@
   @media (prefers-reduced-motion: reduce){.spin{animation:none}}
   footer{color:var(--muted);font-size:.8rem;line-height:1.6;margin-top:22px}
   footer a{color:var(--accent)}
+
+  .check{display:flex;align-items:center;gap:8px;margin-top:12px;font-weight:600}
+  .check input{width:20px;height:20px;accent-color:var(--accent)}
+  .plan-stop{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:10px;line-height:1.5}
+  .plan-stop small{color:var(--muted)}
+  .warn-stop{border-color:var(--danger);color:var(--danger)}
+  .plan-nav{margin-top:14px}
+  dialog#history-modal{border:none;border-radius:20px;padding:22px;width:min(680px,calc(100vw - 32px));max-height:90vh;overflow:auto;background:var(--card);color:var(--ink)}
+  dialog#history-modal::backdrop{background:rgba(0,0,0,.55)}
+  .history-svg{width:100%;height:auto;display:block}
+  .history-svg .grid{stroke:var(--line);stroke-width:1}
+  .history-svg .axis{fill:var(--muted);font-size:12px}

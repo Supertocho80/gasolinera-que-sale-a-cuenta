@@ -112,6 +112,7 @@ function parseDavito(data) {
     var lat = f[col.lat], lon = f[col.lon];
     if (!isFinite(lat) || !isFinite(lon)) return;
     out.push({
+      id: f[col.id],
       rotulo: f[col.rotulo] || "Sin rótulo", direccion: f[col.direccion] || "",
       municipio: f[col.localidad] || "", horario: f[col.horario] || "",
       lat: lat, lon: lon,
@@ -485,6 +486,7 @@ function render(list, nearest, direct) {
       '<div class="mix">' + mixLine + "</div>" +
       '<div class="actions">' +
       '<button type="button" class="map-btn" data-map="' + i + '" aria-expanded="false">Ver ruta en mapa</button>' +
+      '<button type="button" class="map-btn" data-history="' + i + '">Precio histórico</button>' +
       '<button type="button" class="go" data-go="' + i + '" aria-expanded="false">¿Quieres ir?</button>' +
       "</div>" +
       '<div class="nav-options" hidden>' +
@@ -815,6 +817,12 @@ function init() {
     if (!e.target.closest) return;
     var mapBtn = e.target.closest("[data-map]");
     if (mapBtn) { toggleRouteMap(mapBtn); return; }
+    var histBtn = e.target.closest("[data-history]");
+    if (histBtn) {
+      var hcand = state.lastList[Number(histBtn.getAttribute("data-history"))];
+      if (hcand && window.openHistory) openHistory(hcand);
+      return;
+    }
     var goBtn = e.target.closest("[data-go]");
     if (goBtn) {
       var opts = goBtn.closest(".station").querySelector(".nav-options");
@@ -873,6 +881,7 @@ function init() {
   setInterval(maybeAutoRefresh, 5 * 60000);
 
   initCounter();
+  if (window.initPlanner) initPlanner();
   locate(false);
   state.lastRefreshTry = Date.now();
   loadPrices(false).then(function (res) {
