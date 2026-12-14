@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Actualiza precios.json con los precios oficiales de carburante.
 
-La página de GitHub Pages no puede depender de llamar al Ministerio desde el
-navegador: esa API no ofrece CORS utilizable para este origen y los proxies
-públicos son lentos o inestables. Por eso este script se ejecuta en GitHub
-Actions y deja una copia compacta en el propio repositorio, que la página
-carga desde su mismo dominio.
+La página pide los precios en directo desde el navegador a la API pública de
+davito.es (CORS abierto, descarga del Ministerio cada 30 minutos), porque el
+Ministerio no deja leer su API desde otro dominio. Este script mantiene en el
+repositorio una copia de respaldo por si esa API no responde, refrescada por
+GitHub Actions cada 6 horas.
 
 Formato de cada estación (el que espera index.html):
 [lat, lon, provincia, rótulo, municipio, dirección, horario,
@@ -16,11 +16,18 @@ import json
 import os
 import sys
 import urllib.request
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 MINISTERIO = (
+    "https://energia.serviciosmin.gob.es/ServiciosRESTCarburantes/"
+    "PreciosCarburantes/EstacionesTerrestres/"
+)
+MINISTERIO_ANTIGUO = (
     "https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/"
     "PreciosCarburantes/EstacionesTerrestres/"
 )
+DAVITO = "https://davito.es/api/gasolineras/v1/compacto?combustibles=gasolina95,diesel"
 ESPEJO = "https://brutalmaps.app/gasolina.json"
 SALIDA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "precios.json")
 
@@ -78,6 +85,34 @@ def desde_espejo(datos):
     return {"fecha": datos.get("fecha") or "", "estaciones": estaciones}
 
 
+def desde_davito(datos):
+    columnas = {nombre: i for i, nombre in enumerate(datos.get("columnas") or [])}
+    estaciones = []
+    for f in datos.get("filas") or []:
+        lat, lon = numero(f[columnas["lat"]]), numero(f[columnas["lon"]])
+        if lat is None or lon is None:
+            continue
+        estaciones.append(
+            [
+                lat,
+                lon,
+                "",
+                f[columnas["rotulo"]] or "Sin rótulo",
+                f[columnas["localidad"]] or "",
+                f[columnas["direccion"]] or "",
+                f[columnas["horario"]] or "",
+                milesimas(f[columnas["gasolina95"]]),
+                None,
+                milesimas(f[columnas["diesel"]]),
+            ]
+        )
+    fecha = ""
+    if datos.get("datos_actualizados"):
+        momento = datetime.fromisoformat(datos["datos_actualizados"])
+        fecha = momento.astimezone(ZoneInfo("Europe/Madrid")).strftime("%d/%m/%Y %H:%M:%S")
+    return {"fecha": fecha, "estaciones": estaciones}
+
+
 def validar(datos, fuente):
     if not datos.get("fecha"):
         raise ValueError(f"{fuente}: falta la fecha")
@@ -90,6 +125,8 @@ def main():
     errores = []
     for fuente, url, convertir in (
         ("Ministerio", MINISTERIO, desde_ministerio),
+        ("Ministerio (dominio antiguo)", MINISTERIO_ANTIGUO, desde_ministerio),
+        ("API de davito.es", DAVITO, desde_davito),
         ("espejo de datos oficiales", ESPEJO, desde_espejo),
     ):
         try:
@@ -100,6 +137,24 @@ def main():
     else:
         print("No se pudieron actualizar los precios: " + " | ".join(errores), file=sys.stderr)
         return 1
+
+    # Si los precios no han cambiado, no reescribir solo por la fecha: así el
+    # workflow no genera un commit sin cambios reales. La fecha se
+    # refresca como mucho cada 6 horas si todo sigue igual.
+    try:
+        with open(SALIDA, encoding="utf-8") as f:
+            anterior = json.load(f)
+    except (OSError, ValueError):
+        anterior = None
+    if anterior and anterior.get("estaciones") == datos["estaciones"]:
+        try:
+            antes = datetime.strptime(anterior["fecha"], "%d/%m/%Y %H:%M:%S")
+            ahora = datetime.strptime(datos["fecha"], "%d/%m/%Y %H:%M:%S")
+            if (ahora - antes).total_seconds() < 6 * 3600:
+                print(f"Sin cambios de precios desde {fuente}: {datos['fecha']}")
+                return 0
+        except (KeyError, ValueError):
+            pass
 
     temporal = SALIDA + ".tmp"
     with open(temporal, "w", encoding="utf-8") as f:

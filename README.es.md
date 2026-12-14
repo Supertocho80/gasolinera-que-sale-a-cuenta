@@ -17,7 +17,7 @@ Versión en inglés: [README.md](README.md)
 
 | Pieza | Fuente |
 |---|---|
-| Precios de carburante | Geoportal del Ministerio, datos oficiales abiertos. GitHub Actions actualiza `precios.json` en este repo cada 6 horas, así la página carga los precios desde su propio dominio sin depender de CORS ni de proxies públicos |
+| Precios de carburante | Geoportal del Ministerio, datos oficiales abiertos publicados cada media hora. La página los pide en directo desde el navegador a la API pública de davito.es (CORS abierto, descarga del Ministerio cada 30 minutos), con botón de actualizar al momento; GitHub Actions refresca además la copia de respaldo `precios.json` de este repo cada 6 horas |
 | Distancia por carretera y desvío | Rutas OSRM |
 | Consumo ciudad vs autovía | Tramos de la ruta clasificados por tipo de vía y velocidad |
 | Cómo llegar | Enlace a Google Maps con origen, parada y destino |

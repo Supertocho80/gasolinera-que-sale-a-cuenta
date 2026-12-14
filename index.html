@@ -88,6 +88,8 @@
   .results-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:18px 2px 10px;flex-wrap:wrap}
   .results-head h2{font-size:1.1rem;margin:0}
   .results-head .when{font-size:.8rem;color:var(--muted)}
+  .refresh{border:1.5px solid var(--accent);background:var(--accent-soft);color:var(--accent);border-radius:999px;padding:6px 14px;font-size:.85rem;font-weight:600;min-height:36px}
+  .refresh[disabled]{opacity:.55;cursor:wait}
   .station{background:var(--card);border:1.5px solid var(--line);border-radius:16px;padding:14px;margin-bottom:10px;box-shadow:var(--shadow)}
   .station.winner{border-color:var(--accent);background:linear-gradient(0deg,var(--accent-soft),var(--accent-soft)) ,var(--card)}
   .st-top{display:flex;gap:10px;align-items:flex-start}
@@ -219,13 +221,14 @@
   <div class="results-head">
     <h2 id="results-title">Ranking por ahorro neto</h2>
     <span class="when" id="prices-when"></span>
+    <button type="button" class="refresh" id="refresh-prices">Actualizar precios ahora</button>
   </div>
   <p class="status" id="status"></p>
   <div id="results"><div class="loading"><span class="spin"></span>Cargando precios oficiales…</div></div>
 
   <footer>
     <p><b>Cómo se calcula:</b> para cada gasolinera se mide la ruta por carretera desde tu origen exacto (ida y vuelta, o solo el desvío si pones destino). Cada tramo gasta según sea ciudad o autovía, con los consumos de tu coche, y se suma medio litro de margen. En modo euros gana quien más litros netos te deja; en modo litros, quien menos te cuesta en total.</p>
-    <p>Precios oficiales del Ministerio de Industria y Turismo (Geoportal de Gasolineras / ServiciosRESTCarburantes), actualizados cada media hora. Rutas por carretera: OSRM / OpenStreetMap. Los coches y descuentos que edites valen solo para esta visita.</p>
+    <p>Precios oficiales del Ministerio para la Transición Ecológica (Geoportal de Gasolineras), que se publican cada media hora. Al abrir la página se piden en directo a la API pública de <a href="https://davito.es/api/gasolineras/docs">davito.es</a>, que los descarga del Ministerio cada 30 minutos; si esa API no responde, se usa la copia de respaldo guardada en el repositorio. Rutas por carretera: OSRM / OpenStreetMap. Los coches y descuentos que edites valen solo para esta visita.</p>
   </footer>
 </main>
 
@@ -251,7 +254,7 @@ var state = {
   mode: "euros", amount: 50, radiusKm: 15,
   origin: { lat: HOME.lat, lon: HOME.lon, label: HOME.label, manual: false },
   destination: null,
-  stations: null, pricesFecha: "", pricesSource: "",
+  stations: null, pricesFecha: "", pricesSource: "", refreshing: false, lastRefreshTry: 0,
   routeCache: {}, seq: 0
 };
 function car() { return state.cars[state.carIdx]; }
@@ -318,6 +321,35 @@ function parseMirror(data) {
   });
   return { stations: out, fecha: data.fecha || "", source: "datos oficiales del Ministerio" };
 }
+function pad2(n) { return (n < 10 ? "0" : "") + n; }
+function formatFecha(iso) {
+  var d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  return pad2(d.getDate()) + "/" + pad2(d.getMonth() + 1) + "/" + d.getFullYear() +
+    " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + ":" + pad2(d.getSeconds());
+}
+function parseDavito(data) {
+  // API pública con CORS abierto que descarga el listado oficial del
+  // Ministerio cada 30 minutos: es la vía en directo desde el navegador,
+  // porque el Ministerio no deja leer su API desde otro dominio.
+  if (!data || !data.filas || !data.filas.length || !data.columnas) throw new Error("sin datos");
+  var col = {};
+  data.columnas.forEach(function (name, i) { col[name] = i; });
+  var out = [];
+  data.filas.forEach(function (f) {
+    var lat = f[col.lat], lon = f[col.lon];
+    if (!isFinite(lat) || !isFinite(lon)) return;
+    out.push({
+      rotulo: f[col.rotulo] || "Sin rótulo", direccion: f[col.direccion] || "",
+      municipio: f[col.localidad] || "", horario: f[col.horario] || "",
+      lat: lat, lon: lon,
+      gasolina: f[col.gasolina95] > 0 ? f[col.gasolina95] : null,
+      diesel: f[col.diesel] > 0 ? f[col.diesel] : null
+    });
+  });
+  if (!out.length) throw new Error("sin estaciones");
+  return { stations: out, fecha: formatFecha(data.datos_actualizados), source: "en directo vía davito.es" };
+}
 function fetchJson(url, ms) {
   var ctl = ("AbortController" in window) ? new AbortController() : null;
   var t = ctl ? setTimeout(function () { ctl.abort(); }, ms) : null;
@@ -349,11 +381,11 @@ function pricesAgeHours(fecha) {
   var when = new Date(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0));
   return (Date.now() - when.getTime()) / 3600000;
 }
-function loadPrices() {
+function loadPrices(force) {
   var mirror = "https://brutalmaps.app/gasolina.json";
-  function live() {
-    // En paralelo, no en serie: antes los tiempos de espera se sumaban y la
-    // página podía quedarse más de 100 segundos en "Cargando precios…".
+  function proxies() {
+    // Último recurso, en paralelo: en serie los tiempos de espera se sumaban
+    // y la página podía quedarse más de 100 segundos cargando.
     return firstSuccess([
       function () { return fetchJson("https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/", 12000).then(parseOfficial); },
       function () {
@@ -364,13 +396,72 @@ function loadPrices() {
       function () { return fetchJson("https://api.allorigins.win/raw?url=" + encodeURIComponent(mirror), 20000).then(parseMirror); }
     ]);
   }
-  // Camino normal: precios.json vive en el mismo dominio que la página
-  // (GitHub Pages) y lo actualiza GitHub Actions. Sin CORS ni proxies.
-  return fetchJson("precios.json", 12000).then(parseMirror).then(function (res) {
-    if (pricesAgeHours(res.fecha) <= 36) return res;
-    // Copia demasiado vieja: intenta en vivo y, si falla, usa la copia.
-    return live().catch(function () { return res; });
-  }, function () { return live(); });
+  function snapshot() {
+    // Copia de respaldo en el mismo dominio (GitHub Pages), refrescada por
+    // GitHub Actions cada 6 horas por si la API en directo no responde.
+    return fetchJson("precios.json" + (force ? "?_=" + Date.now() : ""), 12000).then(parseMirror);
+  }
+  // Camino normal: en directo desde el navegador vía la API de davito.es
+  // (CORS abierto, descarga del Ministerio cada 30 min). Con force se salta
+  // la caché HTTP de 5 minutos para traer lo último que haya.
+  var liveUrl = "https://davito.es/api/gasolineras/v1/compacto?combustibles=gasolina95,diesel" +
+    (force ? "&_=" + Date.now() : "");
+  return fetchJson(liveUrl, 15000).then(parseDavito).then(function (res) {
+    if (pricesAgeHours(res.fecha) <= 2) return res;
+    // La API en directo trae datos viejos: quédate con lo más reciente.
+    return snapshot().then(function (snap) {
+      return pricesAgeHours(snap.fecha) < pricesAgeHours(res.fecha) ? snap : res;
+    }, function () { return res; });
+  }, function () {
+    return snapshot().then(function (snap) {
+      if (pricesAgeHours(snap.fecha) <= 36) return snap;
+      return proxies().catch(function () { return snap; });
+    }, function () { return proxies(); });
+  });
+}
+function pricesAgeLabel(fecha) {
+  var h = pricesAgeHours(fecha);
+  if (!isFinite(h)) return "";
+  if (h < 0.04) return " · ahora mismo";
+  if (h < 1.5) return " · hace " + Math.max(1, Math.round(h * 60)) + " min";
+  if (h < 48) return " · hace " + fmt(h, h < 10 ? 1 : 0) + " h";
+  return " · hace " + Math.round(h / 24) + " días";
+}
+function applyPrices(res) {
+  state.stations = res.stations;
+  state.pricesFecha = res.fecha; state.pricesSource = res.source;
+  $("prices-when").textContent = res.fecha
+    ? "Precios del " + res.fecha + pricesAgeLabel(res.fecha) : "";
+}
+function refreshPrices(manual) {
+  if (state.refreshing) return;
+  state.refreshing = true;
+  state.lastRefreshTry = Date.now();
+  var btn = $("refresh-prices");
+  btn.disabled = true;
+  btn.textContent = "Actualizando…";
+  loadPrices(true).then(function (res) {
+    applyPrices(res);
+    btn.disabled = false;
+    btn.textContent = "Actualizado ✓";
+    setTimeout(function () { btn.textContent = "Actualizar precios ahora"; }, 2500);
+    compute();
+  }).catch(function () {
+    btn.disabled = false;
+    btn.textContent = "No se pudo · reintentar";
+    if (manual && state.stations) {
+      $("status").textContent = "No se han podido descargar precios nuevos; sigues viendo los del " +
+        state.pricesFecha + ".";
+    }
+  }).then(function () { state.refreshing = false; });
+}
+function maybeAutoRefresh() {
+  // Si vuelves a la pestaña y los precios ya tienen más de 35 minutos
+  // (el Ministerio publica cada media hora), se refrescan solos.
+  if (!state.stations || state.refreshing) return;
+  if (pricesAgeHours(state.pricesFecha) * 60 < 35) return;
+  if (Date.now() - state.lastRefreshTry < 5 * 60000) return;
+  refreshPrices(false);
 }
 
 /* ---------- Rutas por carretera (OSRM) ---------- */
@@ -814,11 +905,16 @@ function init() {
     routeHint(); schedule();
   });
 
+  $("refresh-prices").addEventListener("click", function () { refreshPrices(true); });
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) maybeAutoRefresh();
+  });
+  setInterval(maybeAutoRefresh, 5 * 60000);
+
   locate(false);
-  loadPrices().then(function (res) {
-    state.stations = res.stations;
-    state.pricesFecha = res.fecha; state.pricesSource = res.source;
-    $("prices-when").textContent = res.fecha ? "Precios del " + res.fecha : "";
+  state.lastRefreshTry = Date.now();
+  loadPrices(false).then(function (res) {
+    applyPrices(res);
     compute();
   }).catch(function () {
     $("status").textContent = "";
