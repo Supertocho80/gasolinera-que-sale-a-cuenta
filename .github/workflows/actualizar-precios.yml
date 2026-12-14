@@ -1,0 +1,35 @@
+name: Actualizar precios
+
+on:
+  schedule:
+    # Cada 6 horas. GitHub puede retrasar los cron en horas punta.
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: actualizar-precios
+  cancel-in-progress: false
+
+jobs:
+  actualizar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Descargar precios oficiales
+        run: python3 scripts/actualizar-precios.py
+
+      - name: Guardar si han cambiado
+        run: |
+          if git diff --quiet -- precios.json; then
+            echo "Sin cambios de precios."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add precios.json
+          git commit -m "Actualizar precios oficiales de carburante"
+          git push
