@@ -24,4 +24,4 @@ Spanish version: [README.es.md](README.es.md)
 | City vs motorway consumption | Route segments classified by road type and speed |
 | Directions | Google Maps link with origin, station waypoint and destination |
 
-Static `index.html` plus the generated `precios.json`, no build step, no account, nothing saved between visits.
+Static site, no build step: `index.html` (markup), `styles.css`, `app.js` (ranking), `counter.js` (refuel counter) and the generated `precios.json`. The counter backend is a free Cloudflare Worker + D1 in `backend/`, with PIN login for Aleix and Samuel.

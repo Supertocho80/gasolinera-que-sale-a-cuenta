@@ -24,4 +24,4 @@ Versión en inglés: [README.md](README.md)
 | Consumo ciudad vs autovía | Tramos de la ruta clasificados por tipo de vía y velocidad |
 | Cómo llegar | Enlace a Google Maps con origen, parada y destino |
 
-Un `index.html` estático más el `precios.json` generado, sin compilación, sin cuenta y sin guardar nada entre visitas.
+Sitio estático, sin compilación: `index.html` (estructura), `styles.css`, `app.js` (ranking), `counter.js` (contador de repostajes) y el `precios.json` generado. El backend del contador es un Worker de Cloudflare + D1 gratuito en `backend/`, con login por PIN para Aleix y Samuel.
