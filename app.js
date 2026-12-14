@@ -462,9 +462,16 @@ function render(list, nearest, direct) {
 
     var mixLine;
     if (cand.mix.road) {
-      mixLine = (dest ? "Desvío" : "Ida y vuelta") + ": <b>" + fmt(cand.extraKm, 2) + " km</b> por carretera (" +
-        fmt(cand.mix.cityKm, 2) + " km ciudad · " + fmt(cand.mix.hwKm, 2) + " km autovía en la ruta) · " +
-        "consumo aplicado <b>" + fmt(cand.appliedCons, 2) + " l/100 km</b> · viaje <b>" + fmt(cand.tripFuel, 2) + " l</b> (con 0,5 l de margen)";
+      if (dest && direct && direct.road) {
+        mixLine = "Ruta pasando por la gasolinera: <b>" + fmt(cand.mix.km, 2) + " km</b> · directa a tu destino: <b>" +
+          fmt(direct.km, 2) + " km</b> · desvío extra: <b>" + fmt(cand.extraKm, 2) + " km</b> (" +
+          fmt(cand.mix.cityKm, 2) + " km ciudad · " + fmt(cand.mix.hwKm, 2) + " km autovía en la ruta total) · " +
+          "ese desvío gasta <b>" + fmt(cand.tripFuel, 2) + " l</b> (con 0,5 l de margen)";
+      } else {
+        mixLine = (dest ? "Desvío" : "Ida y vuelta") + ": <b>" + fmt(cand.extraKm, 2) + " km</b> por carretera (" +
+          fmt(cand.mix.cityKm, 2) + " km ciudad · " + fmt(cand.mix.hwKm, 2) + " km autovía en la ruta) · " +
+          "consumo aplicado <b>" + fmt(cand.appliedCons, 2) + " l/100 km</b> · viaje <b>" + fmt(cand.tripFuel, 2) + " l</b> (con 0,5 l de margen)";
+      }
     } else {
       mixLine = "Distancia estimada en línea recta: <b>" + fmt(cand.extraKm, 2) + " km</b> · viaje <b>" + fmt(cand.tripFuel, 2) + " l</b> (con 0,5 l de margen)";
     }
