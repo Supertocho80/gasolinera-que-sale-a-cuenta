@@ -112,7 +112,10 @@ dialog#refuel-modal,dialog#history-modal{border:1px solid var(--line)}
     display:grid;grid-template-columns:1.25fr 1.25fr 1fr 1fr;
     gap:16px;align-items:start;
   }
-  .controls-col .panel{margin-bottom:0;height:100%}
+  .controls-col .panel{margin-bottom:0}
+  .controls-col details.panel{align-self:start}
+  .tabs{max-width:none}
+  .preset{white-space:nowrap;font-size:.98rem}
   .controls-col .cars{grid-template-columns:1fr 1fr}
   .results-head{margin-top:20px}
   #results{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
