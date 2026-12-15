@@ -71,32 +71,61 @@ input,select{min-width:0; max-width:100%}
   .actions{grid-template-columns:1fr}
 }
 
-/* Escritorio: aprovechar el ancho */
-@media (min-width:900px){
-  main{max-width:1180px; padding:24px 24px 48px}
-  h1{font-size:2rem}
-  .sub{max-width:720px}
-  .tabs{max-width:560px}
-  .ranking-layout{
-    display:grid; grid-template-columns:380px minmax(0,1fr);
-    gap:20px; align-items:start;
-  }
-  .controls-col{
-    position:sticky; top:76px;
-    max-height:calc(100vh - 92px); overflow-y:auto;
-    padding-right:4px; scrollbar-width:thin;
-  }
-  .results-head{margin-top:2px}
-  .station{padding:18px 20px}
-  .stats{grid-template-columns:repeat(3,minmax(0,1fr))}
-  #planner-panel{max-width:860px}
-  #counter-panel{max-width:960px}
-  .counter-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
-  #counter-stats{display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:14px}
-  .counter-card{margin-top:0}
-  .disc-grid{display:grid; grid-template-columns:1fr 1fr; gap:0 28px}
-  footer{max-width:860px}
+/* Cabecera: título + sesión + tema */
+.topbar{display:flex;gap:14px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.topbar h1{flex:1 1 260px;min-width:0}
+.top-actions{display:flex;gap:10px;align-items:center;flex:0 0 auto;margin-top:6px}
+.theme-btn{font-size:1.15rem;line-height:1;padding:8px 12px;border-radius:999px}
+#session-btn{border-radius:999px}
+
+/* Tema manual: gana al del sistema */
+:root[data-theme="light"]{
+  --bg:#eef2f0; --card:#ffffff; --ink:#14201b; --muted:#5b6b63; --line:#d8e0db;
+  --accent:#0c7a4d; --accent-ink:#ffffff; --accent-soft:#e2f2e9;
+  --amber:#b45309; --amber-soft:#fdf0dd; --danger:#b3261e;
+  --chip:#e7edea; --shadow:0 1px 3px rgba(20,32,27,.08);
 }
-@media (min-width:900px) and (max-width:1080px){
-  .ranking-layout{grid-template-columns:340px minmax(0,1fr)}
+:root[data-theme="dark"]{
+  --bg:#0e1512; --card:#18211c; --ink:#e8f0ec; --muted:#9db3a8; --line:#2a3831;
+  --accent:#2fbf82; --accent-ink:#06281a; --accent-soft:#143327;
+  --amber:#f2b15c; --amber-soft:#33260f; --danger:#ff8a80;
+  --chip:#223029; --shadow:none;
+}
+
+/* Pulido: huecos y alineación consistentes */
+.panel{border-radius:18px}
+.station{border-radius:18px}
+button{transition:transform .06s ease,background .15s ease,border-color .15s ease}
+button:active{transform:scale(.98)}
+.modal-head .preset{flex:none;width:auto;padding:8px 16px;min-height:40px;font-size:.92rem}
+dialog#refuel-modal,dialog#history-modal{border:1px solid var(--line)}
+.seg button,.preset,.nav-opt,.go,.map-btn{border-radius:14px}
+
+/* Escritorio: controles en fila arriba, resultados debajo a todo el ancho */
+@media (min-width:900px){
+  main{max-width:1280px;padding:24px 24px 48px}
+  h1{font-size:2rem}
+  .sub{max-width:760px}
+  .tabs{max-width:620px}
+  .ranking-layout{display:block}
+  .controls-col{
+    display:grid;grid-template-columns:1.25fr 1.25fr 1fr 1fr;
+    gap:16px;align-items:start;
+  }
+  .controls-col .panel{margin-bottom:0;height:100%}
+  .controls-col .cars{grid-template-columns:1fr 1fr}
+  .results-head{margin-top:20px}
+  #results{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+  #results .station{margin-bottom:0}
+  #results .empty,#results .loading{grid-column:1 / -1}
+  .station{padding:18px 20px}
+  #planner-panel,#counter-panel{max-width:none;width:100%}
+  .counter-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+  #counter-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+  .counter-card{margin-top:0}
+  footer{max-width:900px}
+}
+@media (min-width:900px) and (max-width:1120px){
+  .controls-col{grid-template-columns:1fr 1fr}
+  #results{grid-template-columns:1fr}
 }

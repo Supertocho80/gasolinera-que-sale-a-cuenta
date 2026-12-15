@@ -1,0 +1,29 @@
+"use strict";
+/* ---------- Modo claro / oscuro ----------
+   Sin elección guardada sigue al sistema; el botón guarda la elección
+   en este navegador. El script inline del <head> aplica el tema antes
+   de pintar para que no haya destello. */
+function applyTheme(theme) {
+  document.documentElement.setAttribute("data-theme", theme);
+  var btn = document.getElementById("theme-toggle");
+  if (btn) {
+    btn.textContent = theme === "dark" ? "☀️" : "🌙";
+    btn.setAttribute("aria-label",
+      theme === "dark" ? "Cambiar a modo claro" : "Cambiar a modo oscuro");
+    btn.title = btn.getAttribute("aria-label");
+  }
+}
+function initTheme() {
+  var saved = null;
+  try { saved = localStorage.getItem("theme"); } catch (e) {}
+  var theme = saved === "dark" || saved === "light" ? saved
+    : (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  applyTheme(theme);
+  var btn = document.getElementById("theme-toggle");
+  if (!btn) return;
+  btn.addEventListener("click", function () {
+    var next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    try { localStorage.setItem("theme", next); } catch (e) {}
+    applyTheme(next);
+  });
+}

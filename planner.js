@@ -171,7 +171,7 @@ function runPlanner() {
   out.innerHTML = '<div class="loading"><span class="spin"></span>Calculando la ruta y las paradas…</div>';
   var c = car(), o = state.origin, d = state.destination;
   var only24 = $("plan-24h").checked;
-  var maxDetour = Number($("plan-detour").value) || 3;
+  var maxDetour = Math.min(Math.max(Number($("plan-detour").value) || 0, 0), 300);
   fetchRouteGeometry(o, d).then(function (route) {
     var cands = [];
     state.stations.forEach(function (s) {

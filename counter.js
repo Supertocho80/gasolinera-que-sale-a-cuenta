@@ -86,6 +86,25 @@ function renderCounterHistory(refuels) {
       "</div>";
   }).join("") : '<p class="hint">Todavía no hay repostajes.</p>';
 }
+function updateSessionButton() {
+  var btn = $("session-btn");
+  if (!btn) return;
+  btn.textContent = counter.token
+    ? "Hola, " + counter.user.charAt(0).toUpperCase() + counter.user.slice(1) + " · Contador"
+    : "Iniciar sesión";
+}
+var loginOnlyMode = false;
+function openLoginModal() {
+  if (counter.token) { if (window.goView) goView("contador"); return; }
+  loginOnlyMode = true;
+  var modal = $("refuel-modal");
+  $("modal-login").hidden = false;
+  $("modal-form-slot").hidden = true;
+  $("modal-title").textContent = "Iniciar sesión";
+  $("modal-status").textContent = "Selecciona tu usuario y pon tu PIN. Verás el contador con todos tus datos.";
+  if (!modal.open) modal.showModal();
+  $("modal-pin").focus();
+}
 function loadCounter() {
   if (!COUNTER_API) {
     $("counter-status").textContent = "Contador construido, pendiente de conectar la cuenta gratuita de Cloudflare para desplegarlo.";
@@ -107,6 +126,7 @@ function loadCounter() {
     $("counter-login").hidden = true;
     $("counter-app").hidden = false;
     $("counter-status").textContent = "Hola, " + counter.user + ". Puedes añadir repostajes a cualquier coche dado de alta.";
+    updateSessionButton();
   }).catch(function (err) {
     if (/Inicia sesión/.test(err.message)) {
       counter.token = ""; localStorage.removeItem("counter-token");
@@ -132,6 +152,7 @@ function initCounter() {
     localStorage.removeItem("counter-token"); localStorage.removeItem("counter-user");
     $("counter-app").hidden = true; $("counter-login").hidden = false;
     $("counter-status").textContent = "Solo se ve tras iniciar sesión. Nadie más puede añadir repostajes.";
+    updateSessionButton();
   });
   $("modal-close").addEventListener("click", closeRefuelModal);
   $("refuel-modal").addEventListener("close", function () {
@@ -146,7 +167,12 @@ function initCounter() {
         localStorage.setItem("counter-user", data.username);
         $("modal-pin").value = "";
         loadCounter();
-        openRefuelModal();
+        updateSessionButton();
+        if (loginOnlyMode) {
+          loginOnlyMode = false;
+          closeRefuelModal();
+          if (window.goView) goView("contador");
+        } else openRefuelModal();
       }).catch(function (err) { $("modal-status").textContent = err.message; });
   });
   document.querySelectorAll("[data-period]").forEach(function (btn) {
@@ -177,6 +203,9 @@ function initCounter() {
       .then(loadCounter)
       .catch(function (err) { $("counter-status").textContent = err.message; });
   });
+  var sessionBtn = $("session-btn");
+  if (sessionBtn) sessionBtn.addEventListener("click", openLoginModal);
+  updateSessionButton();
   loadCounter();
   refPreview();
 }

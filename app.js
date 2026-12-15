@@ -856,8 +856,9 @@ function init() {
       }
     }
   });
-  $("radius").addEventListener("change", function (e) {
-    state.radiusKm = Number(e.target.value); schedule();
+  $("radius").addEventListener("input", function (e) {
+    var v = Number(e.target.value);
+    if (v > 0) { state.radiusKm = Math.min(v, 500); schedule(); }
   });
   $("locate").addEventListener("click", function () { locate(true); });
   $("clear-dest").addEventListener("click", function () {
@@ -883,6 +884,7 @@ function init() {
   initCounter();
   if (window.initPlanner) initPlanner();
   if (window.initTabs) initTabs();
+  if (window.initTheme) initTheme();
   locate(false);
   state.lastRefreshTry = Date.now();
   loadPrices(false).then(function (res) {
