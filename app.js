@@ -885,6 +885,7 @@ function init() {
   if (window.initPlanner) initPlanner();
   if (window.initTabs) initTabs();
   if (window.initTheme) initTheme();
+  if (window.initI18n) initI18n();
   locate(false);
   state.lastRefreshTry = Date.now();
   loadPrices(false).then(function (res) {

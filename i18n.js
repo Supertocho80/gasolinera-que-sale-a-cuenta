@@ -1,0 +1,204 @@
+"use strict";
+/* ---------- Traducción ES / EN ----------
+   El español es el idioma fuente. Al elegir inglés se traducen los
+   textos de la interfaz (frases completas y patrones con números) y
+   un observador traduce lo que se genera después: tarjetas del
+   ranking, planificador y contador. Los nombres de gasolineras y
+   direcciones no se tocan. La elección se guarda en el navegador. */
+var I18N_PHRASES = {
+  "¿Qué gasolinera te sale a cuenta?": "Which petrol station is actually worth it?",
+  "No la más barata ni la más cercana: la que más te compensa después de gastar combustible en ir (y volver, o desviarte). El tiempo no cuenta, solo el consumo.":
+    "Not the cheapest nor the nearest: the one that pays off after the fuel you burn getting there (and back, or detouring). Time doesn't count, only consumption.",
+  "Iniciar sesión": "Sign in",
+  "Ranking": "Ranking",
+  "Viaje largo": "Long trip",
+  "Contador": "Counter",
+  "Tu coche": "Your car",
+  "Editar coche": "Edit car",
+  "+ Añadir coche": "+ Add car",
+  "Pon los datos de tu coche": "Enter your car's details",
+  "Sin buscar modelos: tu combustible y tus consumos reales. El ranking se recalcula al instante.":
+    "No model lookup: your fuel and your real consumption. The ranking recalculates instantly.",
+  "Diésel": "Diesel",
+  "Gasolina 95": "Petrol 95",
+  "Consumo urbano (l/100 km)": "City consumption (l/100 km)",
+  "Consumo autovía (l/100 km)": "Motorway consumption (l/100 km)",
+  "Depósito (litros)": "Tank (litres)",
+  "Consumo mixto (media, solo)": "Combined consumption (average)",
+  "Nombre": "Name",
+  "Combustible": "Fuel",
+  "Consumo ciudad (l/100 km)": "City consumption (l/100 km)",
+  "Consumo mixto (media al editar urbano/autovía)": "Combined consumption (average of city/motorway)",
+  "Quitar este coche": "Remove this car",
+  "Desde dónde (y hacia dónde)": "From where (and to where)",
+  "Origen": "Origin",
+  "📍 Mi ubicación": "📍 My location",
+  "Destino (opcional)": "Destination (optional)",
+  "Sin destino": "No destination",
+  "Buscar en un radio de (km)": "Search within a radius of (km)",
+  "Cuánto echas": "How much you fill",
+  "Euros €": "Euros €",
+  "Litros": "Litres",
+  "Reiniciar": "Reset",
+  "Descuentos por marca: marca los programas que tienes": "Brand discounts: tick the programmes you have",
+  "Se aplican antes de ordenar: el ranking ya cuenta con ellos. Desmarca los programas que no tengas y edita el valor si tu oferta es otra. Ojo: algunos son saldo o ChequeAhorro, no descuento directo en surtidor.":
+    "Applied before ranking: the order already includes them. Untick programmes you don't have and edit the value if your offer differs. Note: some are balance or vouchers, not a direct pump discount.",
+  "Ranking por ahorro neto": "Ranking by net saving",
+  "Actualizar precios ahora": "Update prices now",
+  "Cargando precios oficiales…": "Loading official prices…",
+  "Planificar viaje largo": "Plan a long trip",
+  "Cambiar coche o ruta": "Change car or route",
+  "Di cómo va tu depósito. Te calcula dónde parar y cuánto echar en cada parada: poco en las caras para llegar a la barata, y llenar en la barata.":
+    "Tell it how full your tank is. It works out where to stop and how much to fill at each stop: little at expensive stations to reach the cheap one, then fill up there.",
+  "O en litros": "Or in litres",
+  "Desvío máximo desde la ruta (km)": "Maximum detour from the route (km)",
+  "Casi vacío": "Nearly empty",
+  "Medio depósito": "Half a tank",
+  "Cantidad máxima por parada": "Maximum amount per stop",
+  "La que convenga (llenar si es barata)": "Whatever pays off (fill up if cheap)",
+  "Máximo en litros": "Maximum in litres",
+  "Máximo en euros": "Maximum in euros",
+  "Cantidad (si eliges máximo)": "Amount (if you choose a maximum)",
+  "Cantidad mínima por parada (l)": "Minimum amount per stop (l)",
+  "Estrategia": "Strategy",
+  "Lo más barato": "Cheapest",
+  "Menos paradas": "Fewest stops",
+  "Solo gasolineras 24 h": "24-hour stations only",
+  "Calcular paradas": "Work out stops",
+  "Contador de repostajes · Aleix vs Samuel": "Refuel counter · Aleix vs Samuel",
+  "Solo se ve tras iniciar sesión. Nadie más puede añadir repostajes.":
+    "Only visible after signing in. Nobody else can add refuels.",
+  "Usuario": "User",
+  "PIN": "PIN",
+  "Entrar": "Sign in",
+  "Total histórico": "All time",
+  "Este mes": "This month",
+  "Salir": "Sign out",
+  "Añadir repostaje": "Add refuel",
+  "Coche": "Car",
+  "Gasolinera": "Petrol station",
+  "Importe (€)": "Amount (€)",
+  "Precio surtidor (€/l)": "Pump price (€/l)",
+  "Oferta": "Offer",
+  "Sin oferta": "No offer",
+  "Cuentakilómetros (km)": "Odometer (km)",
+  "Depósito lleno": "Full tank",
+  "No": "No",
+  "Sí": "Yes",
+  "Guardar repostaje": "Save refuel",
+  "Últimos repostajes": "Latest refuels",
+  "Registrar repostaje": "Log refuel",
+  "Cerrar": "Close",
+  "Entrar y rellenar": "Sign in and fill in",
+  "Histórico de precio": "Price history",
+  "Último día": "Last day",
+  "Última semana": "Last week",
+  "Último mes": "Last month",
+  "Ver ruta en mapa": "View route on map",
+  "Precio histórico": "Price history",
+  "¿Quieres ir?": "Want to go?",
+  "Registrar repostaje aquí": "Log refuel here",
+  "Copiar coordenadas": "Copy coordinates",
+  "Mi coche": "My car",
+  "Pon tu coche": "Add your car",
+  "Calculando rutas por carretera…": "Working out road routes…",
+  "Todavía no hay repostajes.": "No refuels yet.",
+  "Borrar": "Delete",
+  "Repostaje guardado ✓": "Refuel saved ✓",
+  "Es la más cercana a tu origen.": "It's the nearest to your origin.",
+  "Es la más cercana y además la que más compensa.": "It's the nearest and also the best value.",
+  "Es la más cercana y además la más barata en total.": "It's the nearest and also the cheapest overall.",
+  "Waze a la 1ª parada": "Waze to the 1st stop",
+  "Cargando el histórico…": "Loading price history…",
+  "No se ha podido cargar el histórico de esta gasolinera.": "Couldn't load this station's price history.",
+  "Pon primero un destino en la pestaña Ranking, en «Desde dónde (y hacia dónde)».": "Set a destination first in the Ranking tab, under 'From where (and to where)'.",
+  "No se ha podido calcular la ruta por carretera. Revisa el destino e inténtalo otra vez.": "Couldn't work out the road route. Check the destination and try again.",
+  "¿Quién eres?": "Who are you?",
+  "Selecciona tu usuario y pon tu PIN para rellenar el repostaje.":
+    "Pick your user and enter your PIN to log the refuel.",
+  "Selecciona tu usuario y pon tu PIN. Verás el contador con todos tus datos.":
+    "Pick your user and enter your PIN. You'll see the counter with all your data."
+};
+/* Patrones para textos con números o nombres dentro */
+var I18N_PATTERNS = [
+  [/^Precios del (.+)$/, "Prices from $1"],
+  [/^(\d+) gasolineras comparadas/, "$1 stations compared"],
+  [/en un radio de ([\d.,]+) km/, "within $1 km"],
+  [/litros netos/, "net litres"],
+  [/coste total/, "total cost"],
+  [/ruta de ([\d.,]+) km/, "$1 km route"],
+  [/desvío de ([\d.,]+) km/, "$1 km detour"],
+  [/gastas ([\d.,]+) l en ir/, "you burn $1 l getting there"],
+  [/más que en la más cercana/, "more than at the nearest one"],
+  [/menos que en la más cercana/, "less than at the nearest one"],
+  [/igual que en la más cercana/, "the same as at the nearest one"],
+  [/la más cercana/, "the nearest one"],
+  [/Ahora ([\d.,]+) €\/l/, "Now $1 €/l"],
+  [/en los últimos (\d+) días/, "in the last $1 days"],
+  [/en las últimas 24 horas/, "in the last 24 hours"],
+  [/mínimo ([\d.,]+)/, "minimum $1"],
+  [/máximo ([\d.,]+)/, "maximum $1"],
+  [/Cada punto es un cambio de precio comunicado al Ministerio\. Si la línea está plana, es que no ha cambiado\./,
+   "Each point is a price change reported to the Ministry. A flat line means it hasn't changed."],
+  [/^Hola, (\w+)\. Puedes añadir repostajes a cualquier coche dado de alta\.$/,
+   "Hi, $1. You can add refuels to any registered car."],
+  [/^Hola, (\w+)\. Revisa los datos y guarda\.$/, "Hi, $1. Check the details and save."],
+  [/desde (.+) hasta (.+)$/, "from $1 to $2"],
+  [/sin destino: ponlo en la pestaña Ranking/, "no destination: set one in the Ranking tab"],
+  [/^¿Cuánto te queda en el depósito\?/, "How much fuel is left in your tank?"],
+  [/Quiero repostar antes de bajar de:/, "Refuel before dropping below:"],
+  [/de depósito/, "of tank"],
+  [/repostajes/, "refuels"],
+  [/litros/, "litres"],
+  [/Ciudad ·/, "City ·"],
+  [/Autovía \/ carretera rápida ·/, "Motorway / fast road ·"],
+  [/Depósito/, "Tank"]
+];
+function translateText(text) {
+  var trimmed = text.trim();
+  if (!trimmed) return text;
+  if (I18N_PHRASES[trimmed]) return text.replace(trimmed, I18N_PHRASES[trimmed]);
+  var out = text;
+  I18N_PATTERNS.forEach(function (pair) { out = out.replace(pair[0], pair[1]); });
+  return out;
+}
+function translateTree(root) {
+  var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  var nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  nodes.forEach(function (node) {
+    var parent = node.parentElement;
+    if (!parent || /^(SCRIPT|STYLE)$/.test(parent.tagName)) return;
+    var next = translateText(node.nodeValue);
+    if (next !== node.nodeValue) node.nodeValue = next;
+  });
+  root.querySelectorAll("[placeholder]").forEach(function (el) {
+    el.placeholder = translateText(el.placeholder);
+  });
+}
+function currentLang() {
+  try { return localStorage.getItem("lang") === "en" ? "en" : "es"; } catch (e) { return "es"; }
+}
+function initI18n() {
+  var btn = document.getElementById("lang-toggle");
+  var lang = currentLang();
+  document.documentElement.lang = lang;
+  if (btn) {
+    btn.textContent = lang === "en" ? "ES" : "EN";
+    btn.setAttribute("aria-label", lang === "en" ? "Cambiar a español" : "Switch to English");
+    btn.title = btn.getAttribute("aria-label");
+    btn.addEventListener("click", function () {
+      try { localStorage.setItem("lang", lang === "en" ? "es" : "en"); } catch (e) {}
+      location.reload();
+    });
+  }
+  if (lang !== "en") return;
+  document.title = "Which petrol station is worth it?";
+  translateTree(document.body);
+  var pending = false;
+  new MutationObserver(function () {
+    if (pending) return;
+    pending = true;
+    requestAnimationFrame(function () { pending = false; translateTree(document.body); });
+  }).observe(document.body, { childList: true, subtree: true, characterData: true });
+}
