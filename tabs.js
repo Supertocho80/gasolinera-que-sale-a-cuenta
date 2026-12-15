@@ -1,0 +1,52 @@
+"use strict";
+/* ---------- Pestañas: Ranking / Viaje largo / Contador ----------
+   Cada vista es una sección con data-view; la pestaña activa se guarda
+   en el hash (#ranking, #viaje, #contador) para poder compartir enlace
+   directo y que el botón atrás del navegador funcione. */
+var VIEWS = ["ranking", "viaje", "contador"];
+
+function currentView() {
+  var hash = (location.hash || "").replace("#", "");
+  return VIEWS.indexOf(hash) >= 0 ? hash : "ranking";
+}
+function showView(view, focusTab) {
+  if (VIEWS.indexOf(view) < 0) view = "ranking";
+  VIEWS.forEach(function (v) {
+    var section = document.querySelector('[data-view="' + v + '"]');
+    if (section) section.hidden = v !== view;
+    var tab = document.querySelector('[data-tab="' + v + '"]');
+    if (tab) {
+      tab.setAttribute("aria-selected", String(v === view));
+      tab.tabIndex = v === view ? 0 : -1;
+      if (focusTab && v === view) tab.focus();
+    }
+  });
+  if (view === "viaje" && window.syncPlannerSummary) syncPlannerSummary();
+  window.scrollTo({ top: 0, behavior: "instant" in window ? "instant" : "auto" });
+}
+function goView(view) {
+  if (currentView() === view) { showView(view); return; }
+  location.hash = view; // dispara hashchange -> showView
+}
+function initTabs() {
+  var tabs = Array.prototype.slice.call(document.querySelectorAll("[data-tab]"));
+  if (!tabs.length) return;
+  tabs.forEach(function (tab, i) {
+    tab.addEventListener("click", function () { goView(tab.getAttribute("data-tab")); });
+    tab.addEventListener("keydown", function (e) {
+      var next = null;
+      if (e.key === "ArrowRight") next = tabs[(i + 1) % tabs.length];
+      if (e.key === "ArrowLeft") next = tabs[(i - 1 + tabs.length) % tabs.length];
+      if (next) {
+        e.preventDefault();
+        goView(next.getAttribute("data-tab"));
+        showView(next.getAttribute("data-tab"), true);
+      }
+    });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-go-view]"), function (btn) {
+    btn.addEventListener("click", function () { goView(btn.getAttribute("data-go-view")); });
+  });
+  window.addEventListener("hashchange", function () { showView(currentView()); });
+  showView(currentView());
+}

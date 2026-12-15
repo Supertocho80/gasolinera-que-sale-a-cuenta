@@ -882,6 +882,7 @@ function init() {
 
   initCounter();
   if (window.initPlanner) initPlanner();
+  if (window.initTabs) initTabs();
   locate(false);
   state.lastRefreshTry = Date.now();
   loadPrices(false).then(function (res) {

@@ -1,0 +1,97 @@
+/* ---------- Layout: pestañas, móvil sin solapes y escritorio ----------
+   styles.css guarda colores y componentes; este archivo solo decide
+   cómo se colocan según el ancho de pantalla. */
+
+/* Pestañas */
+.tabs{
+  position:sticky; top:0; z-index:30;
+  display:grid; grid-template-columns:repeat(3,1fr); gap:8px;
+  padding:10px 0; margin-bottom:6px;
+  background:var(--bg);
+}
+.tabs button{
+  min-width:0; min-height:48px; padding:10px 6px;
+  border:1.5px solid var(--line); border-radius:999px;
+  background:var(--card); color:var(--muted);
+  font-weight:800; line-height:1.2; overflow-wrap:anywhere;
+}
+.tabs button[aria-selected="true"]{
+  background:var(--accent); border-color:var(--accent); color:var(--accent-ink);
+}
+.plan-summary{
+  display:flex; gap:12px; flex-wrap:wrap; align-items:center;
+  justify-content:space-between;
+  background:var(--accent-soft); border-radius:12px; padding:10px 12px;
+  font-weight:600; line-height:1.4;
+}
+.plan-summary span{min-width:0; overflow-wrap:anywhere}
+
+/* Botones: nunca se solapan ni se salen */
+button{min-width:0; max-width:100%; white-space:normal; overflow-wrap:anywhere; line-height:1.25}
+.seg{display:grid; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); gap:10px}
+.seg button{flex:none; width:100%}
+.presets{display:grid; grid-template-columns:repeat(4,1fr); gap:10px}
+.preset{flex:none; width:100%}
+.actions{display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px}
+.actions .go,.actions .map-btn{flex:none; width:100%}
+.nav-options{display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px}
+.nav-opt{flex:none; width:100%}
+.counter-actions{display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px}
+.counter-actions .go,.counter-actions .preset{flex:none; width:100%}
+.row .btn{flex:1 1 140px}
+.results-head{align-items:center}
+.results-head .refresh{flex:1 1 180px}
+.disc{flex-wrap:wrap}
+.disc .lbl{min-width:0; flex:1 1 180px; overflow-wrap:anywhere}
+.st-top{min-width:0}
+.st-top>div:nth-child(2){min-width:0; overflow-wrap:anywhere}
+.pricebox{flex:0 1 auto; min-width:0}
+.cars{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+.car{min-width:0; overflow-wrap:anywhere}
+input,select{min-width:0; max-width:100%}
+
+@media (max-width:560px){
+  main{padding:12px 10px 36px}
+  .panel{padding:14px 12px}
+  .presets{grid-template-columns:repeat(2,1fr)}
+  .seg{grid-template-columns:repeat(auto-fit,minmax(96px,1fr))}
+  .actions{grid-template-columns:1fr 1fr}
+  .actions .go{grid-column:1 / -1}
+  .stats{gap:8px}
+  .stat{padding:8px 6px}
+  .stat b{font-size:.92rem; overflow-wrap:anywhere}
+  .price{font-size:1.15rem}
+  .grid2{grid-template-columns:1fr 1fr; gap:10px}
+  .counter-grid{grid-template-columns:1fr 1fr; gap:10px}
+  .tabs button{font-size:.92rem}
+}
+@media (max-width:380px){
+  .counter-grid{grid-template-columns:1fr}
+  .actions{grid-template-columns:1fr}
+}
+
+/* Escritorio: aprovechar el ancho */
+@media (min-width:900px){
+  main{max-width:1180px; padding:24px 24px 48px}
+  h1{font-size:2rem}
+  .sub{max-width:720px}
+  .tabs{max-width:560px}
+  .ranking-layout{
+    display:grid; grid-template-columns:380px minmax(0,1fr);
+    gap:20px; align-items:start;
+  }
+  .controls-col{position:sticky; top:76px}
+  .results-head{margin-top:2px}
+  .station{padding:18px 20px}
+  .stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #planner-panel{max-width:860px}
+  #counter-panel{max-width:960px}
+  .counter-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #counter-stats{display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:14px}
+  .counter-card{margin-top:0}
+  .disc-grid{display:grid; grid-template-columns:1fr 1fr; gap:0 28px}
+  footer{max-width:860px}
+}
+@media (min-width:900px) and (max-width:1080px){
+  .ranking-layout{grid-template-columns:340px minmax(0,1fr)}
+}

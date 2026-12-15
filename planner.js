@@ -151,10 +151,17 @@ function planStops(cands, totalFuel, opts) {
   return { stops: stops, endL: fuel + opts.reserveL - Math.max(0, totalFuel - posFuel) };
 }
 
+function syncPlannerSummary() {
+  var el = $("plan-summary-text");
+  if (!el) return;
+  el.textContent = car().name + " · desde " + state.origin.label +
+    (state.destination ? " hasta " + state.destination.label
+      : " · sin destino: ponlo en la pestaña Ranking");
+}
 function runPlanner() {
   var out = $("plan-out");
   if (!state.destination) {
-    out.innerHTML = '<div class="empty">Pon primero un destino arriba, en «Tu ruta». El planificador usa tu origen y ese destino.</div>';
+    out.innerHTML = '<div class="empty">Pon primero un destino en la pestaña Ranking, en «Desde dónde (y hacia dónde)».</div>';
     return;
   }
   if (!state.stations) {
