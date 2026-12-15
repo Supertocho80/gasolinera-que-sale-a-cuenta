@@ -461,6 +461,23 @@ function render(list, nearest, direct) {
       else saving = '<div class="saving">Es la más cercana y además la más barata en total.</div>';
     }
 
+    var discLine = "";
+    if (cand.disc && cand.disc.on && cand.disc.value > 0 && cand.pump > cand.eff) {
+      var perLitre = cand.pump - cand.eff;
+      if (state.mode === "euros") {
+        var extraL = cand.litresGot - Math.min(state.amount / cand.pump, c.tank);
+        discLine = '<div class="mix disc-line">Con ' + esc(cand.disc.label) + ' ahorras <b>' +
+          fmt(cand.litresGot * perLitre, 2) + ' €</b> en esta echada y te llevas <b>' +
+          fmt(Math.max(0, extraL), 2) + ' l más</b> por los mismos ' + fmt(state.amount, 0) +
+          ' € que sin descuento (' + fmt(cand.pump, 3) + ' €/l en surtidor).</div>';
+      } else {
+        discLine = '<div class="mix disc-line">Con ' + esc(cand.disc.label) + ' ahorras <b>' +
+          fmt(cand.litres * perLitre, 2) + ' €</b> en esta echada: pagas ' +
+          fmt(cand.litres * cand.eff, 2) + ' € en vez de ' + fmt(cand.litres * cand.pump, 2) +
+          ' € sin descuento.</div>';
+      }
+    }
+
     var mixLine;
     if (cand.mix.road) {
       if (dest && direct && direct.road) {
@@ -482,7 +499,7 @@ function render(list, nearest, direct) {
       '<div class="st-addr">' + esc(titleCase(s.direccion)) + (s.municipio ? " · " + esc(titleCase(s.municipio)) : "") +
       (s.horario ? "<br>" + esc(s.horario) : "") + "</div></div>" +
       '<div class="pricebox">' + priceHtml + "</div></div>" +
-      '<div class="stats">' + stats + "</div>" + saving +
+      '<div class="stats">' + stats + "</div>" + saving + discLine +
       '<div class="mix">' + mixLine + "</div>" +
       '<div class="actions">' +
       '<button type="button" class="map-btn" data-map="' + i + '" aria-expanded="false">Ver ruta en mapa</button>' +
@@ -856,9 +873,17 @@ function init() {
       }
     }
   });
+  try {
+    var savedRadius = Number(localStorage.getItem("radiusKm"));
+    if (savedRadius > 0) { state.radiusKm = Math.min(savedRadius, 500); $("radius").value = state.radiusKm; }
+  } catch (e) {}
   $("radius").addEventListener("input", function (e) {
     var v = Number(e.target.value);
-    if (v > 0) { state.radiusKm = Math.min(v, 500); schedule(); }
+    if (v > 0) {
+      state.radiusKm = Math.min(v, 500);
+      try { localStorage.setItem("radiusKm", state.radiusKm); } catch (err) {}
+      schedule();
+    }
   });
   $("locate").addEventListener("click", function () { locate(true); });
   $("clear-dest").addEventListener("click", function () {

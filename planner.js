@@ -355,6 +355,13 @@ function drawHistory(data) {
 
 function initPlanner() {
   if (!$("plan-gauge")) return;
+  try {
+    var savedDetour = localStorage.getItem("planDetourKm");
+    if (savedDetour !== null && isFinite(Number(savedDetour))) $("plan-detour").value = Math.min(Math.max(Number(savedDetour), 0), 300);
+  } catch (e) {}
+  $("plan-detour").addEventListener("input", function (e) {
+    try { localStorage.setItem("planDetourKm", e.target.value); } catch (err) {}
+  });
   syncPlanner();
   $("plan-gauge").addEventListener("input", function (e) {
     planner.gauge = Number(e.target.value); syncPlanner();

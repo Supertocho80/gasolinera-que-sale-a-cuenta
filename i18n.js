@@ -131,6 +131,13 @@ var I18N_PHRASES = {
   "¿Quién eres?": "Who are you?",
   "Selecciona tu usuario y pon tu PIN para rellenar el repostaje.":
     "Pick your user and enter your PIN to log the refuel.",
+  "para cada gasolinera se mide la ruta por carretera desde tu origen exacto (ida y vuelta, o solo el desvío si pones destino). Cada tramo gasta según sea ciudad o autovía, con los consumos de tu coche, y se suma medio litro de margen. En modo euros gana quien más litros netos te deja; en modo litros, quien menos te cuesta en total.":
+    "for each station the road route from your exact origin is measured (round trip, or just the detour if you set a destination). Each stretch burns fuel at your car's city or motorway consumption, plus a half-litre safety margin. In euros mode the winner leaves you the most net litres; in litres mode, the one that costs you least overall.",
+  "Precios oficiales del Ministerio para la Transición Ecológica (Geoportal de Gasolineras), que se publican cada media hora. Al abrir la página se piden en directo a la API pública de":
+    "Official prices from Spain's Ministry for Ecological Transition (Geoportal de Gasolineras), published every half hour. When the page opens they are fetched live from the public API at",
+  ", que los descarga del Ministerio cada 30 minutos; si esa API no responde, se usa la copia de respaldo guardada en el repositorio. Rutas por carretera: OSRM / OpenStreetMap. Los coches y descuentos que edites valen solo para esta visita.":
+    ", which downloads them from the Ministry every 30 minutes; if that API doesn't respond, the backup copy stored in the repository is used. Road routes: OSRM / OpenStreetMap. Cars and discounts you edit apply only to this visit.",
+  "Copiado ✓": "Copied ✓",
   "Selecciona tu usuario y pon tu PIN. Verás el contador con todos tus datos.":
     "Pick your user and enter your PIN. You'll see the counter with all your data."
 };
@@ -202,6 +209,14 @@ var I18N_PATTERNS = [
   [/cént\/l/, "cents/l"],
   [/Cómo se calcula:/, "How it works:"],
   [/Precios oficiales del Ministerio/, "Official Ministry prices"],
+  [/Con (.+) ahorras/, "With $1 you save"],
+  [/en esta echada y te llevas/, "on this fill and you get"],
+  [/l más<\/b> por los mismos/, "l more</b> for the same"],
+  [/que sin descuento \(/, "than without the discount ("],
+  [/€\/l en surtidor\)/, "€/l at the pump)"],
+  [/en esta echada: pagas/, "on this fill: you pay"],
+  [/€ en vez de/, "€ instead of"],
+  [/€ sin descuento\./, "€ without the discount."],
   [/Ciudad ·/, "City ·"],
   [/Autovía \/ carretera rápida ·/, "Motorway / fast road ·"],
   [/Depósito/, "Tank"]

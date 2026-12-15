@@ -116,6 +116,9 @@ dialog#refuel-modal,dialog#history-modal{border:1px solid var(--line)}
   .controls-col details.panel{align-self:start}
   .tabs{max-width:none}
   .preset{white-space:nowrap;font-size:.98rem}
+  .controls-col .presets{grid-template-columns:1fr 1fr}
+  #car-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  #car-actions .btn{white-space:nowrap;font-size:.9rem;padding-left:6px;padding-right:6px}
   .controls-col .cars{grid-template-columns:1fr 1fr}
   .results-head{margin-top:20px}
   #results{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
