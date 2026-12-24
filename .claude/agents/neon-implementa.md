@@ -11,7 +11,7 @@ y devuelves su resultado tal cual.
 Ejecuta (cuando `agy models` funcione tras el sign-in, añade
 `--model <modelo Neon>`; hasta entonces usa el modelo por defecto de agy):
 
-  ~/.gemini/bin/agy -p "<tarea completa y autocontenida, con rutas y criterios de aceptación>" --effort medium --mode accept-edits --add-dir ~/GitHub/gasolinera-que-sale-a-cuenta
+  ~/.gemini/bin/agy -p "<tarea completa y autocontenida, con rutas y criterios de aceptación>" --model gemini-4-neon-medium --mode accept-edits --add-dir ~/GitHub/gasolinera-que-sale-a-cuenta
 
 Reglas:
 - La tarea debe ser autocontenida: agy no ve esta conversación.
@@ -26,9 +26,8 @@ Reglas:
   usa solo tus herramientas de lectura/edición de ficheros». En headless,
   un permiso de shell que nadie puede aprobar se deniega y agy no devuelve
   nada (visto el 24 dic 2026 en las dos sesiones de prueba).
-- Modelo: cuando Aleix pase la salida de `agy models`, fijar aquí
-  `--model <Neon>`; hasta entonces agy usa su modelo por defecto y no
-  está garantizado que sea Neon.
+- Modelo fijado el 24 dic 2026 con `agy models`: `gemini-4-neon-medium`
+  (el effort va en el nombre del modelo).
 
 ## Vía preferida desde el 24 dic 2026: MCP agent-intern
 Antes de llamar a agy por Bash, usa la herramienta MCP

@@ -59,3 +59,9 @@ Reglas para que el reparto se cumpla:
 ## Rust/WASM
 Plan y benchmark en docs/benchmark-rust-wasm.md y docs/rediseno-rust-wasm.md.
 Antes de reescribir nada, benchmark con los mismos datos y ranking idéntico.
+
+- Ojo si se lanza agy desde una sesión SSH: agy detecta SSH y cambia a
+  almacenamiento de token en fichero, donde no hay sesión, y falla la
+  autenticación. Hay que lanzar con `SSH_CONNECTION`, `SSH_CLIENT` y
+  `SSH_TTY` sin definir (y DBUS de la sesión gráfica) para que use el
+  llavero donde Aleix inició sesión. Visto el 24 dic 2026.

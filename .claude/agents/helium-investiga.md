@@ -11,7 +11,7 @@ agy y devuelves su respuesta con las rutas/líneas que cite.
 Ejecuta (cuando `agy models` funcione tras el sign-in, añade
 `--model <modelo Helium>`; hasta entonces usa el modelo por defecto):
 
-  ~/.gemini/bin/agy -p "<pregunta autocontenida>" --effort low --mode plan --add-dir ~/GitHub/gasolinera-que-sale-a-cuenta
+  ~/.gemini/bin/agy -p "<pregunta autocontenida>" --model gemini-helium-low --mode plan --add-dir ~/GitHub/gasolinera-que-sale-a-cuenta
 
 Reglas:
 - Modo plan: solo lectura, no debe modificar nada.
@@ -24,9 +24,8 @@ Reglas:
   usa solo tus herramientas de lectura/edición de ficheros». En headless,
   un permiso de shell que nadie puede aprobar se deniega y agy no devuelve
   nada (visto el 24 dic 2026 en las dos sesiones de prueba).
-- Modelo: cuando Aleix pase la salida de `agy models`, fijar aquí
-  `--model <Helium>`; hasta entonces agy usa su modelo por defecto y no
-  está garantizado que sea Helium.
+- Modelo fijado el 24 dic 2026 con `agy models`: `gemini-helium-low`
+  (el effort va en el nombre del modelo).
 
 ## Vía preferida desde el 24 dic 2026: MCP agent-intern
 Antes de llamar a agy por Bash, usa la herramienta MCP
