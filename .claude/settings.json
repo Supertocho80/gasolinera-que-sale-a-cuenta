@@ -14,7 +14,6 @@
       "mcp__agent-intern__agent_swarm"
     ],
     "deny": [
-      "Bash(git push*)",
       "Read(./.env)",
       "Read(./.env.*)"
     ]
