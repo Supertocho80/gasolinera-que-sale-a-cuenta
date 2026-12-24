@@ -164,6 +164,8 @@ var I18N_PHRASES = {
     "Couldn't trace the road route: filtering by the straight line between origin and destination and detours are estimated. Some stations along the way may be missing; try again in a bit.",
   "Algún trayecto no se ha podido calcular por carretera: esos desvíos son estimados.":
     "Some routes couldn't be calculated by road: those detours are estimated.",
+  "Solo se han comprobado por carretera las gasolineras más prometedoras: puede haber alguna más dentro del desvío.":
+    "Only the most promising stations were checked by road: there may be others within the detour.",
   "La que sale a cuenta": "Best value",
   "te llevas": "you get",
   "netos tras el viaje": "net after the trip",

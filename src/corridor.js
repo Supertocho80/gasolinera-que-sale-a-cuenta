@@ -82,7 +82,7 @@ export function collectWithinDetour(pool, evaluate, opts) {
     })).then(function (res) {
       if (signal && signal.aborted) return accepted;
       for (var j = 0; j < res.length && accepted.length < want; j++) {
-        if (res[j].estimated === true || res[j].extraKm <= maxKm + 1e-9) accepted.push(res[j]);
+        if (res[j].noDetourData === true || res[j].extraKm <= maxKm + 1e-9) accepted.push(res[j]);
       }
       return next();
     });
@@ -95,12 +95,15 @@ export function radiusLabel(hasDest) {
   return hasDest ? "Desvío máximo desde la ruta (km)" : "Buscar en un radio de (km)";
 }
 
-export function routeNotice(lineFailed, anyEstimated) {
+export function routeNotice(lineFailed, anyEstimated, capped) {
   if (lineFailed) {
     return "No se ha podido trazar la ruta por carretera: se filtra por la recta entre origen y destino y los desvíos son estimados. Pueden faltar gasolineras del camino; vuelve a intentarlo en un rato.";
   }
   if (anyEstimated) {
     return "Algún trayecto no se ha podido calcular por carretera: esos desvíos son estimados.";
+  }
+  if (capped) {
+    return "Solo se han comprobado por carretera las gasolineras más prometedoras: puede haber alguna más dentro del desvío.";
   }
   return "";
 }

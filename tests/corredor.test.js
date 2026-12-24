@@ -172,10 +172,10 @@ describe("radiusLabel", function () {
 });
 
 describe("OSRM caído", function () {
-  it("acepta las estimadas aunque el desvío estimado supere el máximo", async function () {
+  it("sin ruta directa acepta aunque el desvío estimado supere el máximo", async function () {
     var accepted = await collectWithinDetour([{ id: 1 }, { id: 2 }], function (cand) {
       cand.extraKm = 20;
-      cand.estimated = cand.id === 1;
+      cand.noDetourData = cand.id === 1;
     }, { maxKm: 10, want: 5, batchSize: 2 });
     assert.deepEqual(accepted.map(function (c) { return c.id; }), [1]);
   });
@@ -184,5 +184,14 @@ describe("OSRM caído", function () {
     assert.equal(routeNotice(false, false), "");
     assert.match(routeNotice(true, true), /No se ha podido trazar la ruta/);
     assert.match(routeNotice(false, true), /desvíos son estimados/);
+    assert.match(routeNotice(false, false, true), /puede haber alguna más/);
+  });
+
+  it("con fallo parcial, una estimada que supera el máximo queda fuera", async function () {
+    var accepted = await collectWithinDetour([{ id: 1 }], function (cand) {
+      cand.extraKm = 20;
+      cand.estimated = true;
+    }, { maxKm: 10, want: 5, batchSize: 1 });
+    assert.deepEqual(accepted, []);
   });
 });

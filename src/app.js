@@ -554,7 +554,7 @@ function compute() {
   function showEmpty() {
     if (computeAbort === ctl) computeAbort = null;
     $("status").textContent = "";
-    if (dest && lineFailed) setRouteNotice(routeNotice(true, false));
+    if (dest) setRouteNotice(routeNotice(lineFailed, anyEstimated, capped));
     var fuelLbl = c.fuel === "diesel" ? "diésel" : "gasolina 95";
     var noCandsMsg = dest
       ? "No hay gasolineras con " + fuelLbl + " a menos de " + state.radiusKm +
@@ -599,7 +599,7 @@ function compute() {
     }
   }
 
-  var lineFailed = false;
+  var lineFailed = false, anyEstimated = false, capped = false;
   var lineP = dest
     ? routeSteps([o, dest], { signal: signal }).then(function (steps) {
         var pts = polylineFromSteps(steps);
@@ -658,19 +658,18 @@ function compute() {
         }).then(function () {
           if (signal && signal.aborted) return cand;
           scoreCand(cand, direct);
-          if (dest && (!cand.mix.road || !(direct && direct.road))) {
-            cand.estimated = true;
-          }
+          if (dest && !(direct && direct.road)) cand.noDetourData = true;
+          if (dest && !cand.mix.road) anyEstimated = true;
           return cand;
         });
       }
 
-      var doneP;
+      var doneP, pool = [];
       if (dest) {
-        var pool = [nearest].concat(cands.filter(function (x) { return x !== nearest; }));
+        pool = [nearest].concat(cands.filter(function (x) { return x !== nearest; }));
         doneP = collectWithinDetour(pool, evaluateCand, {
           maxKm: state.radiusKm,
-          want: 34,
+          want: cands.indexOf(nearest) < 34 ? 34 : 35,
           maxTries: 49,
           batchSize: 7,
           signal: signal
@@ -683,6 +682,7 @@ function compute() {
 
       return doneP.then(function (done) {
         if (seq !== state.seq || (signal && signal.aborted)) return;
+        capped = !!dest && pool.length > 49 && done.length < 34;
         if (!done.length) {
           showEmpty();
           return;
@@ -693,8 +693,7 @@ function compute() {
         done.sort(function (a, b) { return a.rankKey - b.rankKey; });
         if (computeAbort === ctl) computeAbort = null;
         if (dest) {
-          var anyEstimated = done.some(function (x) { return x.estimated === true; });
-          setRouteNotice(routeNotice(lineFailed, anyEstimated));
+          setRouteNotice(routeNotice(lineFailed, anyEstimated || !(direct && direct.road), capped));
         }
         render(done, nearest, direct);
       });
