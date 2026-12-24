@@ -4,7 +4,8 @@ import {
   polylineFromSteps,
   distanceToRouteKm,
   collectWithinDetour,
-  radiusLabel
+  radiusLabel,
+  routeNotice
 } from "../src/corridor.js";
 
 describe("polylineFromSteps", function () {
@@ -167,5 +168,21 @@ describe("radiusLabel", function () {
   it("devuelve la etiqueta según haya destino o no", function () {
     assert.equal(radiusLabel(true), "Desvío máximo desde la ruta (km)");
     assert.equal(radiusLabel(false), "Buscar en un radio de (km)");
+  });
+});
+
+describe("OSRM caído", function () {
+  it("acepta las estimadas aunque el desvío estimado supere el máximo", async function () {
+    var accepted = await collectWithinDetour([{ id: 1 }, { id: 2 }], function (cand) {
+      cand.extraKm = 20;
+      cand.estimated = cand.id === 1;
+    }, { maxKm: 10, want: 5, batchSize: 2 });
+    assert.deepEqual(accepted.map(function (c) { return c.id; }), [1]);
+  });
+
+  it("explica por qué los desvíos son estimados, y calla si todo va por carretera", function () {
+    assert.equal(routeNotice(false, false), "");
+    assert.match(routeNotice(true, true), /No se ha podido trazar la ruta/);
+    assert.match(routeNotice(false, true), /desvíos son estimados/);
   });
 });

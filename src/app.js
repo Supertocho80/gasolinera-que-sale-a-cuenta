@@ -1,4 +1,4 @@
-import { collectWithinDetour, distanceToRouteKm, polylineFromSteps, radiusLabel } from "./corridor.js";
+import { collectWithinDetour, distanceToRouteKm, polylineFromSteps, radiusLabel, routeNotice } from "./corridor.js";
 import { initCounter, prefillRefuel } from "./counter.js";
 import { currentLang, initI18n, translateText } from "./i18n.js";
 import { loadLeaflet } from "./leaflet-loader.js";
@@ -521,6 +521,13 @@ function compute() {
     try { computeAbort.abort(); } catch (e) {}
     computeAbort = null;
   }
+  var noticeEl = $("route-notice");
+  function setRouteNotice(msg) {
+    if (!noticeEl) return;
+    noticeEl.textContent = msg || "";
+    noticeEl.hidden = !msg;
+  }
+  setRouteNotice("");
   var seq = ++state.seq;
   var ctl = (typeof AbortController !== "undefined") ? new AbortController() : null;
   computeAbort = ctl;
@@ -547,6 +554,7 @@ function compute() {
   function showEmpty() {
     if (computeAbort === ctl) computeAbort = null;
     $("status").textContent = "";
+    if (dest && lineFailed) setRouteNotice(routeNotice(true, false));
     var fuelLbl = c.fuel === "diesel" ? "diésel" : "gasolina 95";
     var noCandsMsg = dest
       ? "No hay gasolineras con " + fuelLbl + " a menos de " + state.radiusKm +
@@ -591,12 +599,18 @@ function compute() {
     }
   }
 
+  var lineFailed = false;
   var lineP = dest
     ? routeSteps([o, dest], { signal: signal }).then(function (steps) {
         var pts = polylineFromSteps(steps);
-        return pts.length ? pts : [[o.lat, o.lon], [dest.lat, dest.lon]];
+        if (!pts.length) {
+          lineFailed = true;
+          return [[o.lat, o.lon], [dest.lat, dest.lon]];
+        }
+        return pts;
       }).catch(function () {
         if (signal && signal.aborted) return null;
+        lineFailed = true;
         return [[o.lat, o.lon], [dest.lat, dest.lon]];
       })
     : Promise.resolve(null);
@@ -644,6 +658,9 @@ function compute() {
         }).then(function () {
           if (signal && signal.aborted) return cand;
           scoreCand(cand, direct);
+          if (dest && (!cand.mix.road || !(direct && direct.road))) {
+            cand.estimated = true;
+          }
           return cand;
         });
       }
@@ -654,7 +671,7 @@ function compute() {
         doneP = collectWithinDetour(pool, evaluateCand, {
           maxKm: state.radiusKm,
           want: 34,
-          maxTries: 84,
+          maxTries: 49,
           batchSize: 7,
           signal: signal
         });
@@ -675,6 +692,10 @@ function compute() {
         }
         done.sort(function (a, b) { return a.rankKey - b.rankKey; });
         if (computeAbort === ctl) computeAbort = null;
+        if (dest) {
+          var anyEstimated = done.some(function (x) { return x.estimated === true; });
+          setRouteNotice(routeNotice(lineFailed, anyEstimated));
+        }
         render(done, nearest, direct);
       });
     });

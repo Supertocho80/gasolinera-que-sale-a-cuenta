@@ -160,6 +160,10 @@ var I18N_PHRASES = {
   "No se ha podido cargar el histórico de esta gasolinera.": "Couldn't load this station's price history.",
   "Pon primero un destino en la pestaña Ranking, en «Desde dónde (y hacia dónde)».": "Set a destination first in the Ranking tab, under 'From where (and to where)'.",
   "No se ha podido calcular la ruta por carretera. Revisa el destino e inténtalo otra vez.": "Couldn't work out the road route. Check the destination and try again.",
+  "No se ha podido trazar la ruta por carretera: se filtra por la recta entre origen y destino y los desvíos son estimados. Pueden faltar gasolineras del camino; vuelve a intentarlo en un rato.":
+    "Couldn't trace the road route: filtering by the straight line between origin and destination and detours are estimated. Some stations along the way may be missing; try again in a bit.",
+  "Algún trayecto no se ha podido calcular por carretera: esos desvíos son estimados.":
+    "Some routes couldn't be calculated by road: those detours are estimated.",
   "La que sale a cuenta": "Best value",
   "te llevas": "you get",
   "netos tras el viaje": "net after the trip",
