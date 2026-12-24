@@ -952,11 +952,11 @@ function render(list, nearest, direct) {
         }
       } else if (!winner) {
         saving = '<div class="mix">' + (dest ? "Es la más próxima a la ruta." : "Es la más cercana a tu origen.") + '</div>';
-        savingBadge = "Más cercana";
+        savingBadge = dest ? "Más próxima a la ruta" : "Más cercana";
         savingBadgeRef = true;
       } else {
         saving = '<div class="saving">Es ' + (dest ? "la más próxima a la ruta" : "la más cercana") + ' y además la que más compensa.</div>';
-        savingBadge = "Más cercana";
+        savingBadge = dest ? "Más próxima a la ruta" : "Más cercana";
         savingBadgeRef = true;
       }
     } else {
@@ -976,11 +976,11 @@ function render(list, nearest, direct) {
         }
       } else if (!winner) {
         saving = '<div class="mix">' + (dest ? "Es la más próxima a la ruta." : "Es la más cercana a tu origen.") + '</div>';
-        savingBadge = "Más cercana";
+        savingBadge = dest ? "Más próxima a la ruta" : "Más cercana";
         savingBadgeRef = true;
       } else {
         saving = '<div class="saving">Es ' + (dest ? "la más próxima a la ruta" : "la más cercana") + ' y además la más barata en total.</div>';
-        savingBadge = "Más cercana";
+        savingBadge = dest ? "Más próxima a la ruta" : "Más cercana";
         savingBadgeRef = true;
       }
     }

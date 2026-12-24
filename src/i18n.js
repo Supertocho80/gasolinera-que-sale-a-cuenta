@@ -22,6 +22,7 @@ var I18N_PHRASES = {
   "El mapa no está disponible en este momento.": "The map is unavailable right now.",
   "Sin gasolineras que mostrar en el mapa.": "No stations to show on the map.",
   "Más cercana": "Nearest",
+  "Más próxima a la ruta": "Closest to the route",
   "No la más barata ni la más cercana: la que más te compensa después de gastar combustible en ir (y volver, o desviarte). El tiempo no cuenta, solo el consumo.":
     "Not the cheapest nor the nearest: the one that pays off after the fuel you burn getting there (and back, or detouring). Time doesn't count, only consumption.",
   "Iniciar sesión": "Sign in",
