@@ -1,4 +1,5 @@
 import { ahorroEuros, netoEquivalente, repostaje } from "./ahorro.js";
+import { COCHES_MEDIOS, esPrimeraVisita, prepararCoches } from "./coche-medio.js";
 import { initCounter, prefillRefuel } from "./counter.js";
 import { currentLang, initI18n, translateText } from "./i18n.js";
 import { loadLeaflet } from "./leaflet-loader.js";
@@ -19,7 +20,7 @@ export var state = {
     { name: "Samuel · Astra G 1.6 gasolina 2002", fuel: "gasolina", city: 10, hw: 7, mixed: 8.5, tank: 52 },
     { name: "Verónica · Citroën C4 1.6 HDi 110 cv 2010", fuel: "diesel", city: 6, hw: 4.5, mixed: 4.9, tank: 60 },
     { name: "Mi coche", fuel: "gasolina", city: 8, hw: 6, mixed: 7, tank: 50, custom: true }
-  ],
+  ].concat(COCHES_MEDIOS.map(function (c) { return Object.assign({}, c); })),
   carIdx: 0,
   discounts: [
     { label: "Repsol · Waylet", terms: ["REPSOL", "CAMPSA", "PETRONOR"], type: "cents", value: 10, on: true, note: "Saldo Waylet: 10 cént/l en campaña hasta el 10/01/2027 (base 5). Requiere pagar con Waylet." },
@@ -133,6 +134,7 @@ function loadSavedCars() {
           : (c.city + c.hw) / 2;
         var entry = { name: name, fuel: c.fuel, city: c.city, hw: c.hw, mixed: mixed, tank: c.tank };
         if (c.custom === true) entry.custom = true;
+        if (c.medio === "diesel" || c.medio === "gasolina") entry.medio = c.medio;
         valid.push(entry);
       }
       if (valid.length >= 1) {
@@ -1501,16 +1503,22 @@ function renderCars() {
   $("car-hint").textContent = c.custom
     ? "Tu coche: " + (c.fuel === "diesel" ? "diésel" : "gasolina 95") + " · urbano " + fmt(c.city, 2) +
       " · autovía " + fmt(c.hw, 2) + " · mixto " + fmt(c.mixed, 1) + " l/100 km (media) · depósito " + c.tank + " l."
-    : "Combustible automático según el coche: " + (c.fuel === "diesel" ? "diésel" : "gasolina 95") +
-      ". Consumo ciudad " + fmt(c.city, 2) + " · autovía " + fmt(c.hw, 2) + " · mixto " + fmt(c.mixed, 1) +
-      " l/100 km. ¿No es el tuyo? Toca «Mi coche» y pon tus consumos.";
+    : c.medio
+      ? "Combustible automático según el coche: " + (c.fuel === "diesel" ? "diésel" : "gasolina 95") +
+        ". Medias orientativas del parque español, no las de tu coche: ciudad " + fmt(c.city, 2) +
+        " · autovía " + fmt(c.hw, 2) + " · mixto " + fmt(c.mixed, 1) +
+        " l/100 km (depósito estimado). Para afinar usa «Mi coche»."
+      : "Combustible automático según el coche: " + (c.fuel === "diesel" ? "diésel" : "gasolina 95") +
+        ". Consumo ciudad " + fmt(c.city, 2) + " · autovía " + fmt(c.hw, 2) + " · mixto " + fmt(c.mixed, 1) +
+        " l/100 km. ¿No es el tuyo? Toca «Mi coche» y pon tus consumos.";
   updateSummaryLine();
 }
 function syncMyCar() {
-  var c = car(), mine = !!c.custom;
+  var c = car(), mine = !!c.custom, medio = !!c.medio;
   $("my-car").hidden = !mine;
   $("car-actions").hidden = mine;
-  if (mine) $("car-edit").hidden = true;
+  $("toggle-car-edit").hidden = medio;
+  if (mine || medio) $("car-edit").hidden = true;
   if (!mine) return;
   $("mc-fuel-diesel").setAttribute("aria-pressed", c.fuel === "diesel");
   $("mc-fuel-gasolina").setAttribute("aria-pressed", c.fuel === "gasolina");
@@ -2190,7 +2198,14 @@ function locate(manualClick) {
 
 /* ---------- Arranque ---------- */
 export function init() {
+  var primeraVisita = esPrimeraVisita(function (k) {
+    return safeStorage("localStorage", "get", k);
+  });
   loadSavedCars();
+  var preparados = prepararCoches(state.cars, state.carIdx, { primeraVisita: primeraVisita });
+  state.cars = preparados.cars;
+  state.carIdx = preparados.carIdx;
+  if (preparados.guardar) saveCars(false);
   loadSavedAmount();
   loadSavedDiscounts();
   var savedOrigin = loadSavedOrigin();
@@ -2219,7 +2234,7 @@ export function init() {
     renderCars(); syncCarEdit(); syncMyCar(); syncAmount(); schedule();
   });
   $("delete-car").addEventListener("click", function () {
-    if (state.cars.length <= 1) return;
+    if (state.cars.length <= 1 || car().medio) return;
     state.cars.splice(state.carIdx, 1);
     state.carIdx = 0;
     saveCars(true);
