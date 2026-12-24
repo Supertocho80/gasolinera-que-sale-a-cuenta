@@ -151,8 +151,8 @@ async function login(request, env) {
 }
 
 async function stats(env, period) {
-  const where = period === "month"
-    ? "WHERE created_at >= datetime('now', 'start of month')"
+  const joinFilter = period === "month"
+    ? "AND r.created_at >= datetime('now', 'start of month')"
     : "";
   const { results } = await env.DB.prepare(
     `SELECT c.id, c.name, c.owner, c.fuel, c.tank_litres,
@@ -162,7 +162,7 @@ async function stats(env, period) {
        COALESCE(SUM(r.savings), 0) AS total_savings,
        MIN(r.odometer_km) AS odo_min,
        MAX(r.odometer_km) AS odo_max
-     FROM cars c LEFT JOIN refuels r ON r.car_id = c.id ${where.replace("created_at", "r.created_at")}
+     FROM cars c LEFT JOIN refuels r ON r.car_id = c.id ${joinFilter}
      WHERE c.active = 1
      GROUP BY c.id ORDER BY total_eur DESC`,
   ).all();

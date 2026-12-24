@@ -1,4 +1,5 @@
 import { refreshAllMaps } from "./app.js";
+import { loadCounter } from "./counter.js";
 import { syncPlannerSummary } from "./planner.js";
 
 /* ---------- Pestañas: Ranking / Viaje largo / Contador ----------
@@ -6,6 +7,7 @@ import { syncPlannerSummary } from "./planner.js";
    en el hash (#ranking, #viaje, #contador) para poder compartir enlace
    directo y que el botón atrás del navegador funcione. */
 var VIEWS = ["ranking", "viaje", "contador"];
+var pendingFocus = false;
 
 export function currentView() {
   var hash = (location.hash || "").replace("#", "");
@@ -24,13 +26,15 @@ export function showView(view, focusTab) {
     }
   });
   if (view === "viaje" && syncPlannerSummary) syncPlannerSummary();
+  if (view === "contador" && loadCounter) loadCounter();
   if (view === "ranking" && refreshAllMaps) {
     requestAnimationFrame(function () { refreshAllMaps(); });
   }
   window.scrollTo({ top: 0, behavior: "instant" in window ? "instant" : "auto" });
 }
-export function goView(view) {
-  if (currentView() === view) { showView(view); return; }
+export function goView(view, focusTab) {
+  if (currentView() === view) { showView(view, focusTab); return; }
+  pendingFocus = Boolean(focusTab);
   location.hash = view; // dispara hashchange -> showView
 }
 export function initTabs() {
@@ -44,14 +48,17 @@ export function initTabs() {
       if (e.key === "ArrowLeft") next = tabs[(i - 1 + tabs.length) % tabs.length];
       if (next) {
         e.preventDefault();
-        goView(next.getAttribute("data-tab"));
-        showView(next.getAttribute("data-tab"), true);
+        goView(next.getAttribute("data-tab"), true);
       }
     });
   });
   Array.prototype.forEach.call(document.querySelectorAll("[data-go-view]"), function (btn) {
     btn.addEventListener("click", function () { goView(btn.getAttribute("data-go-view")); });
   });
-  window.addEventListener("hashchange", function () { showView(currentView()); });
+  window.addEventListener("hashchange", function () {
+    var f = pendingFocus;
+    pendingFocus = false;
+    showView(currentView(), f);
+  });
   showView(currentView());
 }
