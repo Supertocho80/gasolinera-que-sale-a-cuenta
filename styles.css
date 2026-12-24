@@ -105,11 +105,39 @@ main {
 }
 
 .masthead-place {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42em;
+  min-width: 0;
+  max-width: 100%;
   font-size: 0.76rem;
   font-weight: 700;
   letter-spacing: 0.11em;
   text-transform: uppercase;
   color: var(--muted);
+}
+
+.masthead-city {
+  display: inline-block;
+  max-width: 24ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.masthead-sep {
+  flex: 0 0 auto;
+}
+
+.masthead-kind {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.masthead-tagline {
+  display: none;
 }
 
 .masthead-title {

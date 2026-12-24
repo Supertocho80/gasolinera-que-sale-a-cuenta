@@ -1080,6 +1080,57 @@ function routeHint() {
     : "Origen: " + o.label + ". Sin destino: ida y vuelta desde ese punto exacto.";
 }
 
+/* Ciudad de la cabecera (reverse geocoding con Nominatim) */
+var cityCache = {};
+cityCache[HOME.lat.toFixed(3) + "," + HOME.lon.toFixed(3)] = "Zaragoza";
+var cityInflight = {};
+var cityReqSeq = 0;
+
+function setMastheadCity(name) {
+  var el = $("masthead-city");
+  if (!el) return;
+  var text = name || trText("Tu zona");
+  el.textContent = text;
+  el.title = text;
+}
+
+function updateMastheadCity() {
+  var o = state.origin;
+  var seq = ++cityReqSeq;
+  if (!o || !isFinite(o.lat) || !isFinite(o.lon)) {
+    setMastheadCity(trText("Tu zona"));
+    return;
+  }
+  var rLat = Number(o.lat).toFixed(3);
+  var rLon = Number(o.lon).toFixed(3);
+  var key = rLat + "," + rLon;
+  if (Object.prototype.hasOwnProperty.call(cityCache, key)) {
+    setMastheadCity(cityCache[key] || trText("Tu zona"));
+    return;
+  }
+  setMastheadCity(trText("Tu zona"));
+  if (!cityInflight[key]) {
+    var url = "https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&accept-language=es&lat=" +
+      encodeURIComponent(rLat) + "&lon=" + encodeURIComponent(rLon);
+    cityInflight[key] = fetchJson(url, 10000).then(function (data) {
+      var addr = data && data.address;
+      var name = addr && (addr.city || addr.town || addr.village || addr.municipality) || "";
+      name = String(name).trim();
+      cityCache[key] = name;
+      return name;
+    }).catch(function () {
+      return "";
+    }).then(function (name) {
+      delete cityInflight[key];
+      return name;
+    });
+  }
+  cityInflight[key].then(function (name) {
+    if (seq !== cityReqSeq) return;
+    setMastheadCity(name || trText("Tu zona"));
+  });
+}
+
 /* Buscador de lugares (Nominatim) */
 function wirePlace(inputId, suggestId, onPick) {
   var input = $(inputId), box = $(suggestId), t = null;
@@ -1132,7 +1183,7 @@ function locate(manualClick) {
     };
     $("origin-input").value = "";
     $("origin-input").placeholder = state.origin.label;
-    routeHint(); schedule();
+    routeHint(); updateMastheadCity(); schedule();
   }
   function fail(err) {
     done();
@@ -1140,7 +1191,7 @@ function locate(manualClick) {
       state.origin = { lat: HOME.lat, lon: HOME.lon, label: HOME.label + " (reserva)", manual: false };
       $("origin-input").placeholder = state.origin.label;
     }
-    routeHint();
+    routeHint(); updateMastheadCity();
     $("route-hint").textContent += err && err.code === 1
       ? " Ubicación denegada: actívala para esta web en los ajustes del navegador y vuelve a tocar «Mi ubicación». De momento se usa la reserva."
       : " No se pudo obtener tu ubicación (sin señal GPS): se usa la reserva. Prueba otra vez o busca tu origen a mano.";
@@ -1156,7 +1207,7 @@ function locate(manualClick) {
 
 /* ---------- Arranque ---------- */
 function init() {
-  renderCars(); syncCarEdit(); syncMyCar(); syncAmount(); renderDiscounts(); routeHint();
+  renderCars(); syncCarEdit(); syncMyCar(); syncAmount(); renderDiscounts(); routeHint(); updateMastheadCity();
   $("origin-input").placeholder = state.origin.label;
 
   $("toggle-car-edit").addEventListener("click", function () {
@@ -1298,7 +1349,7 @@ function init() {
   wirePlace("origin-input", "origin-suggest", function (p) {
     state.origin = { lat: p.lat, lon: p.lon, label: p.label, manual: true };
     $("origin-input").value = p.label;
-    routeHint(); schedule();
+    routeHint(); updateMastheadCity(); schedule();
   });
   wirePlace("dest-input", "dest-suggest", function (p) {
     state.destination = p;
