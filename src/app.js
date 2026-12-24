@@ -1776,10 +1776,52 @@ function applyFallbackOrigin(savedOrigin, errHint) {
   }
 }
 
+var AUTO_LOCATE_STALE_MS = 40000;
+var AUTO_LOCATE_RETRY_MS = 15000;
+var AUTO_LOCATE_MIN_MOVE_KM = 0.2;
+var autoLocateStartedAt = 0;
+var autoLocateSeq = 0;
+var autoLocateRetryT = null;
+var gpsOriginSeq = 0;
+var hasGpsPos = false;
+var geoPermissionState = null;
+
+function gpsOrigin(pos) {
+  return {
+    lat: pos.coords.latitude,
+    lon: pos.coords.longitude,
+    label: "Tu ubicación" + (pos.coords.accuracy ? " (±" + Math.round(pos.coords.accuracy) + " m)" : ""),
+    manual: false,
+    restored: false,
+    gps: true
+  };
+}
+
+function clearAutoLocateRetry() {
+  if (autoLocateRetryT) {
+    clearTimeout(autoLocateRetryT);
+    autoLocateRetryT = null;
+  }
+}
+
+function scheduleAutoLocateRetry() {
+  if (state.origin.manual || state.origin.gps) return;
+  clearAutoLocateRetry();
+  autoLocateRetryT = setTimeout(function () {
+    autoLocateRetryT = null;
+    autoLocate();
+  }, AUTO_LOCATE_RETRY_MS);
+}
+
+function canAutoLocateOnResume() {
+  return geoPermissionState === "granted" || geoPermissionState === null || hasGpsPos;
+}
+
 function startInitialLocate(savedOrigin) {
   return new Promise(function (resolve) {
     var settled = false;
     var timer = null;
+    var startGpsSeq = gpsOriginSeq;
 
     function finish() {
       if (settled) return;
@@ -1806,14 +1848,11 @@ function startInitialLocate(savedOrigin) {
     }, 2500);
 
     function onPos(pos) {
-      if (state.origin.manual) return;
-      var next = {
-        lat: pos.coords.latitude,
-        lon: pos.coords.longitude,
-        label: "Tu ubicación" + (pos.coords.accuracy ? " (±" + Math.round(pos.coords.accuracy) + " m)" : ""),
-        manual: false,
-        restored: false
-      };
+      hasGpsPos = true;
+      if (state.origin.manual || gpsOriginSeq !== startGpsSeq) return;
+      gpsOriginSeq++;
+      clearAutoLocateRetry();
+      var next = gpsOrigin(pos);
       saveLastOrigin({ lat: next.lat, lon: next.lon, label: "Tu ubicación" });
       var inp = $("origin-input");
       setLocationWarn("");
@@ -1839,7 +1878,7 @@ function startInitialLocate(savedOrigin) {
     }
 
     function onFinalFail(err) {
-      if (state.origin.manual) return;
+      if (state.origin.manual || gpsOriginSeq !== startGpsSeq) return;
       var hint = gpsFailHint(err, savedOrigin ? "saved" : "fallback");
       if (!settled) {
         applyFallbackOrigin(savedOrigin, hint);
@@ -1849,6 +1888,7 @@ function startInitialLocate(savedOrigin) {
         $("route-hint").textContent += hint;
         setLocationWarn(hint);
       }
+      if (!err || err.code !== 1) scheduleAutoLocateRetry();
     }
 
     navigator.geolocation.getCurrentPosition(onPos, function (err) {
@@ -1858,6 +1898,55 @@ function startInitialLocate(savedOrigin) {
         { enableHighAccuracy: false, timeout: 20000, maximumAge: 0 });
     }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
   });
+}
+
+function autoLocate() {
+  if (!navigator.geolocation || !startupOriginDone || state.origin.manual || document.hidden) return;
+  var now = Date.now();
+  if (autoLocateStartedAt && now - autoLocateStartedAt < AUTO_LOCATE_STALE_MS) return;
+  clearAutoLocateRetry();
+  autoLocateStartedAt = now;
+  var seq = ++autoLocateSeq;
+
+  function onPos(pos) {
+    if (seq !== autoLocateSeq) return;
+    autoLocateStartedAt = 0;
+    hasGpsPos = true;
+    if (state.origin.manual) return;
+    var next = gpsOrigin(pos);
+    var moved = !state.origin.gps ||
+      haversineKm(state.origin.lat, state.origin.lon, next.lat, next.lon) > AUTO_LOCATE_MIN_MOVE_KM;
+    if (!moved) return;
+    gpsOriginSeq++;
+    clearAutoLocateRetry();
+    state.origin = next;
+    saveLastOrigin({ lat: next.lat, lon: next.lon, label: "Tu ubicación" });
+    var inp = $("origin-input");
+    if (inp) inp.placeholder = state.origin.label;
+    routeHint();
+    setLocationWarn("");
+    updateMastheadCity();
+    if (state.stations) {
+      clearTimeout(debounceT);
+      compute();
+    }
+  }
+
+  function onFail(err) {
+    if (seq !== autoLocateSeq) return;
+    autoLocateStartedAt = 0;
+    if ((!err || err.code !== 1) && !state.origin.gps && !state.origin.manual) {
+      scheduleAutoLocateRetry();
+    }
+  }
+
+  navigator.geolocation.getCurrentPosition(onPos, function (err) {
+    if (seq !== autoLocateSeq) return;
+    if (err && err.code === 1) { onFail(err); return; }
+    // Reintento sin alta precisión y sin caché: suele rescatar la ubicación en interiores.
+    navigator.geolocation.getCurrentPosition(onPos, onFail,
+      { enableHighAccuracy: false, timeout: 20000, maximumAge: 0 });
+  }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
 }
 
 function locate(manualClick) {
@@ -1875,14 +1964,12 @@ function locate(manualClick) {
   function done() { if (btn) { btn.disabled = false; btn.textContent = "Mi ubicación"; } }
   function ok(pos) {
     done();
+    hasGpsPos = true;
     if (manualOriginSeq !== startManualSeq) return;
     if (state.origin.manual && !manualClick) return;
-    state.origin = {
-      lat: pos.coords.latitude, lon: pos.coords.longitude,
-      label: "Tu ubicación" + (pos.coords.accuracy ? " (±" + Math.round(pos.coords.accuracy) + " m)" : ""),
-      manual: false,
-      restored: false
-    };
+    gpsOriginSeq++;
+    clearAutoLocateRetry();
+    state.origin = gpsOrigin(pos);
     saveLastOrigin({ lat: state.origin.lat, lon: state.origin.lon, label: "Tu ubicación" });
     var inp = $("origin-input");
     if (inp) {
@@ -2150,6 +2237,7 @@ export function init() {
   $("locate").addEventListener("click", function () { locate(true); });
   wirePlace("origin-input", "origin-search", "origin-suggest", function (p) {
     manualOriginSeq++;
+    clearAutoLocateRetry();
     state.origin = { lat: p.lat, lon: p.lon, label: p.label, manual: true, restored: false };
     saveLastOrigin(state.origin);
     $("origin-input").value = p.label;
@@ -2208,8 +2296,36 @@ export function init() {
     });
   }
   document.addEventListener("visibilitychange", function () {
-    if (!document.hidden) maybeAutoRefresh();
+    if (!document.hidden) {
+      maybeAutoRefresh();
+      if (canAutoLocateOnResume()) autoLocate();
+    }
   });
+  window.addEventListener("pageshow", function (e) {
+    if (e && e.persisted && canAutoLocateOnResume()) autoLocate();
+  });
+  // Escucha concesión posterior del permiso de ubicación sin forzar diálogo.
+  try {
+    if (navigator.permissions && typeof navigator.permissions.query === "function") {
+      navigator.permissions.query({ name: "geolocation" }).then(function (status) {
+        if (!status) return;
+        geoPermissionState = status.state;
+        var onPermChange = function () {
+          geoPermissionState = status.state;
+          if (status.state === "granted") autoLocate();
+        };
+        if (typeof status.addEventListener === "function") {
+          status.addEventListener("change", onPermChange);
+        } else {
+          status.onchange = onPermChange;
+        }
+      }).catch(function () {
+        geoPermissionState = null;
+      });
+    }
+  } catch (e) {
+    geoPermissionState = null;
+  }
   setInterval(maybeAutoRefresh, 5 * 60000);
 
   var mapEl = $("ranking-map");
@@ -2234,6 +2350,7 @@ export function init() {
   initTheme();
   initI18n();
   syncResponsiveMap();
+  if (savedOrigin) updateMastheadCity();
   var originReadyP = startInitialLocate(savedOrigin);
   state.lastRefreshTry = Date.now();
   loadPrices(false).then(function (res) {
