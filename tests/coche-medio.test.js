@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { COCHES_MEDIOS, prepararCoches } from '../src/coche-medio.js';
+import { COCHES_MEDIOS, esPrimeraVisita, prepararCoches } from '../src/coche-medio.js';
 
 const propios = () => [
   { name: 'A', fuel: 'diesel', city: 6.5, hw: 5, mixed: 5.5, tank: 46 },
@@ -47,4 +47,10 @@ test('el combustible sale del coche medio elegido', () => {
   const r = prepararCoches(base(), 0, { primeraVisita: true });
   assert.equal(r.cars[r.carIdx].fuel, 'diesel');
   assert.equal(r.cars[r.carIdx + 1].fuel, 'gasolina');
+});
+
+test('cualquier rastro de uso anterior, aunque sea solo una caché, no es primera visita', () => {
+  for (const k of ['gasolinera_city_cache_v1', 'gasolinera_city_cache_v2', 'gasolinera_osrm_cache_v1', 'planDetourKm', 'counter-token', 'counter-user']) {
+    assert.equal(esPrimeraVisita((clave) => (clave === k ? 'x' : null)), false, k);
+  }
 });

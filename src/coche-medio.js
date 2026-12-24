@@ -15,6 +15,12 @@ const CLAVES_VISITA = [
   "showOtherFuel",
   "lang",
   "theme",
+  "gasolinera_city_cache_v1",
+  "gasolinera_city_cache_v2",
+  "gasolinera_osrm_cache_v1",
+  "planDetourKm",
+  "counter-token",
+  "counter-user",
 ];
 
 export function prepararCoches(cars, carIdx, { primeraVisita = false } = {}) {
