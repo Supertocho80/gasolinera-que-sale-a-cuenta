@@ -1,4 +1,5 @@
-import { $, car, classifyStep, discountFor, esc, fetchJson, fmt, state, titleCase } from "./app.js";
+import { $, car, discountFor, esc, fetchJson, fmt, state, titleCase } from "./app.js";
+import { classifyStep, routeSteps } from "./osrm.js";
 
 /* ---------- Planificador de viaje largo + histórico de precios ---------- */
 var planner = { gauge: 50, reserve: 25, strategy: "barato", lastPlan: null };
@@ -32,30 +33,23 @@ function syncPlanner() {
 }
 
 function fetchRouteGeometry(o, d) {
-  var url = "https://router.project-osrm.org/route/v1/driving/" +
-    o.lon + "," + o.lat + ";" + d.lon + "," + d.lat +
-    "?overview=false&steps=true&geometries=geojson";
-  return fetchJson(url, 20000).then(function (data) {
-    var route = data.routes && data.routes[0];
-    if (!route) throw new Error("sin ruta");
+  return routeSteps([o, d]).then(function (steps) {
     var points = [], cumKm = 0, cumFuel = 0, c = car();
-    route.legs.forEach(function (leg) {
-      leg.steps.forEach(function (step) {
-        var kind = classifyStep(step.distance, step.duration, step.ref || "");
-        var cons = kind === "city" ? c.city : c.hw;
-        var coords = (step.geometry && step.geometry.coordinates) || [];
-        var stepKm = step.distance / 1000;
-        coords.forEach(function (xy, i) {
-          var frac = coords.length > 1 ? i / (coords.length - 1) : 0;
-          points.push({
-            lat: xy[1], lon: xy[0],
-            km: cumKm + stepKm * frac,
-            fuel: cumFuel + stepKm * frac * cons / 100
-          });
+    steps.forEach(function (step) {
+      var kind = classifyStep(step.distance, step.duration, step.ref || "");
+      var cons = kind === "city" ? c.city : c.hw;
+      var coords = step.coords || [];
+      var stepKm = step.distance / 1000;
+      coords.forEach(function (xy, i) {
+        var frac = coords.length > 1 ? i / (coords.length - 1) : 0;
+        points.push({
+          lat: xy[1], lon: xy[0],
+          km: cumKm + stepKm * frac,
+          fuel: cumFuel + stepKm * frac * cons / 100
         });
-        cumKm += stepKm;
-        cumFuel += stepKm * cons / 100;
       });
+      cumKm += stepKm;
+      cumFuel += stepKm * cons / 100;
     });
     return { points: points, totalKm: cumKm, totalFuel: cumFuel };
   });

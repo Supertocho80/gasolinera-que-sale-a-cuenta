@@ -480,6 +480,34 @@ input[type="range"] {
   flex: 1 1 190px;
 }
 
+.place-input-row {
+  display: flex;
+  gap: 6px;
+  align-items: stretch;
+}
+
+.place-input-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.row .place-input-row .place-search {
+  flex: 0 0 44px;
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.suggest-empty {
+  padding: 11px 12px;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
 .suggest {
   position: absolute;
   left: 0;

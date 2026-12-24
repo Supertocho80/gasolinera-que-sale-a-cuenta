@@ -47,9 +47,12 @@ var I18N_PHRASES = {
   "Quitar este coche": "Remove this car",
   "Desde dónde (y hacia dónde)": "From where (and to where)",
   "Origen": "Origin",
+  "Buscar origen": "Search origin",
   "📍 Mi ubicación": "📍 My location",
   "Destino (opcional)": "Destination (optional)",
+  "Buscar destino": "Search destination",
   "Sin destino": "No destination",
+  "Sin resultados": "No results",
   "Buscar en un radio de (km)": "Search within a radius of (km)",
   "Cuánto echas": "How much you fill",
   "Euros €": "Euros €",
@@ -151,8 +154,8 @@ var I18N_PHRASES = {
     "for each station the road route from your exact origin is measured (round trip, or just the detour if you set a destination). Each stretch burns fuel at your car's city or motorway consumption, plus a half-litre safety margin. In euros mode the winner leaves you the most net litres; in litres mode, the one that costs you least overall.",
   "Precios oficiales del Ministerio para la Transición Ecológica (Geoportal de Gasolineras), que se publican cada media hora. Al abrir la página se piden en directo a la API pública de":
     "Official prices from Spain's Ministry for Ecological Transition (Geoportal de Gasolineras), published every half hour. When the page opens they are fetched live from the public API at",
-  ", que los descarga del Ministerio cada 30 minutos; si esa API no responde, se usa la copia de respaldo guardada en el repositorio. Rutas por carretera: OSRM / OpenStreetMap. Los coches y descuentos que edites valen solo para esta visita.":
-    ", which downloads them from the Ministry every 30 minutes; if that API doesn't respond, the backup copy stored in the repository is used. Road routes: OSRM / OpenStreetMap. Cars and discounts you edit apply only to this visit.",
+  ", que los descarga del Ministerio cada 30 minutos; si esa API no responde, se usa la copia de respaldo guardada en el repositorio. Rutas por carretera: OSRM / OpenStreetMap. Los coches y descuentos que edites se guardan en este navegador.":
+    ", which downloads them from the Ministry every 30 minutes; if that API doesn't respond, the backup copy stored in the repository is used. Road routes: OSRM / OpenStreetMap. Cars and discounts you edit are saved in this browser.",
   "Copiado ✓": "Copied ✓",
   "Selecciona tu usuario y pon tu PIN. Verás el contador con todos tus datos.":
     "Pick your user and enter your PIN. You'll see the counter with all your data.",
@@ -252,7 +255,20 @@ var I18N_PATTERNS = [
   [/^No hay gasolineras que coincidan con «(.+)»\.$/, "No stations match “$1”."],
   [/^Mostrando (\d+) de (\d+)$/, "Showing $1 of $2"],
   [/^(\d+) en el mapa$/, "$1 on the map"],
-  [/^Puesto (\d+): /, "Rank $1: "]
+  [/^Puesto (\d+): /, "Rank $1: "],
+  [/\(última guardada\)/g, "(last saved)"],
+  [/Ubicación denegada: actívala para esta web en los ajustes del navegador y vuelve a tocar «Mi ubicación»\. Se mantiene la última ubicación guardada\./,
+   "Location denied: enable it for this site in your browser settings and tap 'My location' again. Keeping your last saved location."],
+  [/No se pudo obtener tu ubicación \(sin señal GPS\): se mantiene la última ubicación guardada\. Prueba otra vez o busca tu origen a mano\./,
+   "Couldn't get your location (no GPS signal): keeping your last saved location. Try again or search your origin manually."],
+  [/Ubicación denegada: actívala para esta web en los ajustes del navegador y vuelve a tocar «Mi ubicación»\. De momento se usa la reserva\./,
+   "Location denied: enable it for this site in your browser settings and tap 'My location' again. Using the fallback for now."],
+  [/No se pudo obtener tu ubicación \(sin señal GPS\): se usa la reserva\. Prueba otra vez o busca tu origen a mano\./,
+   "Couldn't get your location (no GPS signal): using the fallback. Try again or search your origin manually."],
+  [/Ubicación denegada: actívala para esta web en los ajustes del navegador y vuelve a tocar «Mi ubicación»\./,
+   "Location denied: enable it for this site in your browser settings and tap 'My location' again."],
+  [/No se pudo obtener tu ubicación \(sin señal GPS\)\. Prueba otra vez o busca tu origen a mano\./,
+   "Couldn't get your location (no GPS signal). Try again or search your origin manually."]
 ];
 export function translateText(text) {
   var trimmed = text.trim();
