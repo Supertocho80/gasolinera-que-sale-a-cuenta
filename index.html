@@ -10,8 +10,8 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
 <script>try{var t=localStorage.getItem("theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t);}catch(e){}</script>
-<link rel="stylesheet" href="styles.css?v=20261215c">
-<link rel="stylesheet" href="layout.css?v=20261215e">
+<link rel="stylesheet" href="styles.css?v=20261224a">
+<link rel="stylesheet" href="layout.css?v=20261224a">
 </head>
 <body>
 <main>
@@ -130,7 +130,22 @@
     <button type="button" class="refresh" id="refresh-prices">Actualizar precios ahora</button>
   </div>
   <p class="status" id="status"></p>
+  <div class="results-tools">
+    <div class="filter-field">
+      <label for="station-filter">Filtrar gasolineras</label>
+      <div class="filter-input-wrap">
+        <input type="search" id="station-filter" autocomplete="off" placeholder="Buscar por nombre, marca o municipio…">
+        <button type="button" class="filter-clear" id="station-filter-clear" aria-label="Limpiar filtro" hidden>×</button>
+      </div>
+      <p class="filter-count" id="filter-count" aria-live="polite" hidden></p>
+    </div>
+    <label class="check other-fuel-toggle" for="show-other-fuel">
+      <input type="checkbox" id="show-other-fuel">
+      <span>Mostrar precio del otro carburante</span>
+    </label>
+  </div>
   <div id="results"><div class="loading"><span class="spin"></span>Cargando precios oficiales…</div></div>
+  <div class="empty" id="filter-empty" role="status" aria-live="polite" hidden></div>
   </div>
   </div>
   </div>
@@ -257,11 +272,11 @@
   </footer>
 </main>
 
-<script src="app.js?v=20261215e" defer></script>
+<script src="app.js?v=20261224a" defer></script>
 <script src="counter.js?v=20261215c" defer></script>
 <script src="planner.js?v=20261215e" defer></script>
 <script src="tabs.js?v=20261215c" defer></script>
 <script src="theme.js?v=20261215c" defer></script>
-<script src="i18n.js?v=20261215e" defer></script>
+<script src="i18n.js?v=20261224a" defer></script>
 </body>
 </html>

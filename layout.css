@@ -42,6 +42,13 @@ button{min-width:0; max-width:100%; white-space:normal; overflow-wrap:break-word
 .row .btn{flex:1 1 140px}
 .results-head{align-items:center}
 .results-head .refresh{flex:1 1 180px}
+.results-tools{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 16px;border-radius:18px}
+.filter-field{flex:1 1 240px;min-width:0}
+.filter-input-wrap{min-width:0}
+.other-fuel-toggle{flex:0 1 auto;min-width:0;min-height:44px}
+.other-fuel-toggle span{min-width:0;overflow-wrap:anywhere}
+.other-fuel{min-width:0}
+.other-fuel .of-lbl,.other-fuel .of-vals{min-width:0;overflow-wrap:anywhere}
 .disc{flex-wrap:wrap}
 .disc .lbl{min-width:0; flex:1 1 180px; overflow-wrap:anywhere}
 .st-top{min-width:0}
@@ -54,6 +61,9 @@ input,select{min-width:0; max-width:100%}
 @media (max-width:560px){
   main{padding:12px 10px 36px}
   .panel{padding:14px 12px}
+  .results-tools{padding:12px;gap:10px}
+  .filter-field{flex:1 1 100%}
+  .other-fuel-toggle{min-height:36px}
   .presets{grid-template-columns:repeat(2,1fr)}
   .seg{grid-template-columns:repeat(auto-fit,minmax(96px,1fr))}
   .actions{grid-template-columns:1fr 1fr}

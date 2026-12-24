@@ -46,10 +46,11 @@
   .row + .row{margin-top:14px}
   label.fld{flex:1 1 200px;display:block}
   label.fld span{display:block;font-size:.8rem;color:var(--muted);margin-bottom:4px;font-weight:600}
-  input[type="text"],input[type="number"],select{
+  input[type="text"],input[type="number"],input[type="search"],select{
     width:100%;min-height:44px;border:1.5px solid var(--line);border-radius:10px;
     background:var(--card);padding:8px 10px;font-size:1rem;
   }
+  input[type="search"]::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none}
   input:focus,select:focus{outline:2px solid var(--accent);outline-offset:1px}
   .btn{border:1.5px solid var(--line);background:var(--chip);border-radius:10px;padding:8px 14px;font-weight:600}
   .btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
@@ -159,3 +160,21 @@
   .history-svg{width:100%;height:auto;display:block}
   .history-svg .grid{stroke:var(--line);stroke-width:1}
   .history-svg .axis{fill:var(--muted);font-size:12px}
+
+  .results-tools{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin:10px 0 14px;box-shadow:var(--shadow)}
+  .filter-field label{display:block;font-size:.8rem;color:var(--muted);margin-bottom:4px;font-weight:600}
+  .filter-input-wrap{position:relative;display:flex;align-items:center}
+  .filter-input-wrap input{padding-right:40px}
+  .filter-clear{position:absolute;right:6px;min-height:32px;width:32px;height:32px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--muted);font-size:1.2rem;line-height:1;display:inline-flex;align-items:center;justify-content:center}
+  .filter-clear:hover{background:var(--chip);color:var(--ink)}
+  .filter-clear:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+  .filter-count{font-size:.8rem;color:var(--muted);margin:6px 0 0;font-weight:600}
+  .other-fuel-toggle{margin-top:0;font-size:.9rem;line-height:1.35;cursor:pointer}
+  .other-fuel-toggle input{flex:0 0 auto}
+  .other-fuel{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 10px;margin-top:10px;padding:7px 10px;border-radius:10px;background:var(--chip);font-size:.84rem;line-height:1.35}
+  .winner .other-fuel{background:var(--card)}
+  .other-fuel .of-lbl{color:var(--muted);font-weight:600}
+  .other-fuel .of-vals{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:6px;margin-left:auto}
+  .other-fuel .of-pump{color:var(--muted);font-size:.8rem}
+  .other-fuel .of-price{color:var(--ink);font-weight:800;font-size:.92rem}
+  .other-fuel .of-none{color:var(--muted);font-style:italic;margin-left:auto}

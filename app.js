@@ -27,12 +27,92 @@ var state = {
   origin: { lat: HOME.lat, lon: HOME.lon, label: HOME.label, manual: false },
   destination: null,
   stations: null, pricesFecha: "", pricesSource: "", refreshing: false, lastRefreshTry: 0,
-  routeCache: {}, routeGeoCache: {}, lastList: [], seq: 0
+  routeCache: {}, routeGeoCache: {}, lastList: [], seq: 0,
+  stationFilter: "", showOtherFuel: false
 };
 function car() { return state.cars[state.carIdx]; }
 function $(id) { return document.getElementById(id); }
 function fmt(n, d) { return n.toLocaleString("es-ES", { minimumFractionDigits: d, maximumFractionDigits: d }); }
 function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+function safeStorage(kind, op, key, val) {
+  try {
+    var st = window[kind];
+    if (!st) return null;
+    if (op === "get") return st.getItem(key);
+    if (op === "set") st.setItem(key, val);
+    if (op === "remove") st.removeItem(key);
+  } catch (e) {}
+  return null;
+}
+function normText(s) {
+  var str = String(s == null ? "" : s);
+  if (str.normalize) str = str.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  return str.toLowerCase();
+}
+function trText(s) {
+  return (window.currentLang && currentLang() === "en" && window.translateText) ? translateText(s) : s;
+}
+function matchesStationFilter(s, terms) {
+  if (!terms.length) return true;
+  var hay = normText((s.rotulo || "") + " " + (s.marca || "") + " " + (s.municipio || ""));
+  for (var i = 0; i < terms.length; i++) {
+    if (hay.indexOf(terms[i]) < 0) return false;
+  }
+  return true;
+}
+function applyStationFilter() {
+  var raw = String(state.stationFilter || "").trim();
+  var clearBtn = $("station-filter-clear");
+  if (clearBtn) clearBtn.hidden = !state.stationFilter;
+  var emptyEl = $("filter-empty");
+  var countEl = $("filter-count");
+  var results = $("results");
+  var cards = results ? results.querySelectorAll(".station") : [];
+  if (!cards.length) {
+    if (emptyEl) emptyEl.hidden = true;
+    if (countEl) countEl.hidden = true;
+    return;
+  }
+  var normQ = normText(raw);
+  var terms = normQ ? normQ.split(/\s+/).filter(Boolean) : [];
+  var visible = 0;
+  Array.prototype.forEach.call(cards, function (el) {
+    var idx = Number(el.getAttribute("data-idx"));
+    var cand = state.lastList[idx];
+    var show = !terms.length || (cand && matchesStationFilter(cand.s, terms));
+    var wasHidden = el.hidden;
+    el.hidden = !show;
+    if (show) {
+      visible++;
+      if (wasHidden) {
+        refreshRouteMap(el.querySelector(".route-map"));
+      }
+    }
+  });
+  if (emptyEl) {
+    if (terms.length && visible === 0) {
+      emptyEl.textContent = trText("No hay gasolineras que coincidan con «" + raw + "».");
+      emptyEl.hidden = false;
+    } else {
+      emptyEl.hidden = true;
+    }
+  }
+  if (countEl) {
+    if (terms.length && visible > 0) {
+      countEl.textContent = trText("Mostrando " + visible + " de " + cards.length);
+      countEl.hidden = false;
+    } else {
+      countEl.hidden = true;
+    }
+  }
+}
+function syncOtherFuelVisibility() {
+  var results = $("results");
+  if (!results) return;
+  Array.prototype.forEach.call(results.querySelectorAll(".other-fuel"), function (el) {
+    el.hidden = !state.showOtherFuel;
+  });
+}
 function haversineKm(aLat, aLon, bLat, bLon) {
   var R = 6371, p1 = aLat * Math.PI / 180, p2 = bLat * Math.PI / 180;
   var dp = (bLat - aLat) * Math.PI / 180, dl = (bLon - aLon) * Math.PI / 180;
@@ -313,6 +393,7 @@ function compute() {
     $("status").textContent = "";
     $("results").innerHTML = '<div class="empty">Elige cuánto echas: pulsa +5, +10 o +50 como en el surtidor, ' +
       'o escribe la cantidad a mano.</div>';
+    applyStationFilter();
     return;
   }
   $("status").innerHTML = '<span class="spin"></span>Calculando rutas por carretera…';
@@ -342,6 +423,7 @@ function compute() {
     $("results").innerHTML = '<div class="empty">No hay gasolineras con ' + (c.fuel === "diesel" ? "diésel" : "gasolina 95") +
       ' en ' + state.radiusKm + ' km de ' + esc(o.label) + (dest ? " camino de " + esc(dest.label) : "") +
       '. Prueba a ampliar el radio.</div>';
+    applyStationFilter();
     return;
   }
   cands.sort(function (a, b) { return a.score - b.score; });
@@ -422,10 +504,13 @@ function render(list, nearest, direct) {
     (state.mode === "euros" ? fmt(state.amount, 0) + " €" : fmt(state.amount, 0) + " l") +
     " · " + list.length + " gasolineras comparadas por carretera.";
 
+  var otherFuel = c.fuel === "diesel" ? "gasolina" : "diesel";
+  var otherFuelLabel = otherFuel === "diesel" ? "Diésel" : "Gasolina 95";
   var html = list.map(function (cand, i) {
     var s = cand.s, winner = i === 0;
     var priceHtml = "";
-    if (cand.disc && cand.disc.on && cand.disc.value !== 0) {
+    var hasDisc = !!(cand.disc && cand.disc.on && cand.disc.value !== 0);
+    if (hasDisc) {
       priceHtml = '<div class="pump">' + fmt(cand.pump, 3) + ' €/l</div>' +
         '<div class="price">' + fmt(cand.eff, 3) + ' <small>€/l</small></div>' +
          '<span class="badge">' + esc(cand.disc.label) + " " + (cand.disc.value > 0 ? "−" : "+") + fmt(Math.abs(cand.disc.value), 0) + (cand.disc.type === "percent" ? " %" : " cént/l") + "</span>";
@@ -433,6 +518,31 @@ function render(list, nearest, direct) {
       priceHtml = '<div class="price">' + fmt(cand.eff, 3) + ' <small>€/l</small></div>';
     }
     if (winner) priceHtml += '<div><span class="badge best">La que sale a cuenta</span></div>';
+
+    var otherPump = s[otherFuel];
+    var hasOther = typeof otherPump === "number" && isFinite(otherPump) && otherPump > 0;
+    var otherHtml;
+    if (hasOther) {
+      if (hasDisc) {
+        var otherEff = cand.disc.type === "percent"
+          ? otherPump * (1 - cand.disc.value / 100)
+          : otherPump - cand.disc.value / 100;
+        otherEff = Math.max(0.01, otherEff);
+        var otherLbl = otherFuelLabel + (cand.disc.value > 0 ? " (con descuento):" : " (con recargo):");
+        otherHtml = '<div class="other-fuel"' + (state.showOtherFuel ? "" : " hidden") + '>' +
+          '<span class="of-lbl">' + otherLbl + '</span>' +
+          '<span class="of-vals"><s class="of-pump">' + fmt(otherPump, 3) + ' €/l</s> ' +
+          '<b class="of-price">' + fmt(otherEff, 3) + ' €/l</b></span></div>';
+      } else {
+        otherHtml = '<div class="other-fuel"' + (state.showOtherFuel ? "" : " hidden") + '>' +
+          '<span class="of-lbl">' + otherFuelLabel + ' (sin descuento):</span>' +
+          '<span class="of-vals"><b class="of-price">' + fmt(otherPump, 3) + ' €/l</b></span></div>';
+      }
+    } else {
+      otherHtml = '<div class="other-fuel is-missing"' + (state.showOtherFuel ? "" : " hidden") + '>' +
+        '<span class="of-lbl">' + otherFuelLabel + ':</span>' +
+        '<span class="of-none">Sin dato</span></div>';
+    }
 
     var stats, saving = "";
     if (state.mode === "euros") {
@@ -493,12 +603,13 @@ function render(list, nearest, direct) {
     } else {
       mixLine = "Distancia estimada en línea recta: <b>" + fmt(cand.extraKm, 2) + " km</b> · viaje <b>" + fmt(cand.tripFuel, 2) + " l</b> (con 0,5 l de margen)";
     }
-    return '<article class="station' + (winner ? " winner" : "") + '">' +
+    return '<article class="station' + (winner ? " winner" : "") + '" data-idx="' + i + '">' +
       '<div class="st-top"><div class="rank">' + (i + 1) + '</div>' +
       '<div><div class="st-name">' + esc(titleCase(s.rotulo)) + '</div>' +
       '<div class="st-addr">' + esc(titleCase(s.direccion)) + (s.municipio ? " · " + esc(titleCase(s.municipio)) : "") +
       (s.horario ? "<br>" + esc(s.horario) : "") + "</div></div>" +
       '<div class="pricebox">' + priceHtml + "</div></div>" +
+      otherHtml +
       '<div class="stats">' + stats + "</div>" + saving + discLine +
       '<div class="mix">' + mixLine + "</div>" +
       '<div class="actions">' +
@@ -522,6 +633,7 @@ function render(list, nearest, direct) {
   }).join("");
   state.lastList = list;
   $("results").innerHTML = html;
+  applyStationFilter();
   function stat(b, span) { return '<div class="stat"><b>' + b + "</b><span>" + span + "</span></div>"; }
 }
 function titleCase(s) {
@@ -530,6 +642,15 @@ function titleCase(s) {
     return s.toLowerCase().replace(/(^|[\s·\-\/])([a-záéíóúñ])/g, function (m, a, b) { return a + b.toUpperCase(); });
   }
   return s;
+}
+
+function refreshRouteMap(box) {
+  if (!box || !box._map) return;
+  box._map.invalidateSize();
+  if (box._needsFit && box._bounds && box.offsetWidth > 0 && box.offsetHeight > 0) {
+    box._needsFit = false;
+    box._map.fitBounds(box._bounds, { padding: [24, 24] });
+  }
 }
 
 function toggleRouteMap(btn) {
@@ -546,7 +667,7 @@ function toggleRouteMap(btn) {
   btn.setAttribute("aria-expanded", "true");
   btn.textContent = "Ocultar mapa";
   var box = wrap.querySelector(".route-map");
-  if (box._map) { box._map.invalidateSize(); return; }
+  if (box._map) { refreshRouteMap(box); return; }
   if (!window.L) {
     box.innerHTML = '<div class="empty">No se ha podido cargar el mapa. Usa «¿Quieres ir?».</div>';
     return;
@@ -577,6 +698,8 @@ function toggleRouteMap(btn) {
       L.circleMarker([dest.lat, dest.lon], { radius: 8, color: "#7c3aed", weight: 3, fillColor: "#fff", fillOpacity: 1 })
         .addTo(map).bindTooltip("Destino: " + dest.label);
     }
+    box._bounds = bounds;
+    box._needsFit = box.offsetWidth === 0 || box.offsetHeight === 0;
     map.fitBounds(bounds, { padding: [24, 24] });
   }).catch(function () {
     box.innerHTML = '<div class="empty">No se ha podido cargar la ruta ahora mismo. Usa «¿Quieres ir?».</div>';
@@ -901,6 +1024,40 @@ function init() {
   });
 
   $("refresh-prices").addEventListener("click", function () { refreshPrices(true); });
+  var filterInput = $("station-filter");
+  var filterClear = $("station-filter-clear");
+  if (filterInput) {
+    var savedFilter = safeStorage("sessionStorage", "get", "stationFilter");
+    if (savedFilter) {
+      state.stationFilter = savedFilter;
+      filterInput.value = savedFilter;
+      if (filterClear) filterClear.hidden = false;
+    }
+    filterInput.addEventListener("input", function (e) {
+      state.stationFilter = e.target.value;
+      if (state.stationFilter) safeStorage("sessionStorage", "set", "stationFilter", state.stationFilter);
+      else safeStorage("sessionStorage", "remove", "stationFilter");
+      applyStationFilter();
+    });
+  }
+  if (filterClear) {
+    filterClear.addEventListener("click", function () {
+      state.stationFilter = "";
+      if (filterInput) { filterInput.value = ""; filterInput.focus(); }
+      safeStorage("sessionStorage", "remove", "stationFilter");
+      applyStationFilter();
+    });
+  }
+  var otherFuelChk = $("show-other-fuel");
+  if (otherFuelChk) {
+    state.showOtherFuel = safeStorage("localStorage", "get", "showOtherFuel") === "1";
+    otherFuelChk.checked = state.showOtherFuel;
+    otherFuelChk.addEventListener("change", function (e) {
+      state.showOtherFuel = Boolean(e.target.checked);
+      safeStorage("localStorage", "set", "showOtherFuel", state.showOtherFuel ? "1" : "0");
+      syncOtherFuelVisibility();
+    });
+  }
   document.addEventListener("visibilitychange", function () {
     if (!document.hidden) maybeAutoRefresh();
   });
@@ -920,6 +1077,7 @@ function init() {
     $("status").textContent = "";
     $("results").innerHTML = '<div class="empty">No se han podido cargar los precios oficiales ahora mismo. ' +
       'Comprueba tu conexión y recarga la página en un momento.</div>';
+    applyStationFilter();
   });
 }
 document.addEventListener("DOMContentLoaded", init);

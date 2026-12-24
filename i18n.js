@@ -139,7 +139,20 @@ var I18N_PHRASES = {
     ", which downloads them from the Ministry every 30 minutes; if that API doesn't respond, the backup copy stored in the repository is used. Road routes: OSRM / OpenStreetMap. Cars and discounts you edit apply only to this visit.",
   "Copiado ✓": "Copied ✓",
   "Selecciona tu usuario y pon tu PIN. Verás el contador con todos tus datos.":
-    "Pick your user and enter your PIN. You'll see the counter with all your data."
+    "Pick your user and enter your PIN. You'll see the counter with all your data.",
+  "Filtrar gasolineras": "Filter stations",
+  "Buscar por nombre, marca o municipio…": "Search by name, brand or town…",
+  "Limpiar filtro": "Clear filter",
+  "Mostrar precio del otro carburante": "Show other fuel price",
+  "Gasolina 95 (con descuento):": "Petrol 95 (with discount):",
+  "Gasolina 95 (sin descuento):": "Petrol 95 (no discount):",
+  "Gasolina 95 (con recargo):": "Petrol 95 (with surcharge):",
+  "Diésel (con descuento):": "Diesel (with discount):",
+  "Diésel (sin descuento):": "Diesel (no discount):",
+  "Diésel (con recargo):": "Diesel (with surcharge):",
+  "Gasolina 95:": "Petrol 95:",
+  "Diésel:": "Diesel:",
+  "Sin dato": "No data"
 };
 /* Patrones para textos con números o nombres dentro */
 var I18N_PATTERNS = [
@@ -219,7 +232,9 @@ var I18N_PATTERNS = [
   [/€ sin descuento\./, "€ without the discount."],
   [/Ciudad ·/, "City ·"],
   [/Autovía \/ carretera rápida ·/, "Motorway / fast road ·"],
-  [/Depósito/, "Tank"]
+  [/Depósito/, "Tank"],
+  [/^No hay gasolineras que coincidan con «(.+)»\.$/, "No stations match “$1”."],
+  [/^Mostrando (\d+) de (\d+)$/, "Showing $1 of $2"]
 ];
 function translateText(text) {
   var trimmed = text.trim();
@@ -241,6 +256,12 @@ function translateTree(root) {
   });
   root.querySelectorAll("[placeholder]").forEach(function (el) {
     el.placeholder = translateText(el.placeholder);
+  });
+  root.querySelectorAll("[aria-label]").forEach(function (el) {
+    if (el.id === "lang-toggle" || el.id === "theme-toggle") return;
+    var cur = el.getAttribute("aria-label");
+    var next = translateText(cur);
+    if (next !== cur) el.setAttribute("aria-label", next);
   });
 }
 function currentLang() {
