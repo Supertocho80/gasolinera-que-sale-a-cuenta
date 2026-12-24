@@ -683,7 +683,8 @@ details.panel summary {
 }
 
 /* Filtro de teselas SOLO en .leaflet-tile-pane (nunca en chinchetas) */
-.leaflet-container {
+.ranking-map.leaflet-container,
+.route-map.leaflet-container {
   background: var(--chip);
   font-family: var(--font-sans);
 }

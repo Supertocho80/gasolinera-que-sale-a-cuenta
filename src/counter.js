@@ -1,8 +1,13 @@
-"use strict";
+import { $, car, esc, fmt, titleCase } from "./app.js";
+import { goView } from "./tabs.js";
+
 /* ---------- Contador de repostajes (Cloudflare) ---------- */
 var COUNTER_API = "https://gasolinera-contador.aleixdz.workers.dev";
-var counter = { token: localStorage.getItem("counter-token") || "",
-  user: localStorage.getItem("counter-user") || "", period: "all", cars: [] };
+function readCounterStorage(key) {
+  try { return localStorage.getItem(key) || ""; } catch (e) { return ""; }
+}
+var counter = { token: readCounterStorage("counter-token"),
+  user: readCounterStorage("counter-user"), period: "all", cars: [] };
 
 function counterFetch(path, opts) {
   opts = opts || {};
@@ -95,7 +100,7 @@ function updateSessionButton() {
 }
 var loginOnlyMode = false;
 function openLoginModal() {
-  if (counter.token) { if (window.goView) goView("contador"); return; }
+  if (counter.token) { if (goView) goView("contador"); return; }
   loginOnlyMode = true;
   var modal = $("refuel-modal");
   $("modal-login").hidden = false;
@@ -135,7 +140,7 @@ function loadCounter() {
     $("counter-status").textContent = err.message;
   });
 }
-function initCounter() {
+export function initCounter() {
   $("counter-login-btn").addEventListener("click", function () {
     counterFetch("/login", { method: "POST", body: JSON.stringify({
       username: $("counter-user").value, pin: $("counter-pin").value }) })
@@ -171,7 +176,7 @@ function initCounter() {
         if (loginOnlyMode) {
           loginOnlyMode = false;
           closeRefuelModal();
-          if (window.goView) goView("contador");
+          if (goView) goView("contador");
         } else openRefuelModal();
       }).catch(function (err) { $("modal-status").textContent = err.message; });
   });
@@ -209,7 +214,7 @@ function initCounter() {
   loadCounter();
   refPreview();
 }
-function prefillRefuel(cand) {
+export function prefillRefuel(cand) {
   $("ref-station").value = titleCase(cand.s.rotulo) + " · " + titleCase(cand.s.direccion || "");
   $("ref-price").value = cand.pump.toFixed(3);
   var rotulo = (cand.s.rotulo || "").toUpperCase();
@@ -243,4 +248,3 @@ function closeRefuelModal() {
   anchor.parentNode.insertBefore($("refuel-form-wrap"), anchor.nextSibling);
   if (modal.open) modal.close();
 }
-

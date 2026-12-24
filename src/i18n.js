@@ -1,4 +1,3 @@
-"use strict";
 /* ---------- Traducción ES / EN ----------
    El español es el idioma fuente. Al elegir inglés se traducen los
    textos de la interfaz (frases completas y patrones con números) y
@@ -255,7 +254,7 @@ var I18N_PATTERNS = [
   [/^(\d+) en el mapa$/, "$1 on the map"],
   [/^Puesto (\d+): /, "Rank $1: "]
 ];
-function translateText(text) {
+export function translateText(text) {
   var trimmed = text.trim();
   if (!trimmed) return text;
   if (I18N_PHRASES[trimmed]) return text.replace(trimmed, I18N_PHRASES[trimmed]);
@@ -283,10 +282,10 @@ function translateTree(root) {
     if (next !== cur) el.setAttribute("aria-label", next);
   });
 }
-function currentLang() {
+export function currentLang() {
   try { return localStorage.getItem("lang") === "en" ? "en" : "es"; } catch (e) { return "es"; }
 }
-function initI18n() {
+export function initI18n() {
   var btn = document.getElementById("lang-toggle");
   var lang = currentLang();
   document.documentElement.lang = lang;

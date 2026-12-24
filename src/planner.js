@@ -1,4 +1,5 @@
-"use strict";
+import { $, car, classifyStep, discountFor, esc, fetchJson, fmt, state, titleCase } from "./app.js";
+
 /* ---------- Planificador de viaje largo + histórico de precios ---------- */
 var planner = { gauge: 50, reserve: 25, strategy: "barato", lastPlan: null };
 
@@ -151,7 +152,7 @@ function planStops(cands, totalFuel, opts) {
   return { stops: stops, endL: fuel + opts.reserveL - Math.max(0, totalFuel - posFuel) };
 }
 
-function syncPlannerSummary() {
+export function syncPlannerSummary() {
   var el = $("plan-summary-text");
   if (!el) return;
   el.textContent = car().name + " · desde " + state.origin.label +
@@ -280,7 +281,7 @@ function renderPlan(plan, route) {
 
 /* ---------- Histórico de precios ---------- */
 var historyState = { station: null, days: 30 };
-function openHistory(cand) {
+export function openHistory(cand) {
   historyState.station = cand.s;
   $("history-title").textContent = titleCase(cand.s.rotulo) + " · " + titleCase(cand.s.municipio);
   var modal = $("history-modal");
@@ -353,7 +354,7 @@ function drawHistory(data) {
     '<p class="hint">Cada punto es un cambio de precio comunicado al Ministerio. Si la línea está plana, es que no ha cambiado.</p>';
 }
 
-function initPlanner() {
+export function initPlanner() {
   if (!$("plan-gauge")) return;
   try {
     var savedDetour = localStorage.getItem("planDetourKm");

@@ -1,7 +1,13 @@
-"use strict";
+import { initCounter, prefillRefuel } from "./counter.js";
+import { currentLang, initI18n, translateText } from "./i18n.js";
+import { loadLeaflet } from "./leaflet-loader.js";
+import { initPlanner, openHistory } from "./planner.js";
+import { initTabs } from "./tabs.js";
+import { initTheme } from "./theme.js";
+
 /* ---------- Datos de partida ---------- */
 var HOME = { lat: 41.652, lon: -0.862, label: "Zaragoza · Las Fuentes" };
-var state = {
+export var state = {
   cars: [
     { name: "Aleix · Corsa B 1.7 diésel 1998", fuel: "diesel", city: 6.5, hw: 5.0, mixed: 5.5, tank: 46 },
     { name: "Samuel · Astra G 1.6 gasolina 2002", fuel: "gasolina", city: 10, hw: 7, mixed: 8.5, tank: 52 },
@@ -30,10 +36,10 @@ var state = {
   routeCache: {}, routeGeoCache: {}, lastList: [], seq: 0,
   stationFilter: "", showOtherFuel: false
 };
-function car() { return state.cars[state.carIdx]; }
-function $(id) { return document.getElementById(id); }
-function fmt(n, d) { return n.toLocaleString("es-ES", { minimumFractionDigits: d, maximumFractionDigits: d }); }
-function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+export function car() { return state.cars[state.carIdx]; }
+export function $(id) { return document.getElementById(id); }
+export function fmt(n, d) { return n.toLocaleString("es-ES", { minimumFractionDigits: d, maximumFractionDigits: d }); }
+export function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
 function safeStorage(kind, op, key, val) {
   try {
     var st = window[kind];
@@ -50,7 +56,7 @@ function normText(s) {
   return str.toLowerCase();
 }
 function trText(s) {
-  return (window.currentLang && currentLang() === "en" && window.translateText) ? translateText(s) : s;
+  return (currentLang && currentLang() === "en" && translateText) ? translateText(s) : s;
 }
 function matchesStationFilter(s, terms) {
   if (!terms.length) return true;
@@ -131,7 +137,7 @@ function corridorKm(lat, lon, o, d) {
   var t = len2 === 0 ? 0 : Math.max(0, Math.min(1, (px * dx + py * dy) / len2));
   return Math.hypot(px - t * dx, py - t * dy);
 }
-function discountFor(rotulo) {
+export function discountFor(rotulo) {
   var up = String(rotulo || "").toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   for (var i = 0; i < state.discounts.length; i++) {
     var d = state.discounts[i];
@@ -207,7 +213,7 @@ function parseDavito(data) {
   if (!out.length) throw new Error("sin estaciones");
   return { stations: out, fecha: formatFecha(data.datos_actualizados), source: "en directo vía davito.es" };
 }
-function fetchJson(url, ms) {
+export function fetchJson(url, ms) {
   var ctl = ("AbortController" in window) ? new AbortController() : null;
   var t = ctl ? setTimeout(function () { ctl.abort(); }, ms) : null;
   function done() { if (t) clearTimeout(t); }
@@ -325,7 +331,7 @@ function maybeAutoRefresh() {
 function isHighwayRef(ref) {
   return String(ref || "").split(";").some(function (t) { return /^(AP|A|R)-\d{1,2}$/.test(t.trim()); });
 }
-function classifyStep(distanceM, durationS, ref) {
+export function classifyStep(distanceM, durationS, ref) {
   var kmh = durationS > 0 ? (distanceM / durationS) * 3.6 : 0;
   if (kmh >= 55) return "hw";
   if (isHighwayRef(ref) && kmh >= 45) return "hw";
@@ -676,7 +682,7 @@ function render(list, nearest, direct) {
   applyStationFilter();
   function stat(b, span) { return '<div class="stat"><b>' + b + "</b><span>" + span + "</span></div>"; }
 }
-function titleCase(s) {
+export function titleCase(s) {
   s = String(s || "").trim();
   if (s === s.toUpperCase() && s.length > 3) {
     return s.toLowerCase().replace(/(^|[\s·\-\/])([a-záéíóúñ])/g, function (m, a, b) { return a + b.toUpperCase(); });
@@ -708,41 +714,50 @@ function toggleRouteMap(btn) {
   btn.textContent = "Ocultar mapa";
   var box = wrap.querySelector(".route-map");
   if (box._map) { refreshRouteMap(box); return; }
-  if (!window.L) {
-    box.innerHTML = '<div class="empty">No se ha podido cargar el mapa. Usa «¿Quieres ir?».</div>';
-    return;
-  }
+  if (box._loading) return;
+  box._loading = true;
   box.innerHTML = '<div class="loading"><span class="spin"></span>Cargando la ruta…</div>';
   var o = state.origin, dest = state.destination, final = dest || o;
-  routeSegments([o, cand.s, final]).then(function (segments) {
-    box.innerHTML = "";
-    var map = L.map(box, { scrollWheelZoom: false });
-    box._map = map;
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-    }).addTo(map);
-    var bounds = [];
-    segments.forEach(function (seg) {
-      L.polyline(seg.latlngs, {
-        color: seg.kind === "hw" ? "#0c7a4d" : "#d97706",
-        weight: 6, opacity: 0.9
+  loadLeaflet().then(function (L) {
+    return routeSegments([o, cand.s, final]).then(function (segments) {
+      box._loading = false;
+      if (box._map) return;
+      box.innerHTML = "";
+      var map = L.map(box, { scrollWheelZoom: false });
+      box._map = map;
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
       }).addTo(map);
-      bounds = bounds.concat(seg.latlngs);
+      var bounds = [];
+      segments.forEach(function (seg) {
+        L.polyline(seg.latlngs, {
+          color: seg.kind === "hw" ? "#0c7a4d" : "#d97706",
+          weight: 6, opacity: 0.9
+        }).addTo(map);
+        bounds = bounds.concat(seg.latlngs);
+      });
+      L.circleMarker([o.lat, o.lon], { radius: 8, color: "#1d4ed8", weight: 3, fillColor: "#fff", fillOpacity: 1 })
+        .addTo(map).bindTooltip("Origen: " + o.label);
+      L.circleMarker([cand.s.lat, cand.s.lon], { radius: 9, color: "#0c7a4d", weight: 3, fillColor: "#0c7a4d", fillOpacity: 0.9 })
+        .addTo(map).bindTooltip(titleCase(cand.s.rotulo));
+      if (dest) {
+        L.circleMarker([dest.lat, dest.lon], { radius: 8, color: "#7c3aed", weight: 3, fillColor: "#fff", fillOpacity: 1 })
+          .addTo(map).bindTooltip("Destino: " + dest.label);
+      }
+      box._bounds = bounds;
+      box._needsFit = box.offsetWidth === 0 || box.offsetHeight === 0;
+      map.fitBounds(bounds, { padding: [24, 24] });
+    }).catch(function () {
+      box._loading = false;
+      box.innerHTML = '<div class="empty">No se ha podido cargar la ruta ahora mismo. Usa «¿Quieres ir?».</div>';
     });
-    L.circleMarker([o.lat, o.lon], { radius: 8, color: "#1d4ed8", weight: 3, fillColor: "#fff", fillOpacity: 1 })
-      .addTo(map).bindTooltip("Origen: " + o.label);
-    L.circleMarker([cand.s.lat, cand.s.lon], { radius: 9, color: "#0c7a4d", weight: 3, fillColor: "#0c7a4d", fillOpacity: 0.9 })
-      .addTo(map).bindTooltip(titleCase(cand.s.rotulo));
-    if (dest) {
-      L.circleMarker([dest.lat, dest.lon], { radius: 8, color: "#7c3aed", weight: 3, fillColor: "#fff", fillOpacity: 1 })
-        .addTo(map).bindTooltip("Destino: " + dest.label);
-    }
-    box._bounds = bounds;
-    box._needsFit = box.offsetWidth === 0 || box.offsetHeight === 0;
-    map.fitBounds(bounds, { padding: [24, 24] });
+  }, function () {
+    box._loading = false;
+    box.innerHTML = '<div class="empty">No se ha podido cargar el mapa. Usa «¿Quieres ir?».</div>';
   }).catch(function () {
-    box.innerHTML = '<div class="empty">No se ha podido cargar la ruta ahora mismo. Usa «¿Quieres ir?».</div>';
+    box._loading = false;
+    box.innerHTML = '<div class="empty">No se ha podido cargar el mapa. Usa «¿Quieres ir?».</div>';
   });
 }
 
@@ -752,16 +767,22 @@ var overviewLayer = null;
 var overviewBounds = null;
 var overviewNeedsFit = false;
 var overviewLastIdxs = null;
+var overviewLeaflet = null;
+var overviewLoading = false;
 var focusCardTimer = null;
 
 function isCoarsePointer() {
   return !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
 }
 
-function ensureOverviewMap() {
+function isOverviewBoxHidden(box) {
+  return !box || (typeof box.closest === "function" && !!box.closest("[hidden]"));
+}
+
+function ensureOverviewMap(L) {
   var box = $("ranking-map");
   if (!box) return null;
-  if (!window.L) {
+  if (!L) {
     box.innerHTML = '<div class="map-fallback">' + esc(trText("El mapa no está disponible en este momento.")) + "</div>";
     return null;
   }
@@ -861,16 +882,16 @@ function focusStationCard(idx) {
   try { card.focus({ preventScroll: true }); } catch (e) { card.focus(); }
 }
 
-function updateOverviewMap(visibleIdxs) {
-  overviewLastIdxs = Array.isArray(visibleIdxs) ? visibleIdxs : [];
+function renderOverviewMap(L) {
   var legDest = $("legend-dest");
   if (legDest) legDest.hidden = !state.destination;
   var meta = $("map-meta");
-  var map = ensureOverviewMap();
+  var map = ensureOverviewMap(L);
   if (!map || !overviewLayer) {
     if (meta) meta.textContent = trText("Ordenadas por ahorro neto");
     return;
   }
+  var idxs = Array.isArray(overviewLastIdxs) ? overviewLastIdxs : [];
   overviewLayer.clearLayers();
   var fitBoundsPts = [];
   var o = state.origin;
@@ -902,8 +923,8 @@ function updateOverviewMap(visibleIdxs) {
     fitBoundsPts.push([dest.lat, dest.lon]);
   }
   var items = [];
-  for (var pos = 0; pos < overviewLastIdxs.length; pos++) {
-    var idx = overviewLastIdxs[pos];
+  for (var pos = 0; pos < idxs.length; pos++) {
+    var idx = idxs[pos];
     var cand = state.lastList[idx];
     if (!cand || !cand.s || !isFinite(cand.s.lat) || !isFinite(cand.s.lon)) continue;
     items.push({ pos: items.length, idx: idx, cand: cand, s: cand.s });
@@ -971,8 +992,36 @@ function updateOverviewMap(visibleIdxs) {
   requestAnimationFrame(layoutOverviewBadges);
 }
 
-window.refreshAllMaps = function () {
+function updateOverviewMap(visibleIdxs) {
+  overviewLastIdxs = Array.isArray(visibleIdxs) ? visibleIdxs : [];
+  var legDest = $("legend-dest");
+  if (legDest) legDest.hidden = !state.destination;
   var box = $("ranking-map");
+  if (!box) return;
+  if (overviewLeaflet) {
+    renderOverviewMap(overviewLeaflet);
+    return;
+  }
+  if (isOverviewBoxHidden(box)) return;
+  if (overviewLoading) return;
+  overviewLoading = true;
+  loadLeaflet().then(function (L) {
+    overviewLoading = false;
+    overviewLeaflet = L;
+    renderOverviewMap(L);
+  }).catch(function () {
+    overviewLoading = false;
+    box.innerHTML = '<div class="map-fallback">' + esc(trText("El mapa no está disponible en este momento.")) + "</div>";
+    var meta = $("map-meta");
+    if (meta) meta.textContent = trText("Ordenadas por ahorro neto");
+  });
+}
+
+export function refreshAllMaps() {
+  var box = $("ranking-map");
+  if (!overviewMap && overviewLastIdxs !== null && box && !isOverviewBoxHidden(box)) {
+    updateOverviewMap(overviewLastIdxs);
+  }
   if (overviewMap && box && box.offsetWidth > 0 && box.offsetHeight > 0) {
     overviewMap.invalidateSize();
     if (overviewNeedsFit && overviewBounds) {
@@ -987,7 +1036,7 @@ window.refreshAllMaps = function () {
       if (rb._map && rb.offsetWidth > 0 && rb.offsetHeight > 0) refreshRouteMap(rb);
     });
   }
-};
+}
 
 /* ---------- Interfaz ---------- */
 var debounceT = null;
@@ -1206,7 +1255,7 @@ function locate(manualClick) {
 }
 
 /* ---------- Arranque ---------- */
-function init() {
+export function init() {
   renderCars(); syncCarEdit(); syncMyCar(); syncAmount(); renderDiscounts(); routeHint(); updateMastheadCity();
   $("origin-input").placeholder = state.origin.label;
 
@@ -1294,7 +1343,7 @@ function init() {
     var histBtn = e.target.closest("[data-history]");
     if (histBtn) {
       var hcand = state.lastList[Number(histBtn.getAttribute("data-history"))];
-      if (hcand && window.openHistory) openHistory(hcand);
+      if (hcand && openHistory) openHistory(hcand);
       return;
     }
     var goBtn = e.target.closest("[data-go]");
@@ -1409,20 +1458,15 @@ function init() {
   window.addEventListener("resize", function () {
     clearTimeout(resizeMapT);
     resizeMapT = setTimeout(function () {
-      if (window.refreshAllMaps) window.refreshAllMaps();
+      refreshAllMaps();
     }, 150);
-  });
-  window.addEventListener("load", function () {
-    if (!overviewMap && window.L && overviewLastIdxs) {
-      updateOverviewMap(overviewLastIdxs);
-    }
   });
 
   initCounter();
-  if (window.initPlanner) initPlanner();
-  if (window.initTabs) initTabs();
-  if (window.initTheme) initTheme();
-  if (window.initI18n) initI18n();
+  initPlanner();
+  initTabs();
+  initTheme();
+  initI18n();
   locate(false);
   state.lastRefreshTry = Date.now();
   loadPrices(false).then(function (res) {
@@ -1435,4 +1479,3 @@ function init() {
     applyStationFilter();
   });
 }
-document.addEventListener("DOMContentLoaded", init);

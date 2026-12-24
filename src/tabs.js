@@ -1,15 +1,17 @@
-"use strict";
+import { refreshAllMaps } from "./app.js";
+import { syncPlannerSummary } from "./planner.js";
+
 /* ---------- Pestañas: Ranking / Viaje largo / Contador ----------
    Cada vista es una sección con data-view; la pestaña activa se guarda
    en el hash (#ranking, #viaje, #contador) para poder compartir enlace
    directo y que el botón atrás del navegador funcione. */
 var VIEWS = ["ranking", "viaje", "contador"];
 
-function currentView() {
+export function currentView() {
   var hash = (location.hash || "").replace("#", "");
   return VIEWS.indexOf(hash) >= 0 ? hash : "ranking";
 }
-function showView(view, focusTab) {
+export function showView(view, focusTab) {
   if (VIEWS.indexOf(view) < 0) view = "ranking";
   VIEWS.forEach(function (v) {
     var section = document.querySelector('[data-view="' + v + '"]');
@@ -21,17 +23,17 @@ function showView(view, focusTab) {
       if (focusTab && v === view) tab.focus();
     }
   });
-  if (view === "viaje" && window.syncPlannerSummary) syncPlannerSummary();
-  if (view === "ranking" && window.refreshAllMaps) {
-    requestAnimationFrame(function () { window.refreshAllMaps(); });
+  if (view === "viaje" && syncPlannerSummary) syncPlannerSummary();
+  if (view === "ranking" && refreshAllMaps) {
+    requestAnimationFrame(function () { refreshAllMaps(); });
   }
   window.scrollTo({ top: 0, behavior: "instant" in window ? "instant" : "auto" });
 }
-function goView(view) {
+export function goView(view) {
   if (currentView() === view) { showView(view); return; }
   location.hash = view; // dispara hashchange -> showView
 }
-function initTabs() {
+export function initTabs() {
   var tabs = Array.prototype.slice.call(document.querySelectorAll("[data-tab]"));
   if (!tabs.length) return;
   tabs.forEach(function (tab, i) {
