@@ -57,27 +57,22 @@ Reglas para que el reparto se cumpla:
   No incluirlo sin su OK explícito.
 
 ## Despliegue (GitHub Pages)
-- **Estado actual (sin publicar todavía)**: comprobado con `gh api` el 24 dic 2026,
-  Pages sigue en modo clásico ("Deploy from a branch") publicando `main` raíz.
-  El build de Vite y `.github/workflows/desplegar-pages.yml` están en `dev`,
-  aún sin desplegar.
-- **AVISO ANTES DE SUBIR A `main`**: cambiar primero la fuente de Pages a
-  **«GitHub Actions»** (`Settings > Pages > Source`), siempre con OK de Aleix.
-  Si se sube a `main` en modo clásico, se publica la raíz sin compilar y la
-  web queda sin JavaScript.
-- **Qué lo disparará al publicar** (`.github/workflows/desplegar-pages.yml`):
+- **Estado actual**: publicado con Vite el 24 dic 2026. La fuente de Pages ya es
+  «GitHub Actions» (no volver a «Deploy from a branch»: publicaría la raíz sin
+  compilar y la web quedaría sin JavaScript).
+- **Qué lo dispara** (`.github/workflows/desplegar-pages.yml`):
   push a `main`, `workflow_dispatch` sobre `main`, y `workflow_run` cuando
   `Actualizar precios` termine con éxito en `main` (`precios.json` sigue en la
   raíz y `vite.config.js` lo copia a `dist/`). Un push a `dev` no publica nada.
-- **Qué se publicará**: solo `dist/` (`npm ci && npm run build`), ya con
+- **Qué se publica**: solo `dist/` (`npm ci && npm run build`), ya con
   Leaflet y la fuente en local. El repo sigue siendo público.
 - **Worker aparte**: el arreglo de `stats()` en `backend/contador-worker.js`
-  no se despliega con Pages; requiere desplegar el Worker de Cloudflare aparte.
+  no se despliega con Pages; sigue pendiente (24 dic 2026: wrangler sin sesión).
+  Desde `backend/`: `npx wrangler login` y `npx wrangler deploy`.
 - **Cómo publicar**: en `dev`, `git fetch origin && git merge origin/main`
   (el bot avanza `main`); después `git switch main && git merge --ff-only
   origin/main && git merge dev && git push origin main && git switch dev`.
-  Siempre con OK de Aleix (y con `Source = GitHub Actions` ya cambiado antes
-  del primer push con Vite).
+  Siempre con OK de Aleix.
 - **Cuánto tarda**: compilación y despliegue del workflow (~1 min) más caché
   (`max-age=600`, hasta ~10 min; recarga forzada en el navegador).
 - **Cómo verificar al publicar** (un 200 solo no basta; el antiguo `cmp` de
