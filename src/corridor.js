@@ -1,3 +1,5 @@
+import { netoEquivalente } from "./ahorro.js";
+
 /* ---------- Corredor de ruta y filtro por desvío real ----------
    Módulo puro (sin DOM ni dependencias de app.js) para medir distancia
    a la polilínea de la ruta por carretera y evaluar candidatas por lotes
@@ -106,4 +108,11 @@ export function routeNotice(lineFailed, anyEstimated, capped) {
     return "Solo se han comprobado por carretera las gasolineras más prometedoras: puede haber alguna más dentro del desvío.";
   }
   return "";
+}
+
+export function fijarNetoEquivalente(list, precioRef) {
+  list.forEach(function (cand) {
+    cand.netoEq = netoEquivalente(cand.litresGot, cand.tripFuel, cand.sobrante, precioRef);
+    cand.rankKey = -cand.netoEq;
+  });
 }

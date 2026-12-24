@@ -144,8 +144,9 @@
     flex: 1 1 100%;
   }
 
-  .presets {
-    grid-template-columns: repeat(2, 1fr);
+  .quick-locate,
+  .quick-clear-dest {
+    flex: 1 1 100%;
   }
 
   .seg {
@@ -251,6 +252,20 @@
   .grid2,
   .actions {
     grid-template-columns: 1fr;
+  }
+
+  .preset {
+    font-size: 0.82rem;
+    padding: 6px 2px;
+  }
+
+  .preset.reset {
+    font-size: 0.78rem;
+  }
+
+  .unit-seg button {
+    padding: 0 10px;
+    font-size: 0.86rem;
   }
 
   .price {

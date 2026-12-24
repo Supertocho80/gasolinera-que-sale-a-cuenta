@@ -1,9 +1,12 @@
-import { collectWithinDetour, distanceToRouteKm, polylineFromSteps, radiusLabel, routeNotice } from "./corridor.js";
+import { ahorroEuros, netoEquivalente, repostaje } from "./ahorro.js";
+import { collectWithinDetour, distanceToRouteKm, fijarNetoEquivalente, polylineFromSteps, radiusLabel, routeNotice } from "./corridor.js";
 import { initCounter, prefillRefuel } from "./counter.js";
 import { currentLang, initI18n, translateText } from "./i18n.js";
 import { loadLeaflet } from "./leaflet-loader.js";
 import { classifyStep, routeMix, routeSegments, routeSteps } from "./osrm.js";
+import { decidirInicio, puedeLocalizarSolo } from "./permiso-ubicacion.js";
 import { initPlanner, openHistory } from "./planner.js";
+import { initSelectorCoche } from "./selector-coche.js";
 import { initTabs } from "./tabs.js";
 import { initTheme } from "./theme.js";
 
@@ -41,6 +44,7 @@ export var state = {
   stationFilter: "", showOtherFuel: false
 };
 var LAST_ORIGIN_KEY = "gasolinera_last_origin_v1";
+var GEO_ASKED_KEY = "gasolinera_geo_preguntado_v1";
 var CARS_KEY = "gasolinera_cars_v1";
 var AMOUNT_KEY = "gasolinera_amount_v1";
 var DISCOUNTS_KEY = "gasolinera_discounts_v1";
@@ -541,7 +545,6 @@ function compute() {
     var noAmountMsg = "Elige cuánto echas: pulsa +5, +10 o +50 como en el surtidor, o escribe la cantidad a mano.";
     $("results").innerHTML = '<div class="empty">' + noAmountMsg + "</div>";
     renderFeaturedAnswer("empty", noAmountMsg);
-    setControlsOpen(true);
     applyStationFilter();
     return;
   }
@@ -587,11 +590,13 @@ function compute() {
     cand.tripFuel = Math.max(0, routeFuel) + 0.5;
     cand.appliedCons = extraKm > 0.05 ? Math.max(0, routeFuel) / extraKm * 100 : c.mixed;
     if (state.mode === "euros") {
-      cand.litresGot = Math.min(state.amount / cand.eff, c.tank);
-      cand.spent = cand.litresGot * cand.eff;
+      var rep = repostaje(state.amount, cand.eff, c.tank);
+      cand.litresGot = rep.litros;
+      cand.spent = rep.gastado;
+      cand.sobrante = rep.sobrante;
+      cand.capped = rep.topado;
       cand.net = cand.litresGot - cand.tripFuel;
       cand.netPrice = cand.net > 0 ? cand.spent / cand.net : null;
-      cand.rankKey = -cand.net;
     } else {
       cand.litres = Math.min(state.amount, c.tank);
       cand.total = cand.litres * cand.eff + cand.tripFuel * cand.eff;
@@ -633,17 +638,22 @@ function compute() {
       eff = Math.max(0.01, eff);
       var straightExtra = dest ? 2 * reach : 2 * haversineKm(o.lat, o.lon, s.lat, s.lon);
       var tripEst = straightExtra * 1.25 * c.mixed / 100 + 0.5;
-      var score;
-      if (state.mode === "euros") score = -(Math.min(state.amount / eff, c.tank) - tripEst);
-      else score = Math.min(state.amount, c.tank) * eff + tripEst * eff;
-      cands.push({ s: s, pump: pump, eff: eff, disc: disc, reach: reach, straightExtra: straightExtra, score: score });
+      cands.push({ s: s, pump: pump, eff: eff, disc: disc, reach: reach, straightExtra: straightExtra, tripEst: tripEst, score: 0 });
     });
     if (!cands.length) {
       showEmpty();
       return;
     }
-    cands.sort(function (a, b) { return a.score - b.score; });
     var nearest = cands.slice().sort(function (a, b) { return a.reach - b.reach; })[0];
+    cands.forEach(function (cand) {
+      if (state.mode === "euros") {
+        var repEst = repostaje(state.amount, cand.eff, c.tank);
+        cand.score = -netoEquivalente(repEst.litros, cand.tripEst, repEst.sobrante, nearest.eff);
+      } else {
+        cand.score = Math.min(state.amount, c.tank) * cand.eff + cand.tripEst * cand.eff;
+      }
+    });
+    cands.sort(function (a, b) { return a.score - b.score; });
 
     var directP = dest ? routeMix([o, dest], { signal: signal }).catch(function () { return null; }) : Promise.resolve(null);
     return directP.then(function (direct) {
@@ -690,6 +700,8 @@ function compute() {
         if (dest && done.indexOf(nearest) < 0) {
           nearest = done.slice().sort(function (a, b) { return a.reach - b.reach; })[0];
         }
+        /* La referencia del depósito lleno es la definitiva, tras el filtro de desvío. */
+        if (state.mode === "euros") fijarNetoEquivalente(done, nearest.eff);
         done.sort(function (a, b) { return a.rankKey - b.rankKey; });
         if (computeAbort === ctl) computeAbort = null;
         if (dest) {
@@ -764,6 +776,7 @@ function renderFeaturedAnswer(kind, payload) {
     return;
   }
   var list = payload.list, nearest = payload.nearest, direct = payload.direct;
+  var dest = state.destination;
   if (!list || !list.length) return;
   var cand = list[0], s = cand.s;
   var ref = list.filter(function (x) { return x === nearest; })[0] || list[0];
@@ -773,17 +786,28 @@ function renderFeaturedAnswer(kind, payload) {
     savingHtml =
       '<div class="answer-saving">' +
       '<span class="answer-saving-val' + (cand._savingBadgeNeg ? " is-neg" : "") + '">' + esc(cand._savingBadge) + "</span>" +
-      '<span class="answer-saving-sub">frente a la más cercana</span></div>';
+      '<span class="answer-saving-sub">frente a ' + (dest ? "la más próxima a la ruta" : "la más cercana") + '</span></div>';
   } else {
     savingHtml =
       '<div class="answer-saving is-ref">' +
-      '<span class="answer-saving-ref">Es la más cercana</span>' +
+      '<span class="answer-saving-ref">Es ' + (dest ? "la más próxima a la ruta" : "la más cercana") + '</span>' +
       '<span class="answer-saving-sub">' +
       (state.mode === "euros" ? "y además la que más compensa" : "y además la más barata en total") +
       "</span></div>";
   }
-  var secondVal = state.mode === "euros" ? fmt(cand.net, 2) + " l" : fmt(cand.total, 2) + " €";
-  var secondLbl = state.mode === "euros" ? "Netos tras el viaje" : "Coste total con viaje";
+  var secondVal, secondLbl;
+  if (state.mode === "euros") {
+    if (cand.capped) {
+      secondVal = fmt(cand.spent, 2) + " €";
+      secondLbl = "Llenar el depósito (" + car().tank + " l)";
+    } else {
+      secondVal = fmt(cand.net, 2) + " l";
+      secondLbl = "Netos tras el viaje";
+    }
+  } else {
+    secondVal = fmt(cand.total, 2) + " €";
+    secondLbl = "Coste total con viaje";
+  }
   var rm = routeDisplayMetrics(cand, direct);
   var whenText = currentPricesWhenText();
   box.innerHTML =
@@ -831,13 +855,20 @@ function renderFeaturedAnswer(kind, payload) {
 function render(list, nearest, direct) {
   var c = car(), o = state.origin, dest = state.destination;
   var ref = list.filter(function (x) { return x === nearest; })[0] || list[0];
-  var capped = state.mode === "euros" && list.some(function (x) { return state.amount / x.eff > c.tank; });
+  var cappedAny = state.mode === "euros" && list.some(function (x) { return x.capped; });
+  var cappedAll = state.mode === "euros" && list.length > 0 && list.every(function (x) { return x.capped; });
   var warn = $("tank-warn");
-  if (capped) {
+  if (cappedAll) {
     warn.hidden = false;
-    warn.textContent = "Ojo: con " + fmt(state.amount, 0) + " € en las más baratas comprarías más litros de los que caben en el depósito de " +
-      c.tank + " l. El cálculo se limita a " + c.tank + " l (solo gastas lo que cabe).";
-  } else warn.hidden = true;
+    warn.textContent = "Con " + fmt(state.amount, 0) + " € te sobra: en tu depósito caben " + c.tank +
+      " l. Se ordena por lo que pagas al llenarlo más el desvío; lo que no gastas cuenta como ahorro.";
+  } else if (cappedAny) {
+    warn.hidden = false;
+    warn.textContent = "Con " + fmt(state.amount, 0) + " € llenas el depósito (" + c.tank +
+      " l) en las más baratas. Lo que no gastas cuenta como ahorro al ordenar.";
+  } else {
+    warn.hidden = true;
+  }
 
   $("status").innerHTML = "Desde <b>" + esc(o.label) + "</b>" +
     (dest ? " hacia <b>" + esc(dest.label) + "</b> (solo cuenta el desvío" +
@@ -881,26 +912,50 @@ function render(list, nearest, direct) {
 
     var stats, saving = "", savingBadge = "", savingBadgeNeg = false, savingBadgeRef = false;
     if (state.mode === "euros") {
-      stats =
-        stat(fmt(cand.litresGot, 2) + " l", "te llevas") +
-        stat(fmt(cand.net, 2) + " l", "netos tras el viaje") +
-        stat(cand.netPrice ? fmt(cand.netPrice, 3) + " €/l" : "—", "precio neto real");
-      var diffL = cand.net - ref.net;
+      if (cand.capped) {
+        stats =
+          stat(fmt(cand.litresGot, 2) + " l", "te llevas (depósito lleno)") +
+          stat(fmt(cand.net, 2) + " l", "netos tras el viaje") +
+          stat(fmt(cand.spent, 2) + " €", "pagas de verdad");
+      } else {
+        stats =
+          stat(fmt(cand.litresGot, 2) + " l", "te llevas") +
+          stat(fmt(cand.net, 2) + " l", "netos tras el viaje") +
+          stat(cand.netPrice ? fmt(cand.netPrice, 3) + " €/l" : "—", "precio neto real");
+      }
+      var diffEur = ahorroEuros(cand, ref);
+      var safeEur = Math.abs(diffEur) < 0.005 ? 0 : diffEur;
       if (cand !== ref) {
-        if (diffL >= 0) {
-          saving = '<div class="saving">+' + fmt(diffL, 2) + " l netos (≈" + fmt(diffL * ref.eff, 2) + " €) frente a la más cercana</div>";
-          savingBadge = "+" + fmt(diffL * ref.eff, 2) + " €";
+        if (cand.capped || ref.capped) {
+          var fillTxt = cand.capped ? "Llenas el depósito: " : (dest ? "La más próxima a la ruta" : "La más cercana") + " llena el depósito: ";
+          if (safeEur >= 0) {
+            var posEur = "+" + fmt(safeEur, 2) + " €";
+            saving = '<div class="saving">' + fillTxt + posEur + " frente a " + (dest ? "la más próxima a la ruta" : "la más cercana") + ", contando precio y desvío</div>";
+            savingBadge = posEur;
+          } else {
+            var negEur = "−" + fmt(-safeEur, 2) + " €";
+            saving = '<div class="saving neg">' + fillTxt + negEur + " frente a " + (dest ? "la más próxima a la ruta" : "la más cercana") + ", contando precio y desvío</div>";
+            savingBadge = negEur;
+            savingBadgeNeg = true;
+          }
         } else {
-          saving = '<div class="saving neg">' + fmt(diffL, 2) + " l netos frente a la más cercana</div>";
-          savingBadge = fmt(diffL * ref.eff, 2) + " €";
-          savingBadgeNeg = true;
+          var diffL = cand.net - ref.net;
+          var safeL = Math.abs(diffL) < 0.005 ? 0 : diffL;
+          if (safeEur >= 0) {
+            saving = '<div class="saving">+' + fmt(Math.max(0, safeL), 2) + " l netos (≈" + fmt(safeEur, 2) + " €) frente a " + (dest ? "la más próxima a la ruta" : "la más cercana") + "</div>";
+            savingBadge = "+" + fmt(safeEur, 2) + " €";
+          } else {
+            saving = '<div class="saving neg">' + (safeL ? fmt(safeL, 2) : "Menos de 0,01") + " l netos (≈−" + fmt(-safeEur, 2) + " €) frente a " + (dest ? "la más próxima a la ruta" : "la más cercana") + "</div>";
+            savingBadge = "−" + fmt(-safeEur, 2) + " €";
+            savingBadgeNeg = true;
+          }
         }
       } else if (!winner) {
-        saving = '<div class="mix">Es la más cercana a tu origen.</div>';
+        saving = '<div class="mix">' + (dest ? "Es la más próxima a la ruta." : "Es la más cercana a tu origen.") + '</div>';
         savingBadge = "Más cercana";
         savingBadgeRef = true;
       } else {
-        saving = '<div class="saving">Es la más cercana y además la que más compensa.</div>';
+        saving = '<div class="saving">Es ' + (dest ? "la más próxima a la ruta" : "la más cercana") + ' y además la que más compensa.</div>';
         savingBadge = "Más cercana";
         savingBadgeRef = true;
       }
@@ -912,19 +967,19 @@ function render(list, nearest, direct) {
       var diffE = ref.total - cand.total;
       if (cand !== ref) {
         if (diffE >= 0) {
-          saving = '<div class="saving">Ahorras ' + fmt(diffE, 2) + " € frente a la más cercana</div>";
+          saving = '<div class="saving">Ahorras ' + fmt(diffE, 2) + " € frente a " + (dest ? "la más próxima a la ruta" : "la más cercana") + "</div>";
           savingBadge = "+" + fmt(diffE, 2) + " €";
         } else {
-          saving = '<div class="saving neg">Te cuesta ' + fmt(-diffE, 2) + " € más que la más cercana</div>";
+          saving = '<div class="saving neg">Te cuesta ' + fmt(-diffE, 2) + " € más que " + (dest ? "la más próxima a la ruta" : "la más cercana") + "</div>";
           savingBadge = "−" + fmt(-diffE, 2) + " €";
           savingBadgeNeg = true;
         }
       } else if (!winner) {
-        saving = '<div class="mix">Es la más cercana a tu origen.</div>';
+        saving = '<div class="mix">' + (dest ? "Es la más próxima a la ruta." : "Es la más cercana a tu origen.") + '</div>';
         savingBadge = "Más cercana";
         savingBadgeRef = true;
       } else {
-        saving = '<div class="saving">Es la más cercana y además la más barata en total.</div>';
+        saving = '<div class="saving">Es ' + (dest ? "la más próxima a la ruta" : "la más cercana") + ' y además la más barata en total.</div>';
         savingBadge = "Más cercana";
         savingBadgeRef = true;
       }
@@ -955,11 +1010,21 @@ function render(list, nearest, direct) {
     if (cand.disc && cand.disc.on && cand.disc.value > 0 && cand.pump > cand.eff) {
       var perLitre = cand.pump - cand.eff;
       if (state.mode === "euros") {
-        var extraL = cand.litresGot - Math.min(state.amount / cand.pump, c.tank);
-        discLine = '<div class="mix disc-line">Con ' + esc(cand.disc.label) + ' ahorras <b>' +
-          fmt(cand.litresGot * perLitre, 2) + ' €</b> en esta echada y te llevas <b>' +
-          fmt(Math.max(0, extraL), 2) + ' l más</b> por los mismos ' + fmt(state.amount, 0) +
-          ' € que sin descuento (' + fmt(cand.pump, 3) + ' €/l en surtidor).</div>';
+        if (cand.capped && state.amount / cand.pump >= c.tank) {
+          discLine = '<div class="mix disc-line">Con ' + esc(cand.disc.label) + ' pagas <b>' +
+            fmt(cand.spent, 2) + ' €</b> por llenar (' + c.tank + ' l) en vez de <b>' +
+            fmt(c.tank * cand.pump, 2) + ' €</b> sin descuento.</div>';
+        } else if (cand.capped) {
+          discLine = '<div class="mix disc-line">Con ' + esc(cand.disc.label) + ' llenas por <b>' +
+            fmt(cand.spent, 2) + ' €</b>. Sin descuento, ' + fmt(state.amount, 0) + ' € no llegarían a llenarlo (' +
+            fmt(state.amount / cand.pump, 2) + ' l).</div>';
+        } else {
+          var extraL = cand.litresGot - Math.min(state.amount / cand.pump, c.tank);
+          discLine = '<div class="mix disc-line">Con ' + esc(cand.disc.label) + ' ahorras <b>' +
+            fmt(cand.litresGot * perLitre, 2) + ' €</b> en esta echada y te llevas <b>' +
+            fmt(Math.max(0, extraL), 2) + ' l más</b> por los mismos ' + fmt(state.amount, 0) +
+            ' € que sin descuento (' + fmt(cand.pump, 3) + ' €/l en surtidor).</div>';
+        }
       } else {
         discLine = '<div class="mix disc-line">Con ' + esc(cand.disc.label) + ' ahorras <b>' +
           fmt(cand.litres * perLitre, 2) + ' €</b> en esta echada: pagas ' +
@@ -1415,7 +1480,7 @@ function setControlsOpen(open) {
   if (!drawer || !btn) return;
   drawer.hidden = !open;
   btn.setAttribute("aria-expanded", String(open));
-  btn.textContent = open ? "Cerrar" : "Editar";
+  btn.textContent = open ? "Cerrar" : "Coche y ajustes";
 }
 
 export function openControls(scroll) {
@@ -1433,18 +1498,10 @@ function updateSummaryLine() {
   var c = car();
   var sumCar = $("sum-car");
   var sumFuel = $("sum-fuel");
-  var sumAmount = $("sum-amount");
   var sumRadius = $("sum-radius");
-  var sumRoute = $("sum-route");
   if (sumCar) sumCar.textContent = c.name;
   if (sumFuel) sumFuel.textContent = c.fuel === "diesel" ? "Diésel" : "Gasolina 95";
-  if (sumAmount) sumAmount.textContent = state.mode === "euros" ? fmt(state.amount, 0) + " €" : fmt(state.amount, 0) + " l";
   if (sumRadius) sumRadius.textContent = state.destination ? state.radiusKm + " km de desvío" : state.radiusKm + " km";
-  if (sumRoute) {
-    sumRoute.textContent = state.destination
-      ? state.origin.label + " → " + state.destination.label
-      : state.origin.label;
-  }
 }
 
 function syncResponsiveMap() {
@@ -1533,18 +1590,31 @@ function syncCarEdit() {
   $("ce-city").value = c.city; $("ce-hw").value = c.hw;
   $("ce-mixed").value = c.mixed; $("ce-tank").value = c.tank;
 }
+export function aplicarCoche(datos) {
+  if (!datos) return;
+  var customIdx = -1;
+  for (var i = 0; i < state.cars.length; i++) {
+    if (state.cars[i] && state.cars[i].custom) { customIdx = i; break; }
+  }
+  var c = customIdx >= 0 ? state.cars[customIdx] : car();
+  if (!c) return;
+  if (datos.fuel === "diesel" || datos.fuel === "gasolina") c.fuel = datos.fuel;
+  if (typeof datos.city === "number" && isFinite(datos.city) && datos.city > 0) c.city = datos.city;
+  if (typeof datos.hw === "number" && isFinite(datos.hw) && datos.hw > 0) c.hw = datos.hw;
+  c.mixed = (c.city + c.hw) / 2;
+  saveCars(true);
+  renderCars(); syncMyCar(); syncAmount(); schedule();
+}
+
 function syncAmount() {
-  var c = car(), range = $("amount-range"), input = $("amount");
+  var c = car(), input = $("amount");
   if (state.mode === "litros") {
-    range.max = c.tank; range.min = 0;
     if (state.amount > c.tank) state.amount = c.tank;
-    $("amount-hint").textContent = "Como en el surtidor: +5, +10 y +50 se van sumando. También puedes escribir los litros a mano; máximo el depósito: " + c.tank + " l.";
+    $("amount-hint").textContent = "Los botones suman, como en el surtidor. Máximo el depósito: " + c.tank + " l.";
   } else {
-    range.max = 200; range.min = 0;
-    $("amount-hint").textContent = "Como en el surtidor: +5, +10 y +50 se van sumando (50 + 10 = 60 €). También puedes escribir los euros a mano. Si compraran más litros de los que caben (" + c.tank + " l), se limita al depósito.";
+    $("amount-hint").textContent = "Los botones suman, como en el surtidor.";
   }
   if (document.activeElement !== input) input.value = state.amount;
-  range.value = Math.min(Number(range.max), Math.max(Number(range.min), state.amount));
   var unit = state.mode === "euros" ? " €" : " l";
   Array.prototype.forEach.call(document.querySelectorAll(".preset[data-add]"), function (btn) {
     btn.textContent = "+" + btn.getAttribute("data-add") + unit;
@@ -1580,6 +1650,8 @@ function renderDiscounts() {
 }
 function routeHint() {
   var o = state.origin, d = state.destination;
+  var clearBtn = $("clear-dest");
+  if (clearBtn) clearBtn.hidden = !d;
   $("route-hint").textContent = d
     ? "Origen: " + o.label + " → destino: " + d.label + ". Solo cuenta el desvío frente a ir directo."
     : "Origen: " + o.label + ". Sin destino: ida y vuelta desde ese punto exacto.";
@@ -1849,8 +1921,92 @@ var autoLocateStartedAt = 0;
 var autoLocateSeq = 0;
 var autoLocateRetryT = null;
 var gpsOriginSeq = 0;
-var hasGpsPos = false;
+var geoGrantedInSession = false;
 var geoPermissionState = null;
+var geoPermissionP = null;
+var geoInflightP = null;
+
+function markGeoAsked() {
+  safeStorage("localStorage", "set", GEO_ASKED_KEY, "1");
+}
+
+function wasGeoAsked() {
+  return safeStorage("localStorage", "get", GEO_ASKED_KEY) === "1";
+}
+
+function queryGeoPermission() {
+  if (geoPermissionP) return geoPermissionP;
+  if (!navigator.permissions || typeof navigator.permissions.query !== "function") {
+    geoPermissionState = null;
+    geoPermissionP = Promise.resolve(null);
+    return geoPermissionP;
+  }
+  geoPermissionP = new Promise(function (resolve) {
+    var done = false;
+    var t = setTimeout(function () {
+      if (done) return;
+      done = true;
+      resolve(geoPermissionState);
+    }, 1000);
+    function finish(val) {
+      if (done) return;
+      done = true;
+      clearTimeout(t);
+      resolve(val);
+    }
+    try {
+      navigator.permissions.query({ name: "geolocation" }).then(function (status) {
+        if (!status) { geoPermissionState = null; finish(null); return; }
+        geoPermissionState = status.state;
+        var onPermChange = function () {
+          geoPermissionState = status.state;
+          if (status.state === "granted" && !geoInflightP) autoLocate();
+        };
+        if (typeof status.addEventListener === "function") {
+          status.addEventListener("change", onPermChange);
+        } else {
+          status.onchange = onPermChange;
+        }
+        finish(status.state);
+      }).catch(function () {
+        geoPermissionState = null;
+        finish(null);
+      });
+    } catch (e) {
+      geoPermissionState = null;
+      finish(null);
+    }
+  });
+  return geoPermissionP;
+}
+
+function requestGeoPosition(manualClick) {
+  // Si el diálogo se ignoró, el navegador puede no responder nunca: solo un
+  // toque explícito del botón puede sustituir esa petición y volver a pedir.
+  var sinRespuesta = manualClick && !canAutoLocateOnResume();
+  if (geoInflightP && !sinRespuesta) return geoInflightP;
+  markGeoAsked();
+  var p = geoInflightP = new Promise(function (resolve, reject) {
+    function onOk(pos) {
+      geoGrantedInSession = true;
+      resolve(pos);
+    }
+    function onFinalErr(err) {
+      if (err && (err.code === 2 || err.code === 3)) geoGrantedInSession = true;
+      reject(err);
+    }
+    navigator.geolocation.getCurrentPosition(onOk, function (err) {
+      if (err && err.code === 1) { onFinalErr(err); return; }
+      if (err && (err.code === 2 || err.code === 3)) geoGrantedInSession = true;
+      // Reintento sin alta precisión y sin caché: suele rescatar la ubicación en interiores.
+      navigator.geolocation.getCurrentPosition(onOk, onFinalErr,
+        { enableHighAccuracy: false, timeout: 20000, maximumAge: 0 });
+    }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
+  });
+  function clear() { if (geoInflightP === p) geoInflightP = null; }
+  p.then(clear, clear);
+  return p;
+}
 
 function gpsOrigin(pos) {
   return {
@@ -1870,17 +2026,17 @@ function clearAutoLocateRetry() {
   }
 }
 
+function canAutoLocateOnResume() {
+  return puedeLocalizarSolo({ permiso: geoPermissionState, concedidoEnSesion: geoGrantedInSession });
+}
+
 function scheduleAutoLocateRetry() {
-  if (state.origin.manual || state.origin.gps) return;
+  if (state.origin.manual || state.origin.gps || !canAutoLocateOnResume()) return;
   clearAutoLocateRetry();
   autoLocateRetryT = setTimeout(function () {
     autoLocateRetryT = null;
     autoLocate();
   }, AUTO_LOCATE_RETRY_MS);
-}
-
-function canAutoLocateOnResume() {
-  return geoPermissionState === "granted" || geoPermissionState === null || hasGpsPos;
 }
 
 function startInitialLocate(savedOrigin) {
@@ -1901,73 +2057,79 @@ function startInitialLocate(savedOrigin) {
 
     resolveStartupOrigin = finish;
 
-    if (!navigator.geolocation) {
-      applyFallbackOrigin(savedOrigin, "");
-      finish();
-      return;
-    }
-
-    timer = setTimeout(function () {
-      if (settled) return;
-      applyFallbackOrigin(savedOrigin, "");
-      finish();
-    }, 2500);
-
-    function onPos(pos) {
-      hasGpsPos = true;
-      if (state.origin.manual || gpsOriginSeq !== startGpsSeq) return;
-      gpsOriginSeq++;
-      clearAutoLocateRetry();
-      var next = gpsOrigin(pos);
-      saveLastOrigin({ lat: next.lat, lon: next.lon, label: "Tu ubicación" });
-      var inp = $("origin-input");
-      setLocationWarn("");
-      if (!settled) {
-        state.origin = next;
-        if (inp && document.activeElement !== inp && !inp.value) inp.value = "";
-        if (inp) inp.placeholder = state.origin.label;
-        routeHint();
+    queryGeoPermission().then(function (perm) {
+      if (settled || state.origin.manual) { finish(); return; }
+      var decision = decidirInicio({
+        permiso: perm,
+        yaPreguntado: wasGeoAsked(),
+        soportado: Boolean(navigator.geolocation)
+      });
+      if (decision === "guardada") {
+        var deniedHint = perm === "denied"
+          ? gpsFailHint({ code: 1 }, savedOrigin ? "saved" : "fallback")
+          : "";
+        applyFallbackOrigin(savedOrigin, deniedHint);
         finish();
-      } else {
-        var changed = coordsDiffer(state.origin, next);
-        state.origin = next;
-        if (inp) inp.placeholder = state.origin.label;
-        routeHint();
-        if (changed) {
-          updateMastheadCity();
-          if (state.stations) {
-            clearTimeout(debounceT);
-            compute();
+        return;
+      }
+
+      timer = setTimeout(function () {
+        if (settled) return;
+        applyFallbackOrigin(savedOrigin, "");
+        finish();
+      }, 2500);
+
+      function onPos(pos) {
+        if (state.origin.manual || gpsOriginSeq !== startGpsSeq) return;
+        gpsOriginSeq++;
+        clearAutoLocateRetry();
+        var next = gpsOrigin(pos);
+        saveLastOrigin({ lat: next.lat, lon: next.lon, label: "Tu ubicación" });
+        var inp = $("origin-input");
+        setLocationWarn("");
+        if (!settled) {
+          state.origin = next;
+          if (inp && document.activeElement !== inp && !inp.value) inp.value = "";
+          if (inp) inp.placeholder = state.origin.label;
+          routeHint();
+          finish();
+        } else {
+          var changed = coordsDiffer(state.origin, next);
+          state.origin = next;
+          if (inp) inp.placeholder = state.origin.label;
+          routeHint();
+          if (changed) {
+            updateMastheadCity();
+            if (state.stations) {
+              clearTimeout(debounceT);
+              compute();
+            }
           }
         }
       }
-    }
 
-    function onFinalFail(err) {
-      if (state.origin.manual || gpsOriginSeq !== startGpsSeq) return;
-      var hint = gpsFailHint(err, savedOrigin ? "saved" : "fallback");
-      if (!settled) {
-        applyFallbackOrigin(savedOrigin, hint);
-        finish();
-      } else {
-        routeHint();
-        $("route-hint").textContent += hint;
-        setLocationWarn(hint);
+      function onFinalFail(err) {
+        if (state.origin.manual || gpsOriginSeq !== startGpsSeq) return;
+        var hint = gpsFailHint(err, savedOrigin ? "saved" : "fallback");
+        if (!settled) {
+          applyFallbackOrigin(savedOrigin, hint);
+          finish();
+        } else {
+          routeHint();
+          $("route-hint").textContent += hint;
+          setLocationWarn(hint);
+        }
+        if ((!err || err.code !== 1) && canAutoLocateOnResume()) scheduleAutoLocateRetry();
       }
-      if (!err || err.code !== 1) scheduleAutoLocateRetry();
-    }
 
-    navigator.geolocation.getCurrentPosition(onPos, function (err) {
-      if (err && err.code === 1) { onFinalFail(err); return; }
-      // Reintento sin alta precisión y sin caché: suele rescatar la ubicación en interiores.
-      navigator.geolocation.getCurrentPosition(onPos, onFinalFail,
-        { enableHighAccuracy: false, timeout: 20000, maximumAge: 0 });
-    }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
+      requestGeoPosition().then(onPos, onFinalFail);
+    });
   });
 }
 
 function autoLocate() {
   if (!navigator.geolocation || !startupOriginDone || state.origin.manual || document.hidden) return;
+  if (!canAutoLocateOnResume() || geoInflightP) return;
   var now = Date.now();
   if (autoLocateStartedAt && now - autoLocateStartedAt < AUTO_LOCATE_STALE_MS) return;
   clearAutoLocateRetry();
@@ -1977,7 +2139,6 @@ function autoLocate() {
   function onPos(pos) {
     if (seq !== autoLocateSeq) return;
     autoLocateStartedAt = 0;
-    hasGpsPos = true;
     if (state.origin.manual) return;
     var next = gpsOrigin(pos);
     var moved = !state.origin.gps ||
@@ -2001,18 +2162,12 @@ function autoLocate() {
   function onFail(err) {
     if (seq !== autoLocateSeq) return;
     autoLocateStartedAt = 0;
-    if ((!err || err.code !== 1) && !state.origin.gps && !state.origin.manual) {
+    if ((!err || err.code !== 1) && !state.origin.gps && !state.origin.manual && canAutoLocateOnResume()) {
       scheduleAutoLocateRetry();
     }
   }
 
-  navigator.geolocation.getCurrentPosition(onPos, function (err) {
-    if (seq !== autoLocateSeq) return;
-    if (err && err.code === 1) { onFail(err); return; }
-    // Reintento sin alta precisión y sin caché: suele rescatar la ubicación en interiores.
-    navigator.geolocation.getCurrentPosition(onPos, onFail,
-      { enableHighAccuracy: false, timeout: 20000, maximumAge: 0 });
-  }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
+  requestGeoPosition().then(onPos, onFail);
 }
 
 function locate(manualClick) {
@@ -2027,10 +2182,14 @@ function locate(manualClick) {
   var startManualSeq = manualOriginSeq;
   var btn = $("locate");
   if (manualClick && btn) { btn.disabled = true; btn.textContent = "Buscando tu ubicación…"; }
-  function done() { if (btn) { btn.disabled = false; btn.textContent = "Mi ubicación"; } }
+  // El botón se libera aunque el diálogo quede sin contestar.
+  var releaseT = setTimeout(done, 8000);
+  function done() {
+    clearTimeout(releaseT);
+    if (btn) { btn.disabled = false; btn.textContent = "📍 Mi ubicación"; }
+  }
   function ok(pos) {
     done();
-    hasGpsPos = true;
     if (manualOriginSeq !== startManualSeq) return;
     if (state.origin.manual && !manualClick) return;
     gpsOriginSeq++;
@@ -2093,12 +2252,7 @@ function locate(manualClick) {
       schedule();
     }
   }
-  navigator.geolocation.getCurrentPosition(ok, function (err) {
-    if (err && err.code === 1) { fail(err); return; }
-    // Reintento sin alta precisión y sin caché: suele rescatar la ubicación en interiores.
-    navigator.geolocation.getCurrentPosition(ok, fail,
-      { enableHighAccuracy: false, timeout: 20000, maximumAge: 0 });
-  }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
+  requestGeoPosition(manualClick).then(ok, fail);
 }
 
 /* ---------- Arranque ---------- */
@@ -2116,7 +2270,9 @@ export function init() {
       restored: true
     };
   }
-  renderCars(); syncCarEdit(); syncMyCar(); syncAmount(); renderDiscounts(); routeHint();
+  renderCars(); syncCarEdit(); syncMyCar();
+  initSelectorCoche($("car-picker"), aplicarCoche);
+  syncAmount(); renderDiscounts(); routeHint();
   $("origin-input").placeholder = state.origin.label;
 
   $("toggle-car-edit").addEventListener("click", function () {
@@ -2176,16 +2332,16 @@ export function init() {
     if (state.mode !== "litros") { state.mode = "litros"; state.amount = Math.min(30, car().tank); saveAmount(); syncAmount(); schedule(); }
   });
   $("amount").addEventListener("input", function (e) {
-    var v = parseFloat(e.target.value);
+    var raw = String(e.target.value || "").trim();
+    if (!raw) {
+      state.amount = 0;
+      saveAmount();
+      schedule();
+      return;
+    }
+    var v = parseFloat(raw);
     if (!isFinite(v) || v < 0) return;
     state.amount = state.mode === "litros" ? Math.min(v, car().tank) : Math.min(v, 500);
-    $("amount-range").value = Math.min(Number($("amount-range").max), state.amount);
-    saveAmount();
-    schedule();
-  });
-  $("amount-range").addEventListener("input", function (e) {
-    state.amount = Number(e.target.value);
-    $("amount").value = state.amount;
     saveAmount();
     schedule();
   });
@@ -2370,28 +2526,6 @@ export function init() {
   window.addEventListener("pageshow", function (e) {
     if (e && e.persisted && canAutoLocateOnResume()) autoLocate();
   });
-  // Escucha concesión posterior del permiso de ubicación sin forzar diálogo.
-  try {
-    if (navigator.permissions && typeof navigator.permissions.query === "function") {
-      navigator.permissions.query({ name: "geolocation" }).then(function (status) {
-        if (!status) return;
-        geoPermissionState = status.state;
-        var onPermChange = function () {
-          geoPermissionState = status.state;
-          if (status.state === "granted") autoLocate();
-        };
-        if (typeof status.addEventListener === "function") {
-          status.addEventListener("change", onPermChange);
-        } else {
-          status.onchange = onPermChange;
-        }
-      }).catch(function () {
-        geoPermissionState = null;
-      });
-    }
-  } catch (e) {
-    geoPermissionState = null;
-  }
   setInterval(maybeAutoRefresh, 5 * 60000);
 
   var mapEl = $("ranking-map");

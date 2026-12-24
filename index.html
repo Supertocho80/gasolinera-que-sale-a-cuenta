@@ -96,15 +96,60 @@
   </section>
 
   <section class="summary-block" aria-label="Resumen de búsqueda">
+    <section class="quick" aria-label="Ubicación y cantidad">
+      <div class="quick-group">
+        <h2 class="quick-title">Ubicación</h2>
+        <div class="quick-origin-row">
+          <div class="placewrap">
+            <label class="fld" for="origin-input"><span>Origen</span></label>
+            <div class="place-input-row">
+              <input type="text" id="origin-input" autocomplete="off" placeholder="Busca un sitio o usa tu ubicación">
+              <button class="btn place-search" id="origin-search" type="button" aria-label="Buscar origen"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></button>
+            </div>
+            <div class="suggest" id="origin-suggest" hidden></div>
+          </div>
+          <button class="btn quick-locate" id="locate" type="button">📍 Mi ubicación</button>
+        </div>
+        <div class="quick-dest-row">
+          <div class="placewrap">
+            <label class="fld" for="dest-input"><span>Destino (opcional)</span></label>
+            <div class="place-input-row">
+              <input type="text" id="dest-input" autocomplete="off" placeholder="Vacío = ida y vuelta al origen">
+              <button class="btn place-search" id="dest-search" type="button" aria-label="Buscar destino"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></button>
+            </div>
+            <div class="suggest" id="dest-suggest" hidden></div>
+          </div>
+          <button class="btn ghost quick-clear-dest" id="clear-dest" type="button" hidden>Sin destino</button>
+        </div>
+        <p class="hint" id="route-hint"></p>
+      </div>
+
+      <div class="quick-group">
+        <h2 class="quick-title">Cantidad</h2>
+        <div class="quick-amount-row">
+          <input type="number" id="amount" value="50" min="0" step="1" inputmode="decimal" aria-label="Cantidad">
+          <div class="unit-seg" role="group" aria-label="Euros o litros">
+            <button type="button" id="mode-euros" aria-pressed="true" aria-label="Euros">€</button>
+            <button type="button" id="mode-litros" aria-pressed="false" aria-label="Litros">Litros</button>
+          </div>
+        </div>
+        <div class="presets" role="group" aria-label="Cantidades como en el surtidor: se van sumando">
+          <button type="button" class="preset" data-add="5">+5 €</button>
+          <button type="button" class="preset" data-add="10">+10 €</button>
+          <button type="button" class="preset" data-add="50">+50 €</button>
+          <button type="button" class="preset reset" id="amount-reset">Reiniciar</button>
+        </div>
+        <p class="hint" id="amount-hint"></p>
+      </div>
+    </section>
+
     <div class="summary-bar">
       <div class="summary-items" id="summary-line">
         <span class="summary-item" id="sum-car"></span>
         <span class="summary-item" id="sum-fuel"></span>
-        <span class="summary-item" id="sum-amount"></span>
         <span class="summary-item" id="sum-radius"></span>
-        <span class="summary-item summary-route" id="sum-route"></span>
       </div>
-      <button type="button" class="btn ghost summary-edit-btn" id="controls-toggle" aria-expanded="false" aria-controls="controls-drawer">Editar</button>
+      <button type="button" class="btn ghost summary-edit-btn" id="controls-toggle" aria-expanded="false" aria-controls="controls-drawer">Coche y ajustes</button>
     </div>
     <div class="warn summary-notice" id="location-warn" role="status" aria-live="polite" hidden></div>
     <div class="warn summary-notice" id="tank-warn" role="status" aria-live="polite" hidden></div>
@@ -117,7 +162,8 @@
           <p class="hint" id="car-hint"></p>
           <div class="mycar" id="my-car" hidden>
             <h3>Pon los datos de tu coche</h3>
-            <p class="hint" style="margin-top:0">Sin buscar modelos: tu combustible y tus consumos reales. El ranking se recalcula al instante.</p>
+            <div id="car-picker"></div>
+            <p class="hint" style="margin-top:0">Búscalo arriba o escribe tu combustible y tus consumos reales. El ranking se recalcula al instante.</p>
             <div class="seg" role="group" aria-label="Combustible de tu coche">
               <button type="button" id="mc-fuel-diesel" aria-pressed="false">Diésel</button>
               <button type="button" id="mc-fuel-gasolina" aria-pressed="true">Gasolina 95</button>
@@ -148,57 +194,13 @@
           </div>
         </section>
 
-        <section class="panel" aria-labelledby="h-ruta">
-          <h2 id="h-ruta">Desde dónde (y hacia dónde)</h2>
-          <div class="row">
-            <div class="placewrap">
-              <label class="fld" for="origin-input"><span>Origen</span></label>
-              <div class="place-input-row">
-                <input type="text" id="origin-input" autocomplete="off" placeholder="Busca un sitio o usa tu ubicación">
-                <button class="btn place-search" id="origin-search" type="button" aria-label="Buscar origen"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></button>
-              </div>
-              <div class="suggest" id="origin-suggest" hidden></div>
-            </div>
-            <button class="btn" id="locate" type="button" style="align-self:flex-end">📍 Mi ubicación</button>
-          </div>
-          <div class="row">
-            <div class="placewrap">
-              <label class="fld" for="dest-input"><span>Destino (opcional)</span></label>
-              <div class="place-input-row">
-                <input type="text" id="dest-input" autocomplete="off" placeholder="Vacío = ida y vuelta al origen">
-                <button class="btn place-search" id="dest-search" type="button" aria-label="Buscar destino"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></button>
-              </div>
-              <div class="suggest" id="dest-suggest" hidden></div>
-            </div>
-            <button class="btn ghost" id="clear-dest" type="button" style="align-self:flex-end">Sin destino</button>
-          </div>
-          <p class="hint" id="route-hint"></p>
+        <section class="panel" aria-labelledby="h-radio">
+          <h2 id="h-radio">Radio de búsqueda</h2>
           <div class="row">
             <label class="fld" style="flex:0 1 220px"><span id="radius-label">Buscar en un radio de (km)</span>
               <input type="number" id="radius" value="15" min="1" max="500" step="1" inputmode="numeric">
             </label>
           </div>
-        </section>
-
-        <section class="panel" aria-labelledby="h-cuanto">
-          <h2 id="h-cuanto">Cuánto echas</h2>
-          <div class="seg" role="group" aria-label="Euros o litros">
-            <button type="button" id="mode-euros" aria-pressed="true">Euros €</button>
-            <button type="button" id="mode-litros" aria-pressed="false">Litros</button>
-          </div>
-          <div class="row">
-            <div class="amount" style="flex:1">
-              <input type="number" id="amount" value="50" min="0" step="1" inputmode="decimal" aria-label="Cantidad">
-            </div>
-          </div>
-          <div class="presets" role="group" aria-label="Cantidades como en el surtidor: se van sumando">
-            <button type="button" class="preset" data-add="5">+5 €</button>
-            <button type="button" class="preset" data-add="10">+10 €</button>
-            <button type="button" class="preset" data-add="50">+50 €</button>
-            <button type="button" class="preset reset" id="amount-reset">Reiniciar</button>
-          </div>
-          <input type="range" id="amount-range" min="0" max="200" step="1" value="50" aria-label="Cantidad (deslizador)">
-          <p class="hint" id="amount-hint"></p>
         </section>
 
         <details class="panel" id="discounts-panel">
@@ -369,7 +371,7 @@
   </dialog>
 
   <footer>
-    <p><b>Cómo se calcula:</b> para cada gasolinera se mide la ruta por carretera desde tu origen exacto (ida y vuelta, o solo el desvío si pones destino). Cada tramo gasta según sea ciudad o autovía, con los consumos de tu coche, y se suma medio litro de margen. En modo euros gana quien más litros netos te deja; en modo litros, quien menos te cuesta en total.</p>
+    <p><b>Cómo se calcula:</b> para cada gasolinera se mide la ruta por carretera desde tu origen exacto (ida y vuelta, o solo el desvío si pones destino). Cada tramo gasta según sea ciudad o autovía, con los consumos de tu coche, y se suma medio litro de margen. En modo euros gana quien más litros netos te deja (si llenas el depósito, lo que no gastas cuenta como ahorro); en modo litros, quien menos te cuesta en total.</p>
     <p>Precios oficiales del Ministerio para la Transición Ecológica (Geoportal de Gasolineras), que se publican cada media hora. Al abrir la página se piden en directo a la API pública de <a href="https://davito.es/api/gasolineras/docs">davito.es</a>, que los descarga del Ministerio cada 30 minutos; si esa API no responde, se usa la copia de respaldo guardada en el repositorio. Rutas por carretera: OSRM / OpenStreetMap. Los coches y descuentos que edites se guardan en este navegador.</p>
   </footer>
 </main>
