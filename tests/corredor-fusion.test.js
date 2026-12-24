@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { fijarNetoEquivalente } from "../src/corridor.js";
+import { fijarNetoEquivalente, routeNotice } from "../src/corridor.js";
 import { translateText } from "../src/i18n.js";
 
 describe("depósito lleno con corredor", function () {
@@ -28,5 +28,15 @@ describe("textos de referencia con destino, en inglés", function () {
     ["+1,00 l netos (≈2,00 €) frente a la más próxima a la ruta", "+1,00 net l (≈2,00 €) vs the one closest to the route"]
   ].forEach(function (par) {
     it(par[0], function () { assert.equal(translateText(par[0]), par[1]); });
+  });
+});
+
+describe("aviso combinado", function () {
+  it("dice estimados y búsqueda cortada a la vez, también en inglés", function () {
+    var es = routeNotice(false, true, true);
+    assert.match(es, /desvíos son estimados\. Solo se han comprobado/);
+    var en = translateText(es);
+    assert.match(en, /are estimated\. Only the most promising/);
+    assert.match(translateText(routeNotice(true, false, true)), /try again in a bit\. Only the most/);
   });
 });

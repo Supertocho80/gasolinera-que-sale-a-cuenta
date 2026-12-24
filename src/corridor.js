@@ -98,16 +98,16 @@ export function radiusLabel(hasDest) {
 }
 
 export function routeNotice(lineFailed, anyEstimated, capped) {
+  var avisos = [];
   if (lineFailed) {
-    return "No se ha podido trazar la ruta por carretera: se filtra por la recta entre origen y destino y los desvíos son estimados. Pueden faltar gasolineras del camino; vuelve a intentarlo en un rato.";
-  }
-  if (anyEstimated) {
-    return "Algún trayecto no se ha podido calcular por carretera: esos desvíos son estimados.";
+    avisos.push("No se ha podido trazar la ruta por carretera: se filtra por la recta entre origen y destino y los desvíos son estimados. Pueden faltar gasolineras del camino; vuelve a intentarlo en un rato.");
+  } else if (anyEstimated) {
+    avisos.push("Algún trayecto no se ha podido calcular por carretera: esos desvíos son estimados.");
   }
   if (capped) {
-    return "Solo se han comprobado por carretera las gasolineras más prometedoras: puede haber alguna más dentro del desvío.";
+    avisos.push("Solo se han comprobado por carretera las gasolineras más prometedoras: puede haber alguna más dentro del desvío.");
   }
-  return "";
+  return avisos.join(" ");
 }
 
 export function fijarNetoEquivalente(list, precioRef) {

@@ -173,12 +173,6 @@ var I18N_PHRASES = {
   "No se ha podido cargar el histórico de esta gasolinera.": "Couldn't load this station's price history.",
   "Pon primero un destino en la pestaña Ranking, en «Desde dónde (y hacia dónde)».": "Set a destination first in the Ranking tab, under 'From where (and to where)'.",
   "No se ha podido calcular la ruta por carretera. Revisa el destino e inténtalo otra vez.": "Couldn't work out the road route. Check the destination and try again.",
-  "No se ha podido trazar la ruta por carretera: se filtra por la recta entre origen y destino y los desvíos son estimados. Pueden faltar gasolineras del camino; vuelve a intentarlo en un rato.":
-    "Couldn't trace the road route: filtering by the straight line between origin and destination and detours are estimated. Some stations along the way may be missing; try again in a bit.",
-  "Algún trayecto no se ha podido calcular por carretera: esos desvíos son estimados.":
-    "Some routes couldn't be calculated by road: those detours are estimated.",
-  "Solo se han comprobado por carretera las gasolineras más prometedoras: puede haber alguna más dentro del desvío.":
-    "Only the most promising stations were checked by road: there may be others within the detour.",
   "Es la más próxima a la ruta": "It's the one closest to the route",
   "Es la más próxima a la ruta.": "It's the one closest to the route.",
   "Es la más próxima a la ruta y además la que más compensa.": "It's the one closest to the route and also the best value.",
@@ -228,6 +222,9 @@ var I18N_PHRASES = {
 };
 /* Patrones para textos con números o nombres dentro */
 var I18N_PATTERNS = [
+  [/No se ha podido trazar la ruta por carretera: se filtra por la recta entre origen y destino y los desvíos son estimados\. Pueden faltar gasolineras del camino; vuelve a intentarlo en un rato\./, "Couldn't trace the road route: filtering by the straight line between origin and destination and detours are estimated. Some stations along the way may be missing; try again in a bit."],
+  [/Algún trayecto no se ha podido calcular por carretera: esos desvíos son estimados\./, "Some routes couldn't be calculated by road: those detours are estimated."],
+  [/Solo se han comprobado por carretera las gasolineras más prometedoras: puede haber alguna más dentro del desvío\./, "Only the most promising stations were checked by road: there may be others within the detour."],
   [/La más cercana llena el depósito: ([+−-][\d.,]+ €) frente a la más cercana, contando precio y desvío/, "The nearest one fills the tank: $1 vs the nearest one, counting price and detour"],
   [/Llenas el depósito: ([+−-][\d.,]+ €) frente a la más cercana, contando precio y desvío/, "You fill the tank: $1 vs the nearest one, counting price and detour"],
   [/l netos \(≈(−?[\d.,]+) €\) frente a la más cercana/, "net l (≈$1 €) vs the nearest one"],
