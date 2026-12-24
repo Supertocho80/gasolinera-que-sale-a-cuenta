@@ -1,0 +1,30 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git status*)",
+      "Bash(git diff*)",
+      "Bash(git log*)",
+      "Bash(rg *)",
+      "Bash(grep *)",
+      "Bash(ls *)",
+      "Bash(curl -s http://127.0.0.1:8765*)",
+      "Bash(curl -sI http://127.0.0.1:8765*)",
+      "Bash(node --check *)",
+      "Bash(trunk build*)",
+      "Bash(cargo check*)",
+      "Bash(cargo test*)",
+      "Bash(cargo build*)",
+      "mcp__agent-intern__antigravity_ask",
+      "mcp__agent-intern__antigravity_continue",
+      "mcp__agent-intern__antigravity_status",
+      "mcp__agent-intern__agent_swarm"
+    ],
+    "deny": [
+      "Bash(git push*)",
+      "Bash(rm *)",
+      "Bash(sudo *)",
+      "Read(./.env)",
+      "Read(./.env.*)"
+    ]
+  }
+}
