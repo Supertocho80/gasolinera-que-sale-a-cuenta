@@ -20,6 +20,28 @@ Tres niveles, como en su empresa (ERP_VeriPyme / VP_Gober_Aremi):
 - Vía legal: `agy` sin modificar como herramienta. Nada de OAuth de
   Antigravity en terceros ni proxy crudo de modelos.
 
+## Reparto de cuotas (dos suscripciones)
+Objetivo: el volumen lo paga Google, Claude solo piensa y coordina.
+
+| Nivel | Modelo | Effort | Cuota | Por qué |
+|---|---|---|---|---|
+| Orquestador | Opus | low (medium si coordina mucho) | Claude | Pocos mensajes, mucho criterio |
+| Sesión trabajadora | Sonnet | low/medium | Claude | Coordina su frente y delega; sesiones cortas |
+| neon-implementa | Neon (agy) | medium | Google | Implementar es el volumen |
+| helium-investiga | Helium (agy) | low | Google | Leer/buscar/testear es el volumen |
+| revisor-critico | Sonnet | medium | Claude | Solo en diffs sensibles (ranking/dinero) |
+| Puentes neon/helium | Haiku | - | Claude | Solo lanzan agy y devuelven su salida |
+
+Reglas para que el reparto se cumpla:
+- La sesión trabajadora no lee ficheros grandes ni escribe código largo:
+  eso va a helium/neon. Ella reparte, integra y resume.
+- Informes entre sesiones cortos: conclusiones y rutas:línea, no volcados.
+  Cada volcado lo vuelve a leer Claude y quema su cuota dos veces.
+- Si una tarea es solo leer o solo escribir código, no abras sesión
+  trabajadora nueva: que el orquestador la mande a una existente.
+- revisor-critico solo cuando el diff toca ranking, ahorro, descuentos o
+  contador; para CSS/docs no hace falta.
+
 ## Reglas del producto
 - Ranking por ahorro neto real: descuentos aplicados antes de ordenar,
   tiempo ignorado, desvío real contado. Mostrar el porqué: ruta total,
