@@ -1,7 +1,8 @@
+import { collectWithinDetour, distanceToRouteKm, polylineFromSteps, radiusLabel } from "./corridor.js";
 import { initCounter, prefillRefuel } from "./counter.js";
 import { currentLang, initI18n, translateText } from "./i18n.js";
 import { loadLeaflet } from "./leaflet-loader.js";
-import { classifyStep, routeMix, routeSegments } from "./osrm.js";
+import { classifyStep, routeMix, routeSegments, routeSteps } from "./osrm.js";
 import { initPlanner, openHistory } from "./planner.js";
 import { initTabs } from "./tabs.js";
 import { initTheme } from "./theme.js";
@@ -297,14 +298,6 @@ function haversineKm(aLat, aLon, bLat, bLon) {
   var h = Math.sin(dp / 2) * Math.sin(dp / 2) + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) * Math.sin(dl / 2);
   return 2 * R * Math.asin(Math.sqrt(h));
 }
-function corridorKm(lat, lon, o, d) {
-  var kx = 111 * Math.cos(o.lat * Math.PI / 180), ky = 111;
-  var px = (lon - o.lon) * kx, py = (lat - o.lat) * ky;
-  var dx = (d.lon - o.lon) * kx, dy = (d.lat - o.lat) * ky;
-  var len2 = dx * dx + dy * dy;
-  var t = len2 === 0 ? 0 : Math.max(0, Math.min(1, (px * dx + py * dy) / len2));
-  return Math.hypot(px - t * dx, py - t * dy);
-}
 export function discountFor(rotulo) {
   var up = String(rotulo || "").toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   for (var i = 0; i < state.discounts.length; i++) {
@@ -536,6 +529,7 @@ function compute() {
   var final = dest || o;
   if (!state.stations) return;
   if (!(state.amount > 0)) {
+    if (computeAbort === ctl) computeAbort = null;
     $("status").textContent = "";
     var noAmountMsg = "Elige cuánto echas: pulsa +5, +10 o +50 como en el surtidor, o escribe la cantidad a mano.";
     $("results").innerHTML = '<div class="empty">' + noAmountMsg + "</div>";
@@ -549,90 +543,140 @@ function compute() {
   var hasLoadedCard = !!(ansEl && ansEl.querySelector(".answer-card:not(.answer-card--state)"));
   if (!hasLoadedCard) renderFeaturedAnswer("loading");
   else ansEl.classList.add("is-updating");
-  var cands = [];
-  state.stations.forEach(function (s) {
-    var pump = s[c.fuel];
-    if (!pump) return;
-    var reach = dest ? corridorKm(s.lat, s.lon, o, dest) : haversineKm(o.lat, o.lon, s.lat, s.lon);
-    if (reach > state.radiusKm) return;
-    var disc = discountFor(s.rotulo);
-    var eff = pump;
-    if (disc && disc.on && disc.value) {
-      eff = disc.type === "percent" ? pump * (1 - disc.value / 100) : pump - disc.value / 100;
-    }
-    eff = Math.max(0.01, eff);
-    var straightExtra = dest
-      ? Math.max(0, haversineKm(o.lat, o.lon, s.lat, s.lon) + haversineKm(s.lat, s.lon, dest.lat, dest.lon) - haversineKm(o.lat, o.lon, dest.lat, dest.lon))
-      : 2 * haversineKm(o.lat, o.lon, s.lat, s.lon);
-    var tripEst = straightExtra * 1.25 * c.mixed / 100 + 0.5;
-    var score;
-    if (state.mode === "euros") score = -(Math.min(state.amount / eff, c.tank) - tripEst);
-    else score = Math.min(state.amount, c.tank) * eff + tripEst * eff;
-    cands.push({ s: s, pump: pump, eff: eff, disc: disc, reach: reach, straightExtra: straightExtra, score: score });
-  });
-  if (!cands.length) {
+
+  function showEmpty() {
+    if (computeAbort === ctl) computeAbort = null;
     $("status").textContent = "";
-    var noCandsMsg = "No hay gasolineras con " + (c.fuel === "diesel" ? "diésel" : "gasolina 95") +
-      " en " + state.radiusKm + " km de " + o.label + (dest ? " camino de " + dest.label : "") +
-      ". Prueba a ampliar el radio.";
+    var fuelLbl = c.fuel === "diesel" ? "diésel" : "gasolina 95";
+    var noCandsMsg = dest
+      ? "No hay gasolineras con " + fuelLbl + " a menos de " + state.radiusKm +
+        " km de desvío de la ruta " + o.label + " → " + dest.label + ". Prueba a ampliar el desvío."
+      : "No hay gasolineras con " + fuelLbl + " en " + state.radiusKm + " km de " +
+        o.label + ". Prueba a ampliar el radio.";
     $("results").innerHTML = '<div class="empty">' + esc(noCandsMsg) + "</div>";
     renderFeaturedAnswer("empty", noCandsMsg);
     setControlsOpen(true);
     applyStationFilter();
-    return;
   }
-  cands.sort(function (a, b) { return a.score - b.score; });
-  var nearest = cands.slice().sort(function (a, b) { return a.reach - b.reach; })[0];
-  var top = cands.slice(0, 34);
-  if (top.indexOf(nearest) < 0) top.push(nearest);
 
-  var directP = dest ? routeMix([o, dest], { signal: signal }).catch(function () { return null; }) : Promise.resolve(null);
-  directP.then(function (direct) {
-    if (seq !== state.seq || (signal && signal.aborted)) return;
-    return inBatches(top, 7, function (cand) {
-      if (signal && signal.aborted) return Promise.resolve(cand);
-      return routeMix([o, cand.s, final], { signal: signal }).then(function (mix) {
-        cand.mix = mix;
+  function scoreCand(cand, direct) {
+    var m = cand.mix;
+    var routeFuel, extraKm;
+    if (m.road) {
+      routeFuel = m.cityKm * c.city / 100 + m.hwKm * c.hw / 100;
+      if (dest && direct && direct.road) {
+        routeFuel -= direct.cityKm * c.city / 100 + direct.hwKm * c.hw / 100;
+        extraKm = Math.max(0, m.km - direct.km);
+      } else if (dest) {
+        extraKm = Math.max(0, m.km - haversineKm(o.lat, o.lon, dest.lat, dest.lon) * 1.25);
+        routeFuel -= haversineKm(o.lat, o.lon, dest.lat, dest.lon) * 1.25 * c.mixed / 100;
+      } else extraKm = m.km;
+    } else {
+      extraKm = m.km;
+      routeFuel = extraKm * c.mixed / 100;
+    }
+    cand.extraKm = extraKm;
+    cand.tripFuel = Math.max(0, routeFuel) + 0.5;
+    cand.appliedCons = extraKm > 0.05 ? Math.max(0, routeFuel) / extraKm * 100 : c.mixed;
+    if (state.mode === "euros") {
+      cand.litresGot = Math.min(state.amount / cand.eff, c.tank);
+      cand.spent = cand.litresGot * cand.eff;
+      cand.net = cand.litresGot - cand.tripFuel;
+      cand.netPrice = cand.net > 0 ? cand.spent / cand.net : null;
+      cand.rankKey = -cand.net;
+    } else {
+      cand.litres = Math.min(state.amount, c.tank);
+      cand.total = cand.litres * cand.eff + cand.tripFuel * cand.eff;
+      cand.rankKey = cand.total;
+    }
+  }
+
+  var lineP = dest
+    ? routeSteps([o, dest], { signal: signal }).then(function (steps) {
+        var pts = polylineFromSteps(steps);
+        return pts.length ? pts : [[o.lat, o.lon], [dest.lat, dest.lon]];
       }).catch(function () {
-        if (signal && signal.aborted) return;
-        cand.mix = { cityKm: 0, hwKm: 0, km: cand.straightExtra * 1.25, road: false };
-      }).then(function () { return cand; });
-    }, signal).then(function (done) {
+        if (signal && signal.aborted) return null;
+        return [[o.lat, o.lon], [dest.lat, dest.lon]];
+      })
+    : Promise.resolve(null);
+
+  lineP.then(function (line) {
+    if (seq !== state.seq || (signal && signal.aborted)) return;
+    var cands = [];
+    state.stations.forEach(function (s) {
+      var pump = s[c.fuel];
+      if (!pump) return;
+      var reach = dest
+        ? distanceToRouteKm(s.lat, s.lon, line, state.radiusKm)
+        : haversineKm(o.lat, o.lon, s.lat, s.lon);
+      if (reach > state.radiusKm) return;
+      var disc = discountFor(s.rotulo);
+      var eff = pump;
+      if (disc && disc.on && disc.value) {
+        eff = disc.type === "percent" ? pump * (1 - disc.value / 100) : pump - disc.value / 100;
+      }
+      eff = Math.max(0.01, eff);
+      var straightExtra = dest ? 2 * reach : 2 * haversineKm(o.lat, o.lon, s.lat, s.lon);
+      var tripEst = straightExtra * 1.25 * c.mixed / 100 + 0.5;
+      var score;
+      if (state.mode === "euros") score = -(Math.min(state.amount / eff, c.tank) - tripEst);
+      else score = Math.min(state.amount, c.tank) * eff + tripEst * eff;
+      cands.push({ s: s, pump: pump, eff: eff, disc: disc, reach: reach, straightExtra: straightExtra, score: score });
+    });
+    if (!cands.length) {
+      showEmpty();
+      return;
+    }
+    cands.sort(function (a, b) { return a.score - b.score; });
+    var nearest = cands.slice().sort(function (a, b) { return a.reach - b.reach; })[0];
+
+    var directP = dest ? routeMix([o, dest], { signal: signal }).catch(function () { return null; }) : Promise.resolve(null);
+    return directP.then(function (direct) {
       if (seq !== state.seq || (signal && signal.aborted)) return;
-      done.forEach(function (cand) {
-        var m = cand.mix;
-        var routeFuel, extraKm;
-        if (m.road) {
-          routeFuel = m.cityKm * c.city / 100 + m.hwKm * c.hw / 100;
-          if (dest && direct && direct.road) {
-            routeFuel -= direct.cityKm * c.city / 100 + direct.hwKm * c.hw / 100;
-            extraKm = Math.max(0, m.km - direct.km);
-          } else if (dest) {
-            extraKm = Math.max(0, m.km - haversineKm(o.lat, o.lon, dest.lat, dest.lon) * 1.25);
-            routeFuel -= haversineKm(o.lat, o.lon, dest.lat, dest.lon) * 1.25 * c.mixed / 100;
-          } else extraKm = m.km;
-        } else {
-          extraKm = m.km;
-          routeFuel = extraKm * c.mixed / 100;
+      function evaluateCand(cand) {
+        if (signal && signal.aborted) return Promise.resolve(cand);
+        return routeMix([o, cand.s, final], { signal: signal }).then(function (mix) {
+          cand.mix = mix;
+        }).catch(function () {
+          if (signal && signal.aborted) return;
+          cand.mix = { cityKm: 0, hwKm: 0, km: cand.straightExtra * 1.25, road: false };
+        }).then(function () {
+          if (signal && signal.aborted) return cand;
+          scoreCand(cand, direct);
+          return cand;
+        });
+      }
+
+      var doneP;
+      if (dest) {
+        var pool = [nearest].concat(cands.filter(function (x) { return x !== nearest; }));
+        doneP = collectWithinDetour(pool, evaluateCand, {
+          maxKm: state.radiusKm,
+          want: 34,
+          maxTries: 84,
+          batchSize: 7,
+          signal: signal
+        });
+      } else {
+        var top = cands.slice(0, 34);
+        if (top.indexOf(nearest) < 0) top.push(nearest);
+        doneP = inBatches(top, 7, evaluateCand, signal);
+      }
+
+      return doneP.then(function (done) {
+        if (seq !== state.seq || (signal && signal.aborted)) return;
+        if (!done.length) {
+          showEmpty();
+          return;
         }
-        cand.extraKm = extraKm;
-        cand.tripFuel = Math.max(0, routeFuel) + 0.5;
-        cand.appliedCons = extraKm > 0.05 ? Math.max(0, routeFuel) / extraKm * 100 : c.mixed;
-        if (state.mode === "euros") {
-          cand.litresGot = Math.min(state.amount / cand.eff, c.tank);
-          cand.spent = cand.litresGot * cand.eff;
-          cand.net = cand.litresGot - cand.tripFuel;
-          cand.netPrice = cand.net > 0 ? cand.spent / cand.net : null;
-          cand.rankKey = -cand.net;
-        } else {
-          cand.litres = Math.min(state.amount, c.tank);
-          cand.total = cand.litres * cand.eff + cand.tripFuel * cand.eff;
-          cand.rankKey = cand.total;
+        if (dest && done.indexOf(nearest) < 0) {
+          nearest = done.slice().sort(function (a, b) { return a.reach - b.reach; })[0];
         }
+        done.sort(function (a, b) { return a.rankKey - b.rankKey; });
+        if (computeAbort === ctl) computeAbort = null;
+        render(done, nearest, direct);
       });
-      done.sort(function (a, b) { return a.rankKey - b.rankKey; });
-      if (computeAbort === ctl) computeAbort = null;
-      render(done, nearest, direct);
     });
   });
 }
@@ -1375,7 +1419,7 @@ function updateSummaryLine() {
   if (sumCar) sumCar.textContent = c.name;
   if (sumFuel) sumFuel.textContent = c.fuel === "diesel" ? "Diésel" : "Gasolina 95";
   if (sumAmount) sumAmount.textContent = state.mode === "euros" ? fmt(state.amount, 0) + " €" : fmt(state.amount, 0) + " l";
-  if (sumRadius) sumRadius.textContent = state.radiusKm + " km";
+  if (sumRadius) sumRadius.textContent = state.destination ? state.radiusKm + " km de desvío" : state.radiusKm + " km";
   if (sumRoute) {
     sumRoute.textContent = state.destination
       ? state.origin.label + " → " + state.destination.label
@@ -1519,6 +1563,8 @@ function routeHint() {
   $("route-hint").textContent = d
     ? "Origen: " + o.label + " → destino: " + d.label + ". Solo cuenta el desvío frente a ir directo."
     : "Origen: " + o.label + ". Sin destino: ida y vuelta desde ese punto exacto.";
+  var rl = $("radius-label");
+  if (rl) rl.textContent = radiusLabel(!!d);
   updateSummaryLine();
 }
 
