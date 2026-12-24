@@ -28,3 +28,8 @@ Reglas:
 - Decisiones cerradas: el tiempo no cuenta en el ranking, margen +0,5 l,
   descuentos antes de ordenar, PINs fuera del repo.
 - El cambio de ranking ida/vuelta máximo por carretera está PAUSADO.
+
+- Verificación por muestreo: Helium acierta en lo general pero cita mal
+  líneas concretas (visto el 24 dic 2026). Comprueba con grep solo las
+  rutas:línea que vayas a afirmar en tu informe; no rehagas su trabajo
+  entero, que eso duplica el gasto de cuota Claude.
