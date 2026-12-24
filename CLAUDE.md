@@ -5,9 +5,17 @@ El contador con PIN vive en Cloudflare. Nada que exija servidor nuevo:
 si no cabe en Pages, no interesa. Simple antes que listo.
 
 ## Orquestación (acordado con Aleix, 24 dic 2026)
-- Opus (low/medium) piensa, orquesta y revisa; no escribe código largo.
-- Implementar: subagente `neon-implementa` (Antigravity vía agy, cuota Google).
-- Investigar/testear: subagente `helium-investiga` (agy), no Haiku.
+Tres niveles, como en su empresa (ERP_VeriPyme / VP_Gober_Aremi):
+1. Sesión orquestadora (Opus low/medium): NO implementa ni lanza subagentes
+   directamente. Lanza sesiones nuevas de Claude (start_session) y les manda
+   tareas por mensaje entre sesiones (send_message), una por frente de
+   trabajo, y coordina sus informes.
+2. Sesiones trabajadoras (Sonnet): cada una hace su tarea y lanza los
+   subagentes que necesite.
+3. Subagentes de cada sesión trabajadora:
+   - `neon-implementa` (Antigravity vía agy, cuota Google): implementar.
+   - `helium-investiga` (agy): investigar/testear, no Haiku.
+   - `revisor-critico` (Sonnet): revisión independiente de diffs sensibles.
 - Sonnet de comodín para lo que no encaje en lo anterior.
 - Vía legal: `agy` sin modificar como herramienta. Nada de OAuth de
   Antigravity en terceros ni proxy crudo de modelos.
