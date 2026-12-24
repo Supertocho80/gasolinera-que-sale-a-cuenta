@@ -7,6 +7,19 @@
    direcciones no se tocan. La elección se guarda en el navegador. */
 var I18N_PHRASES = {
   "¿Qué gasolinera te sale a cuenta?": "Which petrol station is actually worth it?",
+  "que sale a cuenta": "that pays off",
+  "Zaragoza · Comparador por ahorro neto": "Zaragoza · Net saving comparator",
+  "Mapa de gasolineras": "Station map",
+  "Ordenadas por ahorro neto": "Sorted by net saving",
+  "Mapa de gasolineras ordenadas por ahorro neto": "Map of petrol stations sorted by net saving",
+  "Cargando mapa…": "Loading map…",
+  "Leyenda del mapa": "Map legend",
+  "Clasificación (1 = mayor ahorro neto)": "Ranking (1 = highest net saving)",
+  "Tu origen": "Your origin",
+  "Tu destino": "Your destination",
+  "El mapa no está disponible en este momento.": "The map is unavailable right now.",
+  "Sin gasolineras que mostrar en el mapa.": "No stations to show on the map.",
+  "Más cercana": "Nearest",
   "No la más barata ni la más cercana: la que más te compensa después de gastar combustible en ir (y volver, o desviarte). El tiempo no cuenta, solo el consumo.":
     "Not the cheapest nor the nearest: the one that pays off after the fuel you burn getting there (and back, or detouring). Time doesn't count, only consumption.",
   "Iniciar sesión": "Sign in",
@@ -44,6 +57,7 @@ var I18N_PHRASES = {
   "Se aplican antes de ordenar: el ranking ya cuenta con ellos. Desmarca los programas que no tengas y edita el valor si tu oferta es otra. Ojo: algunos son saldo o ChequeAhorro, no descuento directo en surtidor.":
     "Applied before ranking: the order already includes them. Untick programmes you don't have and edit the value if your offer differs. Note: some are balance or vouchers, not a direct pump discount.",
   "Ranking por ahorro neto": "Ranking by net saving",
+  "Clasificación": "Ranking",
   "Actualizar precios ahora": "Update prices now",
   "Cargando precios oficiales…": "Loading official prices…",
   "Planificar viaje largo": "Plan a long trip",
@@ -234,7 +248,9 @@ var I18N_PATTERNS = [
   [/Autovía \/ carretera rápida ·/, "Motorway / fast road ·"],
   [/Depósito/, "Tank"],
   [/^No hay gasolineras que coincidan con «(.+)»\.$/, "No stations match “$1”."],
-  [/^Mostrando (\d+) de (\d+)$/, "Showing $1 of $2"]
+  [/^Mostrando (\d+) de (\d+)$/, "Showing $1 of $2"],
+  [/^(\d+) en el mapa$/, "$1 on the map"],
+  [/^Puesto (\d+): /, "Rank $1: "]
 ];
 function translateText(text) {
   var trimmed = text.trim();

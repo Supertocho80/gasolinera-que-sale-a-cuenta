@@ -22,6 +22,9 @@ function showView(view, focusTab) {
     }
   });
   if (view === "viaje" && window.syncPlannerSummary) syncPlannerSummary();
+  if (view === "ranking" && window.refreshAllMaps) {
+    requestAnimationFrame(function () { window.refreshAllMaps(); });
+  }
   window.scrollTo({ top: 0, behavior: "instant" in window ? "instant" : "auto" });
 }
 function goView(view) {

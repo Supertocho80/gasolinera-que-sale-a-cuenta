@@ -12,6 +12,9 @@ function applyTheme(theme) {
       theme === "dark" ? "Cambiar a modo claro" : "Cambiar a modo oscuro");
     btn.title = btn.getAttribute("aria-label");
   }
+  if (window.refreshAllMaps) {
+    requestAnimationFrame(function () { window.refreshAllMaps(); });
+  }
 }
 function initTheme() {
   var saved = null;

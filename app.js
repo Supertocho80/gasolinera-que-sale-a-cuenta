@@ -71,11 +71,13 @@ function applyStationFilter() {
   if (!cards.length) {
     if (emptyEl) emptyEl.hidden = true;
     if (countEl) countEl.hidden = true;
+    updateOverviewMap([]);
     return;
   }
   var normQ = normText(raw);
   var terms = normQ ? normQ.split(/\s+/).filter(Boolean) : [];
   var visible = 0;
+  var visibleIdxs = [];
   Array.prototype.forEach.call(cards, function (el) {
     var idx = Number(el.getAttribute("data-idx"));
     var cand = state.lastList[idx];
@@ -84,11 +86,13 @@ function applyStationFilter() {
     el.hidden = !show;
     if (show) {
       visible++;
+      visibleIdxs.push(idx);
       if (wasHidden) {
         refreshRouteMap(el.querySelector(".route-map"));
       }
     }
   });
+  updateOverviewMap(visibleIdxs);
   if (emptyEl) {
     if (terms.length && visible === 0) {
       emptyEl.textContent = trText("No hay gasolineras que coincidan con «" + raw + "».");
@@ -508,16 +512,7 @@ function render(list, nearest, direct) {
   var otherFuelLabel = otherFuel === "diesel" ? "Diésel" : "Gasolina 95";
   var html = list.map(function (cand, i) {
     var s = cand.s, winner = i === 0;
-    var priceHtml = "";
     var hasDisc = !!(cand.disc && cand.disc.on && cand.disc.value !== 0);
-    if (hasDisc) {
-      priceHtml = '<div class="pump">' + fmt(cand.pump, 3) + ' €/l</div>' +
-        '<div class="price">' + fmt(cand.eff, 3) + ' <small>€/l</small></div>' +
-         '<span class="badge">' + esc(cand.disc.label) + " " + (cand.disc.value > 0 ? "−" : "+") + fmt(Math.abs(cand.disc.value), 0) + (cand.disc.type === "percent" ? " %" : " cént/l") + "</span>";
-    } else {
-      priceHtml = '<div class="price">' + fmt(cand.eff, 3) + ' <small>€/l</small></div>';
-    }
-    if (winner) priceHtml += '<div><span class="badge best">La que sale a cuenta</span></div>';
 
     var otherPump = s[otherFuel];
     var hasOther = typeof otherPump === "number" && isFinite(otherPump) && otherPump > 0;
@@ -544,7 +539,7 @@ function render(list, nearest, direct) {
         '<span class="of-none">Sin dato</span></div>';
     }
 
-    var stats, saving = "";
+    var stats, saving = "", savingBadge = "", savingBadgeNeg = false, savingBadgeRef = false;
     if (state.mode === "euros") {
       stats =
         stat(fmt(cand.litresGot, 2) + " l", "te llevas") +
@@ -552,11 +547,23 @@ function render(list, nearest, direct) {
         stat(cand.netPrice ? fmt(cand.netPrice, 3) + " €/l" : "—", "precio neto real");
       var diffL = cand.net - ref.net;
       if (cand !== ref) {
-        saving = diffL >= 0
-          ? '<div class="saving">+' + fmt(diffL, 2) + " l netos (≈" + fmt(diffL * ref.eff, 2) + " €) frente a la más cercana</div>"
-          : '<div class="saving neg">' + fmt(diffL, 2) + " l netos frente a la más cercana</div>";
-      } else if (!winner) saving = '<div class="mix">Es la más cercana a tu origen.</div>';
-      else saving = '<div class="saving">Es la más cercana y además la que más compensa.</div>';
+        if (diffL >= 0) {
+          saving = '<div class="saving">+' + fmt(diffL, 2) + " l netos (≈" + fmt(diffL * ref.eff, 2) + " €) frente a la más cercana</div>";
+          savingBadge = "+" + fmt(diffL * ref.eff, 2) + " €";
+        } else {
+          saving = '<div class="saving neg">' + fmt(diffL, 2) + " l netos frente a la más cercana</div>";
+          savingBadge = fmt(diffL * ref.eff, 2) + " €";
+          savingBadgeNeg = true;
+        }
+      } else if (!winner) {
+        saving = '<div class="mix">Es la más cercana a tu origen.</div>';
+        savingBadge = "Más cercana";
+        savingBadgeRef = true;
+      } else {
+        saving = '<div class="saving">Es la más cercana y además la que más compensa.</div>';
+        savingBadge = "Más cercana";
+        savingBadgeRef = true;
+      }
     } else {
       stats =
         stat(fmt(cand.total, 2) + " €", "coste total con viaje") +
@@ -564,11 +571,44 @@ function render(list, nearest, direct) {
         stat(fmt(cand.tripFuel * cand.eff, 2) + " €", "combustible del viaje");
       var diffE = ref.total - cand.total;
       if (cand !== ref) {
-        saving = diffE >= 0
-          ? '<div class="saving">Ahorras ' + fmt(diffE, 2) + " € frente a la más cercana</div>"
-          : '<div class="saving neg">Te cuesta ' + fmt(-diffE, 2) + " € más que la más cercana</div>";
-      } else if (!winner) saving = '<div class="mix">Es la más cercana a tu origen.</div>';
-      else saving = '<div class="saving">Es la más cercana y además la más barata en total.</div>';
+        if (diffE >= 0) {
+          saving = '<div class="saving">Ahorras ' + fmt(diffE, 2) + " € frente a la más cercana</div>";
+          savingBadge = "+" + fmt(diffE, 2) + " €";
+        } else {
+          saving = '<div class="saving neg">Te cuesta ' + fmt(-diffE, 2) + " € más que la más cercana</div>";
+          savingBadge = "−" + fmt(-diffE, 2) + " €";
+          savingBadgeNeg = true;
+        }
+      } else if (!winner) {
+        saving = '<div class="mix">Es la más cercana a tu origen.</div>';
+        savingBadge = "Más cercana";
+        savingBadgeRef = true;
+      } else {
+        saving = '<div class="saving">Es la más cercana y además la más barata en total.</div>';
+        savingBadge = "Más cercana";
+        savingBadgeRef = true;
+      }
+    }
+    cand._savingBadge = savingBadge;
+    cand._savingBadgeNeg = savingBadgeNeg;
+    cand._savingBadgeRef = savingBadgeRef;
+
+    var priceHtml = "";
+    if (hasDisc) {
+      priceHtml = '<div class="pump">' + fmt(cand.pump, 3) + ' €/l</div>' +
+        '<div class="price">' + fmt(cand.eff, 3) + ' <small>€/l</small></div>';
+    } else {
+      priceHtml = '<div class="price">' + fmt(cand.eff, 3) + ' <small>€/l</small></div>';
+    }
+    if (savingBadge) {
+      priceHtml += '<div class="price-saving' + (savingBadgeNeg ? " is-neg" : savingBadgeRef ? " is-ref" : "") + '">' + esc(savingBadge) + "</div>";
+    }
+    var tagsHtml = "";
+    if (winner || hasDisc) {
+      tagsHtml = '<div class="st-tags">' +
+        (winner ? '<span class="badge best">La que sale a cuenta</span>' : "") +
+        (hasDisc ? '<span class="badge">' + esc(cand.disc.label) + " " + (cand.disc.value > 0 ? "−" : "+") + fmt(Math.abs(cand.disc.value), 0) + (cand.disc.type === "percent" ? " %" : " cént/l") + "</span>" : "") +
+        "</div>";
     }
 
     var discLine = "";
@@ -603,11 +643,11 @@ function render(list, nearest, direct) {
     } else {
       mixLine = "Distancia estimada en línea recta: <b>" + fmt(cand.extraKm, 2) + " km</b> · viaje <b>" + fmt(cand.tripFuel, 2) + " l</b> (con 0,5 l de margen)";
     }
-    return '<article class="station' + (winner ? " winner" : "") + '" data-idx="' + i + '">' +
+    return '<article class="station' + (winner ? " winner" : "") + '" data-idx="' + i + '" tabindex="-1">' +
       '<div class="st-top"><div class="rank">' + (i + 1) + '</div>' +
       '<div><div class="st-name">' + esc(titleCase(s.rotulo)) + '</div>' +
       '<div class="st-addr">' + esc(titleCase(s.direccion)) + (s.municipio ? " · " + esc(titleCase(s.municipio)) : "") +
-      (s.horario ? "<br>" + esc(s.horario) : "") + "</div></div>" +
+      (s.horario ? "<br>" + esc(s.horario) : "") + "</div>" + tagsHtml + "</div>" +
       '<div class="pricebox">' + priceHtml + "</div></div>" +
       otherHtml +
       '<div class="stats">' + stats + "</div>" + saving + discLine +
@@ -705,6 +745,249 @@ function toggleRouteMap(btn) {
     box.innerHTML = '<div class="empty">No se ha podido cargar la ruta ahora mismo. Usa «¿Quieres ir?».</div>';
   });
 }
+
+/* ---------- Mapa general del ranking ---------- */
+var overviewMap = null;
+var overviewLayer = null;
+var overviewBounds = null;
+var overviewNeedsFit = false;
+var overviewLastIdxs = null;
+var focusCardTimer = null;
+
+function isCoarsePointer() {
+  return !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+}
+
+function ensureOverviewMap() {
+  var box = $("ranking-map");
+  if (!box) return null;
+  if (!window.L) {
+    box.innerHTML = '<div class="map-fallback">' + esc(trText("El mapa no está disponible en este momento.")) + "</div>";
+    return null;
+  }
+  if (overviewMap) return overviewMap;
+  box.innerHTML = "";
+  var lat = isFinite(state.origin.lat) ? state.origin.lat : HOME.lat;
+  var lon = isFinite(state.origin.lon) ? state.origin.lon : HOME.lon;
+  overviewMap = L.map(box, {
+    scrollWheelZoom: false,
+    dragging: !isCoarsePointer(),
+    touchZoom: true,
+    tap: false
+  }).setView([lat, lon], 13);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'
+  }).addTo(overviewMap);
+  overviewLayer = L.layerGroup().addTo(overviewMap);
+  overviewMap.on("zoomend moveend", function () {
+    requestAnimationFrame(layoutOverviewBadges);
+  });
+  return overviewMap;
+}
+
+function layoutOverviewBadges() {
+  var box = $("ranking-map");
+  if (!box || box.offsetWidth === 0 || box.offsetHeight === 0) return;
+  var pins = Array.prototype.slice.call(box.querySelectorAll(".map-pin--top"));
+  if (!pins.length) return;
+  pins.sort(function (a, b) {
+    return Number(a.getAttribute("data-badge-pos")) - Number(b.getAttribute("data-badge-pos"));
+  });
+  var mapRect = box.getBoundingClientRect();
+  var occupied = [];
+  pins.forEach(function (pin) {
+    var head = pin.querySelector(".map-pin-head");
+    if (!head) return;
+    var r = head.getBoundingClientRect();
+    occupied.push({ owner: pin, left: r.left - 1, top: r.top - 1, right: r.right + 1, bottom: r.bottom + 6 });
+  });
+  var dirs = ["right", "left", "top", "bottom"];
+  function setDir(el, dir) {
+    for (var i = 0; i < dirs.length; i++) el.classList.remove("map-pin-badge--" + dirs[i]);
+    if (dir) el.classList.add("map-pin-badge--" + dir);
+  }
+  function intersects(a, b) {
+    return !(a.right + 1 <= b.left || a.left - 1 >= b.right || a.bottom + 1 <= b.top || a.top - 1 >= b.bottom);
+  }
+  pins.forEach(function (pin) {
+    var badge = pin.querySelector(".map-pin-badge");
+    if (!badge) return;
+    badge.hidden = false;
+    if (window.getComputedStyle && window.getComputedStyle(badge).display === "none") return;
+    var bestDir = null, bestOob = Infinity;
+    for (var d = 0; d < dirs.length; d++) {
+      var dir = dirs[d];
+      setDir(badge, dir);
+      var br = badge.getBoundingClientRect();
+      if (br.width === 0 || br.height === 0) continue;
+      var hit = false;
+      for (var p = 0; p < occupied.length; p++) {
+        if (occupied[p].owner === pin) continue;
+        if (intersects(br, occupied[p])) { hit = true; break; }
+      }
+      if (hit) continue;
+      var oob = 0;
+      if (br.left < mapRect.left + 4) oob += mapRect.left + 4 - br.left;
+      if (br.top < mapRect.top + 4) oob += mapRect.top + 4 - br.top;
+      if (br.right > mapRect.right - 4) oob += br.right - (mapRect.right - 4);
+      if (br.bottom > mapRect.bottom - 4) oob += br.bottom - (mapRect.bottom - 4);
+      if (oob < bestOob) { bestOob = oob; bestDir = dir; }
+    }
+    if (bestDir) {
+      setDir(badge, bestDir);
+      badge.hidden = false;
+      var fr = badge.getBoundingClientRect();
+      occupied.push({ owner: null, left: fr.left - 1, top: fr.top - 1, right: fr.right + 1, bottom: fr.bottom + 1 });
+    } else {
+      badge.hidden = true;
+    }
+  });
+}
+
+function focusStationCard(idx) {
+  var results = $("results");
+  if (!results) return;
+  var card = results.querySelector('.station[data-idx="' + idx + '"]');
+  if (!card || card.hidden) return;
+  Array.prototype.forEach.call(results.querySelectorAll(".station.is-focused"), function (el) {
+    el.classList.remove("is-focused");
+  });
+  card.classList.add("is-focused");
+  clearTimeout(focusCardTimer);
+  focusCardTimer = setTimeout(function () { card.classList.remove("is-focused"); }, 2400);
+  var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  card.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
+  try { card.focus({ preventScroll: true }); } catch (e) { card.focus(); }
+}
+
+function updateOverviewMap(visibleIdxs) {
+  overviewLastIdxs = Array.isArray(visibleIdxs) ? visibleIdxs : [];
+  var legDest = $("legend-dest");
+  if (legDest) legDest.hidden = !state.destination;
+  var meta = $("map-meta");
+  var map = ensureOverviewMap();
+  if (!map || !overviewLayer) {
+    if (meta) meta.textContent = trText("Ordenadas por ahorro neto");
+    return;
+  }
+  overviewLayer.clearLayers();
+  var fitBoundsPts = [];
+  var o = state.origin;
+  if (o && isFinite(o.lat) && isFinite(o.lon)) {
+    L.marker([o.lat, o.lon], {
+      icon: L.divIcon({
+        className: "map-point-wrap",
+        html: '<span class="map-origin-dot" aria-hidden="true"></span>',
+        iconSize: [20, 20],
+        iconAnchor: [10, 10]
+      }),
+      keyboard: false,
+      zIndexOffset: 1500
+    }).addTo(overviewLayer).bindTooltip(trText("Tu origen") + ": " + o.label);
+    fitBoundsPts.push([o.lat, o.lon]);
+  }
+  var dest = state.destination;
+  if (dest && isFinite(dest.lat) && isFinite(dest.lon)) {
+    L.marker([dest.lat, dest.lon], {
+      icon: L.divIcon({
+        className: "map-point-wrap",
+        html: '<span class="map-dest-dot" aria-hidden="true"></span>',
+        iconSize: [18, 18],
+        iconAnchor: [9, 9]
+      }),
+      keyboard: false,
+      zIndexOffset: 1490
+    }).addTo(overviewLayer).bindTooltip(trText("Tu destino") + ": " + dest.label);
+    fitBoundsPts.push([dest.lat, dest.lon]);
+  }
+  var items = [];
+  for (var pos = 0; pos < overviewLastIdxs.length; pos++) {
+    var idx = overviewLastIdxs[pos];
+    var cand = state.lastList[idx];
+    if (!cand || !cand.s || !isFinite(cand.s.lat) || !isFinite(cand.s.lon)) continue;
+    items.push({ pos: items.length, idx: idx, cand: cand, s: cand.s });
+    if (items.length <= 5) fitBoundsPts.push([cand.s.lat, cand.s.lon]);
+  }
+
+  var box = $("ranking-map");
+  var visibleBox = box && box.offsetWidth > 0 && box.offsetHeight > 0;
+  if (fitBoundsPts.length >= 2) {
+    overviewBounds = L.latLngBounds(fitBoundsPts);
+    overviewNeedsFit = !visibleBox;
+    if (visibleBox) map.fitBounds(overviewBounds, { padding: [52, 52], maxZoom: 15, animate: false });
+  } else if (fitBoundsPts.length === 1) {
+    overviewBounds = null;
+    overviewNeedsFit = false;
+    map.setView(fitBoundsPts[0], 13, { animate: false });
+  } else {
+    overviewBounds = null;
+    overviewNeedsFit = false;
+    map.setView([HOME.lat, HOME.lon], 13, { animate: false });
+  }
+
+  items.forEach(function (it) {
+    var idx = it.idx, cand = it.cand, s = it.s, pos = it.pos;
+    var rankNum = idx + 1;
+    var isTop = pos < 5;
+    var badgeText = cand._savingBadge || "";
+    var showBadge = isTop && !!badgeText;
+    var badgeCls = "map-pin-badge map-pin-badge--right" +
+      (pos >= 3 ? " map-pin-badge--desktop" : "") +
+      (cand._savingBadgeNeg ? " is-neg" : cand._savingBadgeRef ? " is-ref" : "");
+    var labelParts = [
+      trText("Puesto " + rankNum + ": ") + titleCase(s.rotulo),
+      fmt(cand.eff, 3) + " €/l"
+    ];
+    if (badgeText) labelParts.push(trText(badgeText));
+    var ariaLbl = labelParts.join(" · ");
+    var pinCls = "map-pin" +
+      (isTop ? " map-pin--top" : " map-pin--secondary") +
+      (rankNum === 1 ? " is-winner" : "") +
+      (showBadge ? " has-badge" : "");
+    var pinHtml =
+      '<button type="button" class="' + pinCls + '" data-pin-idx="' + idx +
+      '"' + (isTop ? ' data-badge-pos="' + pos + '"' : "") +
+      ' aria-label="' + esc(ariaLbl) + '" title="' + esc(ariaLbl) + '">' +
+      '<span class="map-pin-head">' + rankNum + "</span>" +
+      (showBadge ? '<span class="' + badgeCls + '" aria-hidden="true">' + esc(trText(badgeText)) + "</span>" : "") +
+      "</button>";
+    var zIndex = isTop ? (2500 - pos * 100) : (100 + Math.max(0, state.lastList.length - idx));
+    L.marker([s.lat, s.lon], {
+      icon: L.divIcon({
+        className: "map-pin-wrap",
+        html: pinHtml,
+        iconSize: [44, 44],
+        iconAnchor: isTop ? [22, 34] : [22, 22]
+      }),
+      keyboard: false,
+      zIndexOffset: zIndex
+    }).addTo(overviewLayer);
+  });
+
+  if (meta) {
+    meta.textContent = items.length > 0 ? trText(items.length + " en el mapa") : trText("Sin gasolineras que mostrar en el mapa.");
+  }
+  requestAnimationFrame(layoutOverviewBadges);
+}
+
+window.refreshAllMaps = function () {
+  var box = $("ranking-map");
+  if (overviewMap && box && box.offsetWidth > 0 && box.offsetHeight > 0) {
+    overviewMap.invalidateSize();
+    if (overviewNeedsFit && overviewBounds) {
+      overviewNeedsFit = false;
+      overviewMap.fitBounds(overviewBounds, { padding: [52, 52], maxZoom: 15, animate: false });
+    }
+    requestAnimationFrame(layoutOverviewBadges);
+  }
+  var results = $("results");
+  if (results) {
+    Array.prototype.forEach.call(results.querySelectorAll(".route-map"), function (rb) {
+      if (rb._map && rb.offsetWidth > 0 && rb.offsetHeight > 0) refreshRouteMap(rb);
+    });
+  }
+};
 
 /* ---------- Interfaz ---------- */
 var debounceT = null;
@@ -1062,6 +1345,27 @@ function init() {
     if (!document.hidden) maybeAutoRefresh();
   });
   setInterval(maybeAutoRefresh, 5 * 60000);
+
+  var mapEl = $("ranking-map");
+  if (mapEl) {
+    mapEl.addEventListener("click", function (e) {
+      var pin = e.target && e.target.closest ? e.target.closest("[data-pin-idx]") : null;
+      if (!pin) return;
+      focusStationCard(Number(pin.getAttribute("data-pin-idx")));
+    });
+  }
+  var resizeMapT = null;
+  window.addEventListener("resize", function () {
+    clearTimeout(resizeMapT);
+    resizeMapT = setTimeout(function () {
+      if (window.refreshAllMaps) window.refreshAllMaps();
+    }, 150);
+  });
+  window.addEventListener("load", function () {
+    if (!overviewMap && window.L && overviewLastIdxs) {
+      updateOverviewMap(overviewLastIdxs);
+    }
+  });
 
   initCounter();
   if (window.initPlanner) initPlanner();
