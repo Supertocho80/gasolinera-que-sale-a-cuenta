@@ -43,7 +43,7 @@ var LAST_ORIGIN_KEY = "gasolinera_last_origin_v1";
 var CARS_KEY = "gasolinera_cars_v1";
 var AMOUNT_KEY = "gasolinera_amount_v1";
 var DISCOUNTS_KEY = "gasolinera_discounts_v1";
-var CITY_CACHE_KEY = "gasolinera_city_cache_v1";
+var CITY_CACHE_KEY = "gasolinera_city_cache_v2";
 var CITY_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 var CITY_MAX_ENTRIES = 200;
 var SAVED_ORIGIN_SUFFIX = " (última guardada)";
@@ -1522,7 +1522,7 @@ function routeHint() {
   updateSummaryLine();
 }
 
-/* Ciudad de la cabecera (reverse geocoding con Nominatim, caché persistente) */
+/* Población o barrio de la cabecera (reverse geocoding con Nominatim, caché persistente) */
 var cityCache = Object.create(null);
 var cityCacheLoaded = false;
 var cityTried = Object.create(null);
@@ -1532,6 +1532,7 @@ var cityReqSeq = 0;
 function ensureCityCache() {
   if (cityCacheLoaded) return cityCache;
   cityCacheLoaded = true;
+  safeStorage("localStorage", "remove", "gasolinera_city_cache_v1");
   var raw = safeStorage("localStorage", "get", CITY_CACHE_KEY);
   if (raw) {
     try {
@@ -1549,7 +1550,7 @@ function ensureCityCache() {
     } catch (e) {}
   }
   var homeKey = HOME.lat.toFixed(3) + "," + HOME.lon.toFixed(3);
-  if (!cityCache[homeKey]) cityCache[homeKey] = { name: "Zaragoza", t: Date.now() };
+  if (!cityCache[homeKey]) cityCache[homeKey] = { name: "Las Fuentes", t: Date.now() };
   return cityCache;
 }
 
@@ -1564,6 +1565,23 @@ function saveCityCache() {
   try {
     safeStorage("localStorage", "set", CITY_CACHE_KEY, JSON.stringify(cityCache));
   } catch (e) {}
+}
+
+// Pueblo antes que sus barrios; en ciudad, barrio antes que ciudad.
+function placeName(addr) {
+  if (!addr) return "";
+  var fields = [
+    "village", "town", "hamlet", "suburb", "neighbourhood",
+    "quarter", "city_district", "borough", "city", "municipality"
+  ];
+  for (var i = 0; i < fields.length; i++) {
+    var v = addr[fields[i]];
+    if (v != null) {
+      var s = String(v).trim();
+      if (s) return s;
+    }
+  }
+  return "";
 }
 
 function setMastheadCity(name) {
@@ -1597,12 +1615,10 @@ function updateMastheadCity() {
   setMastheadCity(trText("Tu zona"));
   if (!cityInflight[key]) {
     cityTried[key] = true;
-    var url = "https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&accept-language=es&lat=" +
+    var url = "https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=14&accept-language=es&lat=" +
       encodeURIComponent(rLat) + "&lon=" + encodeURIComponent(rLon);
     cityInflight[key] = fetchJson(url, 10000).then(function (data) {
-      var addr = data && data.address;
-      var name = addr && (addr.city || addr.town || addr.village || addr.municipality) || "";
-      name = String(name).trim();
+      var name = placeName(data && data.address);
       if (name) {
         cityCache[key] = { name: name, t: Date.now() };
         saveCityCache();
