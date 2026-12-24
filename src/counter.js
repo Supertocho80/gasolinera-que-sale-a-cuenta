@@ -2,7 +2,7 @@ import { $, car, esc, fmt, titleCase } from "./app.js";
 import { goView } from "./tabs.js";
 
 /* ---------- Contador de repostajes (Cloudflare) ---------- */
-var COUNTER_API = "https://gasolinera-contador.aleixdz.workers.dev";
+export var COUNTER_API = "https://gasolinera-contador.aleixdz.workers.dev";
 function readCounterStorage(key) {
   try { return localStorage.getItem(key) || ""; } catch (e) { return ""; }
 }

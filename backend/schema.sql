@@ -42,3 +42,19 @@ INSERT OR IGNORE INTO cars (id, name, owner, fuel, tank_litres) VALUES
   ('corsa-b', 'Aleix · Opel Corsa B 1.7 diésel', 'aleix', 'diesel', 46),
   ('astra-g', 'Samuel · Opel Astra G 1.6 gasolina', 'samuel', 'gasolina95', 52),
   ('c4-hdi', 'Citroën C4 1.6 HDi', 'aleix', 'diesel', 60);
+
+CREATE TABLE IF NOT EXISTS suggestions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  idea TEXT NOT NULL CHECK(length(idea) BETWEEN 1 AND 2000),
+  contact TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS suggestion_rate (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ip_hash TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_suggestion_rate_ip_date ON suggestion_rate(ip_hash, created_at);
+CREATE INDEX IF NOT EXISTS idx_suggestion_rate_date ON suggestion_rate(created_at);

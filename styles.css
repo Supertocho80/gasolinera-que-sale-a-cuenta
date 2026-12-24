@@ -2548,3 +2548,100 @@ footer a {
     animation: none;
   }
 }
+
+/* ---------- Pestaña Sugerencias ---------- */
+.tabs {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 420px) {
+  nav.tabs button {
+    font-size: 0.82rem;
+    padding: 10px 4px;
+    letter-spacing: 0;
+  }
+}
+
+@media (max-width: 360px) {
+  nav.tabs button {
+    font-size: 0.76rem;
+    padding: 10px 2px;
+  }
+}
+
+#suggestions-panel h2 {
+  font-family: var(--font-serif);
+  font-size: 1.6rem;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+}
+
+#suggestions-admin h3 {
+  font-family: var(--font-serif);
+  font-size: 1.25rem;
+  margin: 20px 0 8px;
+}
+
+.suggestion-field {
+  margin-top: 12px;
+}
+
+.suggestion-field label {
+  display: block;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.suggestion-field textarea {
+  width: 100%;
+  min-height: 110px;
+  resize: vertical;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--surface);
+  color: var(--ink);
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1.45;
+}
+
+.suggestion-field textarea:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.suggestion-hp {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.suggestion-status[data-state="error"] {
+  color: var(--danger);
+}
+
+.suggestion-status[data-state="success"] {
+  color: var(--saving);
+}
+
+.suggestion-idea {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.suggestion-meta {
+  margin-top: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
