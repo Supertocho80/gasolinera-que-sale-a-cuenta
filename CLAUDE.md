@@ -62,6 +62,9 @@ carpeta `/`, en modo clásico ("Deploy from a branch"), sin workflow propio.
 - **Qué lo dispara**: cualquier push a `main`, también los del bot de
   precios (`actualizar-precios.yml`, cada 6 h, solo si cambian).
   Un push a `dev` no publica nada.
+- **Ojo**: se publica toda la raíz, también `CLAUDE.md` y `docs/`
+  (visibles por URL). `.claude/` no se sirve en la web, pero el repo es
+  público.
 - **Cómo publicar**: en `dev`, `git fetch origin && git merge origin/main`
   (el bot avanza `main`); después `git switch main && git merge --ff-only
   origin/main && git merge dev && git push origin main && git switch dev`.
@@ -70,8 +73,10 @@ carpeta `/`, en modo clásico ("Deploy from a branch"), sin workflow propio.
   (`max-age=600`) puede enseñar la versión vieja hasta unos 10 min más;
   en el navegador, recarga forzada.
 - **Cómo verificar** (un 200 solo no basta: la web vieja también lo da):
-  1. `gh api repos/Supertocho80/gasolinera-que-sale-a-cuenta/pages/builds/latest --jq '.status,.commit'`
-     debe dar `built` y el commit de `git rev-parse origin/main`.
+  1. `gh run list --commit $(git rev-parse origin/main)` debe mostrar
+     "pages build and deployment" completado con éxito. No usar el campo
+     `commit` de `pages/builds/latest`: el 24 dic 2026 seguía dando el
+     commit anterior con la web nueva ya servida.
   2. Lo servido debe ser igual que `main` (sin salida = igual); repetir
      con el fichero que haya cambiado:
      `curl -fsS https://supertocho80.github.io/gasolinera-que-sale-a-cuenta/app.js | cmp - <(git show origin/main:app.js)`
