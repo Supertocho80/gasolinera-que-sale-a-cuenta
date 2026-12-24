@@ -95,3 +95,24 @@ Antes de reescribir nada, benchmark con los mismos datos y ranking idéntico.
   autenticación. Hay que lanzar con `SSH_CONNECTION`, `SSH_CLIENT` y
   `SSH_TTY` sin definir (y DBUS de la sesión gráfica) para que use el
   llavero donde Aleix inició sesión. Visto el 24 dic 2026.
+
+## Flujo desde el chat de la gasolinera (24 dic 2026)
+Aleix da la idea en su chat «Gasolinera que sale a cuenta» y ese chat la
+desarrolla entera sin volver a preguntar lo rutinario:
+1. Sesión orquestadora visible: `claude --bg --name "..."` (Opus low).
+   Nunca `claude -p`: invisible en agent view.
+2. Tests primero (TDD como en tradingbot): test que falla, implementar
+   hasta verde. UI con probador-ui/Playwright, móvil y escritorio,
+   claro y OLED, GPS concedido y denegado.
+3. Implementa Neon `gemini-4-neon-medium` e investiga Helium
+   `gemini-helium-low`, vía MCP agent-intern con modelo fijado siempre
+   (sin fijar usa Neon High). Revisor crítico solo en ranking/dinero.
+4. Ranking intacto salvo orden expresa: ahorro neto, descuentos antes
+   de ordenar, tiempo no cuenta, desvío real, margen +0,5 l. El cambio
+   de ranking PAUSADO (20 dic) no se incluye sin su OK con captura.
+5. Commits en dev, fusionar a main solo para publicar; Pages despliega
+   desde main vía GitHub Actions (Vite dist/). Pushes agrupados.
+6. Worker del contador: desplegar por la API de Cloudflare conectada
+   a Muse o `wrangler deploy` con sesión; nunca dejarlo sin desplegar
+   si se tocó backend/.
+7. Informe corto a Aleix: qué cambió, pruebas, capturas si es visual.
