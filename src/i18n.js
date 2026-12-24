@@ -22,6 +22,7 @@ var I18N_PHRASES = {
   "El mapa no está disponible en este momento.": "The map is unavailable right now.",
   "Sin gasolineras que mostrar en el mapa.": "No stations to show on the map.",
   "Más cercana": "Nearest",
+  "Más próxima a la ruta": "Closest to the route",
   "No la más barata ni la más cercana: la que más te compensa después de gastar combustible en ir (y volver, o desviarte). El tiempo no cuenta, solo el consumo.":
     "Not the cheapest nor the nearest: the one that pays off after the fuel you burn getting there (and back, or detouring). Time doesn't count, only consumption.",
   "Iniciar sesión": "Sign in",
@@ -175,6 +176,10 @@ var I18N_PHRASES = {
   "No se ha podido cargar el histórico de esta gasolinera.": "Couldn't load this station's price history.",
   "Pon primero un destino en la pestaña Ranking, en «Desde dónde (y hacia dónde)».": "Set a destination first in the Ranking tab, under 'From where (and to where)'.",
   "No se ha podido calcular la ruta por carretera. Revisa el destino e inténtalo otra vez.": "Couldn't work out the road route. Check the destination and try again.",
+  "Es la más próxima a la ruta": "It's the one closest to the route",
+  "Es la más próxima a la ruta.": "It's the one closest to the route.",
+  "Es la más próxima a la ruta y además la que más compensa.": "It's the one closest to the route and also the best value.",
+  "Es la más próxima a la ruta y además la más barata en total.": "It's the one closest to the route and also the cheapest overall.",
   "La que sale a cuenta": "Best value",
   "te llevas": "you get",
   "te llevas (depósito lleno)": "you get (full tank)",
@@ -244,6 +249,9 @@ var I18N_PHRASES = {
 };
 /* Patrones para textos con números o nombres dentro */
 var I18N_PATTERNS = [
+  [/No se ha podido trazar la ruta por carretera: se filtra por la recta entre origen y destino y los desvíos son estimados\. Pueden faltar gasolineras del camino; vuelve a intentarlo en un rato\./, "Couldn't trace the road route: filtering by the straight line between origin and destination and detours are estimated. Some stations along the way may be missing; try again in a bit."],
+  [/Algún trayecto no se ha podido calcular por carretera: esos desvíos son estimados\./, "Some routes couldn't be calculated by road: those detours are estimated."],
+  [/Solo se han comprobado por carretera las gasolineras más prometedoras: puede haber alguna más dentro del desvío\./, "Only the most promising stations were checked by road: there may be others within the detour."],
   [/La más cercana llena el depósito: ([+−-][\d.,]+ €) frente a la más cercana, contando precio y desvío/, "The nearest one fills the tank: $1 vs the nearest one, counting price and detour"],
   [/Llenas el depósito: ([+−-][\d.,]+ €) frente a la más cercana, contando precio y desvío/, "You fill the tank: $1 vs the nearest one, counting price and detour"],
   [/l netos \(≈(−?[\d.,]+) €\) frente a la más cercana/, "net l (≈$1 €) vs the nearest one"],
@@ -258,6 +266,8 @@ var I18N_PATTERNS = [
   [/ruta de ([\d.,]+) km/, "$1 km route"],
   [/desvío de ([\d.,]+) km/, "$1 km detour"],
   [/gastas ([\d.,]+) l en ir/, "you burn $1 l getting there"],
+  [/Ahorras ([\d.,]+) € frente a la más cercana/, "You save $1 € vs the nearest one"],
+  [/Te cuesta ([\d.,]+) € más que la más cercana/, "It costs you $1 € more than the nearest one"],
   [/más que en la más cercana/, "more than at the nearest one"],
   [/menos que en la más cercana/, "less than at the nearest one"],
   [/igual que en la más cercana/, "the same as at the nearest one"],
@@ -290,8 +300,6 @@ var I18N_PATTERNS = [
   [/^Con (.+) pagas $/, "With $1 you pay "],
   [/ por llenar \((\d+) l\) en vez de /, " to fill ($1 l) instead of "],
   [/ sin descuento\.$/, " without the discount."],
-  [/Ahorras ([\d.,]+) € frente a la más cercana/, "You save $1 € vs the nearest one"],
-  [/Te cuesta ([\d.,]+) € más que la más cercana/, "It costs you $1 € more than the nearest one"],
   [/Ruta pasando por la gasolinera:/, "Route via the station:"],
   [/directa a tu destino:/, "direct to your destination:"],
   [/desvío extra:/, "extra detour:"],
@@ -308,6 +316,11 @@ var I18N_PATTERNS = [
   [/\(con 0,5 l de margen\)/, "(incl. 0.5 l safety margin)"],
   [/Distancia estimada en línea recta:/, "Estimated straight-line distance:"],
   [/Distancia estimada en línea recta ·/, "Estimated straight-line distance ·"],
+  [/^No hay gasolineras con diésel a menos de ([\d.,]+) km de desvío de la ruta (.+)\. Prueba a ampliar el desvío\.$/,
+   "No stations with diesel within $1 km detour of the route $2. Try increasing the detour."],
+  [/^No hay gasolineras con gasolina 95 a menos de ([\d.,]+) km de desvío de la ruta (.+)\. Prueba a ampliar el desvío\.$/,
+   "No stations with petrol 95 within $1 km detour of the route $2. Try increasing the detour."],
+  [/^([\d.,]+) km de desvío$/, "$1 km detour"],
   [/^No hay gasolineras con diésel en /, "No stations with diesel within "],
   [/^No hay gasolineras con gasolina 95 en /, "No stations with petrol 95 within "],
   [/ km de /, " km of "],
@@ -369,6 +382,11 @@ export function translateText(text) {
   var trimmed = text.trim();
   if (!trimmed) return text;
   if (I18N_PHRASES[trimmed]) return text.replace(trimmed, I18N_PHRASES[trimmed]);
+  // Con destino la referencia es la más próxima a la ruta: mismas reglas que "la más cercana".
+  if (/a más próxima a la ruta/.test(text)) {
+    return translateText(text.replace(/([Ll])a más próxima a la ruta/g, "$1a más cercana"))
+      .replace(/([Tt])he nearest( one| to your origin)?/g, "$1he one closest to the route");
+  }
   var out = text;
   I18N_PATTERNS.forEach(function (pair) { out = out.replace(pair[0], pair[1]); });
   return out;
