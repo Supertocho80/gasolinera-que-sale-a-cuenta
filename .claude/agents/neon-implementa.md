@@ -29,3 +29,12 @@ Reglas:
 - Modelo: cuando Aleix pase la salida de `agy models`, fijar aquí
   `--model <Neon>`; hasta entonces agy usa su modelo por defecto y no
   está garantizado que sea Neon.
+
+## Vía preferida desde el 24 dic 2026: MCP agent-intern
+Antes de llamar a agy por Bash, usa la herramienta MCP
+`antigravity_ask` de agent-intern (instalado en el usuario, versión fijada
+0.30.0): respuesta limpia en JSON, sin fricción de permisos de shell y con
+`antigravity_continue` para seguir la conversación. El comando `agy -p`
+de arriba queda como reserva si el MCP falla. Pásale la tarea autocontenida
+y el workspace del repo; para implementar, dile igualmente que no ejecute
+comandos de shell salvo que la tarea lo exija.
