@@ -1,4 +1,4 @@
-import { refreshAllMaps } from "./app.js";
+import { openControls, refreshAllMaps } from "./app.js";
 import { loadCounter } from "./counter.js";
 import { syncPlannerSummary } from "./planner.js";
 
@@ -53,7 +53,14 @@ export function initTabs() {
     });
   });
   Array.prototype.forEach.call(document.querySelectorAll("[data-go-view]"), function (btn) {
-    btn.addEventListener("click", function () { goView(btn.getAttribute("data-go-view")); });
+    btn.addEventListener("click", function () {
+      var target = btn.getAttribute("data-go-view");
+      var shouldOpen = btn.getAttribute("data-open-controls") === "true";
+      goView(target);
+      if (shouldOpen && openControls) {
+        requestAnimationFrame(function () { openControls(true); });
+      }
+    });
   });
   window.addEventListener("hashchange", function () {
     var f = pendingFocus;

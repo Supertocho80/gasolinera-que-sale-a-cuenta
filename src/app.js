@@ -474,8 +474,10 @@ function pricesAgeLabel(fecha) {
 function applyPrices(res) {
   state.stations = res.stations;
   state.pricesFecha = res.fecha; state.pricesSource = res.source;
-  $("prices-when").textContent = res.fecha
-    ? "Precios del " + res.fecha + pricesAgeLabel(res.fecha) : "";
+  var whenText = res.fecha ? "Precios del " + res.fecha + pricesAgeLabel(res.fecha) : "";
+  $("prices-when").textContent = whenText;
+  var ansWhen = $("answer-when");
+  if (ansWhen) ansWhen.textContent = whenText;
 }
 function refreshPrices(manual) {
   if (state.refreshing) return;
@@ -535,12 +537,18 @@ function compute() {
   if (!state.stations) return;
   if (!(state.amount > 0)) {
     $("status").textContent = "";
-    $("results").innerHTML = '<div class="empty">Elige cuánto echas: pulsa +5, +10 o +50 como en el surtidor, ' +
-      'o escribe la cantidad a mano.</div>';
+    var noAmountMsg = "Elige cuánto echas: pulsa +5, +10 o +50 como en el surtidor, o escribe la cantidad a mano.";
+    $("results").innerHTML = '<div class="empty">' + noAmountMsg + "</div>";
+    renderFeaturedAnswer("empty", noAmountMsg);
+    setControlsOpen(true);
     applyStationFilter();
     return;
   }
   $("status").innerHTML = '<span class="spin"></span>Calculando rutas por carretera…';
+  var ansEl = $("featured-answer");
+  var hasLoadedCard = !!(ansEl && ansEl.querySelector(".answer-card:not(.answer-card--state)"));
+  if (!hasLoadedCard) renderFeaturedAnswer("loading");
+  else ansEl.classList.add("is-updating");
   var cands = [];
   state.stations.forEach(function (s) {
     var pump = s[c.fuel];
@@ -564,9 +572,12 @@ function compute() {
   });
   if (!cands.length) {
     $("status").textContent = "";
-    $("results").innerHTML = '<div class="empty">No hay gasolineras con ' + (c.fuel === "diesel" ? "diésel" : "gasolina 95") +
-      ' en ' + state.radiusKm + ' km de ' + esc(o.label) + (dest ? " camino de " + esc(dest.label) : "") +
-      '. Prueba a ampliar el radio.</div>';
+    var noCandsMsg = "No hay gasolineras con " + (c.fuel === "diesel" ? "diésel" : "gasolina 95") +
+      " en " + state.radiusKm + " km de " + o.label + (dest ? " camino de " + dest.label : "") +
+      ". Prueba a ampliar el radio.";
+    $("results").innerHTML = '<div class="empty">' + esc(noCandsMsg) + "</div>";
+    renderFeaturedAnswer("empty", noCandsMsg);
+    setControlsOpen(true);
     applyStationFilter();
     return;
   }
@@ -633,6 +644,126 @@ function mapsUrl(cand) {
     "&destination=" + fin + "&waypoints=" + s.lat + "," + s.lon + "&travelmode=driving";
 }
 
+function routeDisplayMetrics(cand, direct) {
+  var o = state.origin, dest = state.destination;
+  var directEst = dest ? haversineKm(o.lat, o.lon, dest.lat, dest.lon) * 1.25 : 0;
+  var directHasRoad = !!(dest && direct && direct.road);
+  var directKm = dest ? (directHasRoad ? direct.km : directEst) : null;
+  var directText = dest
+    ? fmt(directKm, 2) + " km" + (directHasRoad ? "" : " (est.)")
+    : "— sin destino";
+  var totalIsEst = !cand.mix.road;
+  var totalKm = cand.mix.road ? cand.mix.km : (dest ? directKm + cand.extraKm : cand.mix.km);
+  var totalText = fmt(totalKm, 2) + " km" + (totalIsEst ? " (est.)" : "");
+  var extraIsEst = !cand.mix.road || (!!dest && !directHasRoad);
+  var extraText = fmt(cand.extraKm, 2) + " km" + (extraIsEst ? " (est.)" : "");
+  return {
+    totalText: totalText,
+    directText: directText,
+    extraText: extraText,
+    hasDest: !!dest
+  };
+}
+
+function currentPricesWhenText() {
+  return state.pricesFecha ? "Precios del " + state.pricesFecha + pricesAgeLabel(state.pricesFecha) : "";
+}
+
+function renderFeaturedAnswer(kind, payload) {
+  var box = $("featured-answer");
+  if (!box) return;
+  box.classList.remove("is-updating");
+  if (kind === "loading") {
+    box.innerHTML =
+      '<div class="answer-skeleton" aria-busy="true">' +
+      '<div class="answer-top"><p class="answer-kicker">Hoy te sale a cuenta</p><span class="skel-line skel-when"></span></div>' +
+      '<div class="skel-row"><div class="skel-col">' +
+      '<span class="skel-line skel-title"></span><span class="skel-line skel-sub"></span>' +
+      '</div><div class="skel-saving-wrap"><span class="skel-line skel-saving"></span><span class="skel-line skel-saving-sub"></span></div></div>' +
+      '<div class="skel-metrics">' +
+      '<div class="skel-metric-cell"><span class="skel-line skel-metric-val"></span><span class="skel-line skel-metric-lbl"></span></div>' +
+      '<div class="skel-metric-cell"><span class="skel-line skel-metric-val"></span><span class="skel-line skel-metric-lbl"></span></div>' +
+      '</div>' +
+      '<div class="skel-route-metrics">' +
+      '<div class="skel-rm-cell"><span class="skel-line skel-rm-lbl"></span><span class="skel-line skel-rm-val"></span></div>' +
+      '<div class="skel-rm-cell"><span class="skel-line skel-rm-lbl"></span><span class="skel-line skel-rm-val"></span></div>' +
+      '<div class="skel-rm-cell"><span class="skel-line skel-rm-lbl"></span><span class="skel-line skel-rm-val"></span></div>' +
+      '</div>' +
+      '<span class="skel-line skel-btn"></span></div>';
+    return;
+  }
+  if (kind === "empty" || kind === "error") {
+    box.innerHTML =
+      '<div class="answer-card answer-card--state' + (kind === "error" ? " is-error" : "") + '">' +
+      '<p class="answer-kicker">Hoy te sale a cuenta</p>' +
+      '<p class="answer-state-msg">' + esc(payload || "") + "</p></div>";
+    return;
+  }
+  var list = payload.list, nearest = payload.nearest, direct = payload.direct;
+  if (!list || !list.length) return;
+  var cand = list[0], s = cand.s;
+  var ref = list.filter(function (x) { return x === nearest; })[0] || list[0];
+  var hasDisc = !!(cand.disc && cand.disc.on && cand.disc.value !== 0);
+  var savingHtml;
+  if (cand !== ref && cand._savingBadge) {
+    savingHtml =
+      '<div class="answer-saving">' +
+      '<span class="answer-saving-val' + (cand._savingBadgeNeg ? " is-neg" : "") + '">' + esc(cand._savingBadge) + "</span>" +
+      '<span class="answer-saving-sub">frente a la más cercana</span></div>';
+  } else {
+    savingHtml =
+      '<div class="answer-saving is-ref">' +
+      '<span class="answer-saving-ref">Es la más cercana</span>' +
+      '<span class="answer-saving-sub">' +
+      (state.mode === "euros" ? "y además la que más compensa" : "y además la más barata en total") +
+      "</span></div>";
+  }
+  var secondVal = state.mode === "euros" ? fmt(cand.net, 2) + " l" : fmt(cand.total, 2) + " €";
+  var secondLbl = state.mode === "euros" ? "Netos tras el viaje" : "Coste total con viaje";
+  var rm = routeDisplayMetrics(cand, direct);
+  var whenText = currentPricesWhenText();
+  box.innerHTML =
+    '<div class="answer-card">' +
+    '<div class="answer-top">' +
+    '<p class="answer-kicker" id="answer-kicker">Hoy te sale a cuenta</p>' +
+    '<span class="answer-when" id="answer-when">' + esc(whenText) + "</span>" +
+    "</div>" +
+    '<div class="answer-hero">' +
+    '<div class="answer-head">' +
+    '<h2 class="answer-name">' + esc(titleCase(s.rotulo)) + "</h2>" +
+    '<p class="answer-place">' + esc(titleCase(s.municipio || s.direccion)) + "</p>" +
+    "</div>" +
+    savingHtml +
+    "</div>" +
+    '<div class="answer-metrics">' +
+    '<div class="answer-metric">' +
+    (hasDisc ? '<s class="answer-pump">' + fmt(cand.pump, 3) + " €/l</s>" : "") +
+    '<b>' + fmt(cand.eff, 3) + ' <small>€/l</small></b>' +
+    '<span>' + (hasDisc ? (cand.disc.value > 0 ? "Con descuento" : "Con recargo") : "Precio surtidor") + "</span>" +
+    "</div>" +
+    '<div class="answer-metric">' +
+    "<b>" + secondVal + "</b>" +
+    "<span>" + secondLbl + "</span>" +
+    "</div>" +
+    "</div>" +
+    '<div class="route-metrics answer-route-metrics">' +
+    '<div class="rm-item"><span>Ruta total</span><b>' + rm.totalText + "</b></div>" +
+    '<div class="rm-item"><span>Ruta directa</span><b' + (rm.hasDest ? "" : ' class="rm-none"') + ">" + rm.directText + "</b></div>" +
+    '<div class="rm-item"><span>Desvío extra</span><b>' + rm.extraText + "</b></div>" +
+    "</div>" +
+    '<div class="answer-actions">' +
+    '<button type="button" class="go answer-go" id="answer-go" aria-expanded="false" aria-controls="answer-nav">Cómo llegar</button>' +
+    "</div>" +
+    '<div class="nav-options answer-nav" id="answer-nav" hidden>' +
+    '<a class="nav-opt" href="' + mapsUrl(cand) + '" target="_blank" rel="noopener">Google Maps</a>' +
+    '<a class="nav-opt" href="https://waze.com/ul?ll=' + s.lat + "," + s.lon + '&navigate=yes" target="_blank" rel="noopener">Waze</a>' +
+    '<button type="button" class="nav-opt" data-copy="0">Copiar coordenadas</button>' +
+    '<button type="button" class="nav-opt" data-register="0">Registrar repostaje</button>' +
+    '<span class="coords">' + s.lat + ", " + s.lon + "</span>" +
+    "</div>" +
+    "</div>";
+}
+
 function render(list, nearest, direct) {
   var c = car(), o = state.origin, dest = state.destination;
   var ref = list.filter(function (x) { return x === nearest; })[0] || list[0];
@@ -654,6 +785,7 @@ function render(list, nearest, direct) {
 
   var otherFuel = c.fuel === "diesel" ? "gasolina" : "diesel";
   var otherFuelLabel = otherFuel === "diesel" ? "Diésel" : "Gasolina 95";
+
   var html = list.map(function (cand, i) {
     var s = cand.s, winner = i === 0;
     var hasDisc = !!(cand.disc && cand.disc.on && cand.disc.value !== 0);
@@ -739,13 +871,13 @@ function render(list, nearest, direct) {
 
     var priceHtml = "";
     if (hasDisc) {
-      priceHtml = '<div class="pump">' + fmt(cand.pump, 3) + ' €/l</div>' +
-        '<div class="price">' + fmt(cand.eff, 3) + ' <small>€/l</small></div>';
+      priceHtml = '<span class="pump">' + fmt(cand.pump, 3) + ' €/l</span>' +
+        '<span class="price">' + fmt(cand.eff, 3) + ' <small>€/l</small></span>';
     } else {
-      priceHtml = '<div class="price">' + fmt(cand.eff, 3) + ' <small>€/l</small></div>';
+      priceHtml = '<span class="price">' + fmt(cand.eff, 3) + ' <small>€/l</small></span>';
     }
     if (savingBadge) {
-      priceHtml += '<div class="price-saving' + (savingBadgeNeg ? " is-neg" : savingBadgeRef ? " is-ref" : "") + '">' + esc(savingBadge) + "</div>";
+      priceHtml += '<span class="price-saving' + (savingBadgeNeg ? " is-neg" : savingBadgeRef ? " is-ref" : "") + '">' + esc(savingBadge) + "</span>";
     }
     var tagsHtml = "";
     if (winner || hasDisc) {
@@ -772,29 +904,40 @@ function render(list, nearest, direct) {
       }
     }
 
+    var rm = routeDisplayMetrics(cand, direct);
+    var routeMetricsHtml =
+      '<div class="route-metrics">' +
+      '<div class="rm-item"><span>Ruta total</span><b>' + rm.totalText + "</b></div>" +
+      '<div class="rm-item"><span>Ruta directa</span><b' + (rm.hasDest ? "" : ' class="rm-none"') + ">" + rm.directText + "</b></div>" +
+      '<div class="rm-item"><span>Desvío extra</span><b>' + rm.extraText + "</b></div>" +
+      "</div>";
+
     var mixLine;
     if (cand.mix.road) {
-      if (dest && direct && direct.road) {
-        mixLine = "Ruta pasando por la gasolinera: <b>" + fmt(cand.mix.km, 2) + " km</b> · directa a tu destino: <b>" +
-          fmt(direct.km, 2) + " km</b> · desvío extra: <b>" + fmt(cand.extraKm, 2) + " km</b> (" +
-          fmt(cand.mix.cityKm, 2) + " km ciudad · " + fmt(cand.mix.hwKm, 2) + " km autovía en la ruta total) · " +
-          "ese desvío gasta <b>" + fmt(cand.tripFuel, 2) + " l</b> (con 0,5 l de margen)";
-      } else {
-        mixLine = (dest ? "Desvío" : "Ida y vuelta") + ": <b>" + fmt(cand.extraKm, 2) + " km</b> por carretera (" +
-          fmt(cand.mix.cityKm, 2) + " km ciudad · " + fmt(cand.mix.hwKm, 2) + " km autovía en la ruta) · " +
-          "consumo aplicado <b>" + fmt(cand.appliedCons, 2) + " l/100 km</b> · viaje <b>" + fmt(cand.tripFuel, 2) + " l</b> (con 0,5 l de margen)";
-      }
+      mixLine = fmt(cand.mix.cityKm, 2) + " km ciudad · " + fmt(cand.mix.hwKm, 2) + " km autovía · " +
+        "consumo aplicado <b>" + fmt(cand.appliedCons, 2) + " l/100 km</b> · viaje <b>" + fmt(cand.tripFuel, 2) + " l</b> (con 0,5 l de margen)";
     } else {
-      mixLine = "Distancia estimada en línea recta: <b>" + fmt(cand.extraKm, 2) + " km</b> · viaje <b>" + fmt(cand.tripFuel, 2) + " l</b> (con 0,5 l de margen)";
+      mixLine = "Distancia estimada en línea recta · consumo aplicado <b>" + fmt(cand.appliedCons, 2) +
+        " l/100 km</b> · viaje <b>" + fmt(cand.tripFuel, 2) + " l</b> (con 0,5 l de margen)";
     }
+
+    var zoneLabel = titleCase(s.municipio || s.direccion);
     return '<article class="station' + (winner ? " winner" : "") + '" data-idx="' + i + '" tabindex="-1">' +
-      '<div class="st-top"><div class="rank">' + (i + 1) + '</div>' +
-      '<div><div class="st-name">' + esc(titleCase(s.rotulo)) + '</div>' +
+      '<button type="button" class="st-row-btn" data-toggle-station="' + i + '" aria-expanded="false" aria-controls="st-detail-' + i + '">' +
+      '<span class="rank">' + (i + 1) + "</span>" +
+      '<span class="st-main"><span class="st-name">' + esc(titleCase(s.rotulo)) + "</span>" +
+      '<span class="st-zone">' + esc(zoneLabel) + "</span></span>" +
+      '<span class="pricebox">' + priceHtml + "</span>" +
+      '<span class="st-chevron" aria-hidden="true"></span>' +
+      "</button>" +
+      '<div class="st-detail" id="st-detail-' + i + '" hidden>' +
       '<div class="st-addr">' + esc(titleCase(s.direccion)) + (s.municipio ? " · " + esc(titleCase(s.municipio)) : "") +
-      (s.horario ? "<br>" + esc(s.horario) : "") + "</div>" + tagsHtml + "</div>" +
-      '<div class="pricebox">' + priceHtml + "</div></div>" +
+      (s.horario ? "<br>" + esc(s.horario) : "") + "</div>" +
+      tagsHtml +
       otherHtml +
-      '<div class="stats">' + stats + "</div>" + saving + discLine +
+      '<div class="stats">' + stats + "</div>" +
+      saving + discLine +
+      routeMetricsHtml +
       '<div class="mix">' + mixLine + "</div>" +
       '<div class="actions">' +
       '<button type="button" class="map-btn" data-map="' + i + '" aria-expanded="false">Ver ruta en mapa</button>' +
@@ -813,10 +956,12 @@ function render(list, nearest, direct) {
       '<span><span class="sw city"></span>Ciudad · ' + fmt(cand.mix.cityKm, 2) + " km · " + fmt(c.city, 2) + " l/100 km</span>" +
       '<span><span class="sw hw"></span>Autovía / carretera rápida · ' + fmt(cand.mix.hwKm, 2) + " km · " + fmt(c.hw, 2) + " l/100 km</span>" +
       "</div></div>" +
+      "</div>" +
       "</article>";
   }).join("");
   state.lastList = list;
   $("results").innerHTML = html;
+  renderFeaturedAnswer("ready", { list: list, nearest: nearest, direct: direct });
   applyStationFilter();
   function stat(b, span) { return '<div class="stat"><b>' + b + "</b><span>" + span + "</span></div>"; }
 }
@@ -1004,11 +1149,26 @@ function layoutOverviewBadges() {
   });
 }
 
+function setStationOpen(card, open) {
+  if (!card) return;
+  var detail = card.querySelector(".st-detail");
+  var btn = card.querySelector("[data-toggle-station]");
+  if (!detail || !btn) return;
+  detail.hidden = !open;
+  btn.setAttribute("aria-expanded", String(open));
+  card.classList.toggle("is-open", open);
+  if (open) {
+    var rm = card.querySelector(".route-map");
+    if (rm && rm._map) refreshRouteMap(rm);
+  }
+}
+
 function focusStationCard(idx) {
   var results = $("results");
   if (!results) return;
   var card = results.querySelector('.station[data-idx="' + idx + '"]');
   if (!card || card.hidden) return;
+  setStationOpen(card, true);
   Array.prototype.forEach.call(results.querySelectorAll(".station.is-focused"), function (el) {
     el.classList.remove("is-focused");
   });
@@ -1176,6 +1336,89 @@ export function refreshAllMaps() {
   }
 }
 
+/* ---------- Controles desplegables, línea resumen y mapa responsivo ---------- */
+var desktopMapMql = (typeof window !== "undefined" && window.matchMedia)
+  ? window.matchMedia("(min-width: 1000px)") : null;
+var mobileMapOpen = false;
+
+function isDesktopViewport() {
+  return desktopMapMql ? desktopMapMql.matches : (typeof window !== "undefined" && window.innerWidth >= 1000);
+}
+
+function setControlsOpen(open) {
+  var drawer = $("controls-drawer");
+  var btn = $("controls-toggle");
+  if (!drawer || !btn) return;
+  drawer.hidden = !open;
+  btn.setAttribute("aria-expanded", String(open));
+  btn.textContent = open ? "Cerrar" : "Editar";
+}
+
+export function openControls(scroll) {
+  setControlsOpen(true);
+  if (scroll) {
+    var el = document.querySelector(".summary-block");
+    if (el && el.scrollIntoView) {
+      var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      el.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+    }
+  }
+}
+
+function updateSummaryLine() {
+  var c = car();
+  var sumCar = $("sum-car");
+  var sumFuel = $("sum-fuel");
+  var sumAmount = $("sum-amount");
+  var sumRadius = $("sum-radius");
+  var sumRoute = $("sum-route");
+  if (sumCar) sumCar.textContent = c.name;
+  if (sumFuel) sumFuel.textContent = c.fuel === "diesel" ? "Diésel" : "Gasolina 95";
+  if (sumAmount) sumAmount.textContent = state.mode === "euros" ? fmt(state.amount, 0) + " €" : fmt(state.amount, 0) + " l";
+  if (sumRadius) sumRadius.textContent = state.radiusKm + " km";
+  if (sumRoute) {
+    sumRoute.textContent = state.destination
+      ? state.origin.label + " → " + state.destination.label
+      : state.origin.label;
+  }
+}
+
+function syncResponsiveMap() {
+  var panel = $("ranking-map-panel");
+  var btn = $("map-toggle");
+  var lbl = $("map-toggle-label");
+  if (!panel) return;
+  if (isDesktopViewport()) {
+    panel.hidden = false;
+    if (btn) btn.setAttribute("aria-expanded", "true");
+    refreshAllMaps();
+  } else {
+    panel.hidden = !mobileMapOpen;
+    if (btn) btn.setAttribute("aria-expanded", String(mobileMapOpen));
+    if (lbl) lbl.textContent = mobileMapOpen ? "Ocultar mapa" : "Ver mapa";
+    if (mobileMapOpen) refreshAllMaps();
+  }
+}
+
+function copyStationCoords(copyBtn, idx) {
+  var cand = state.lastList[idx];
+  if (!cand) return;
+  var text = cand.s.lat + ", " + cand.s.lon;
+  function done() {
+    copyBtn.textContent = "Copiado ✓";
+    setTimeout(function () { copyBtn.textContent = "Copiar coordenadas"; }, 2500);
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done, function () { copyBtn.textContent = text; });
+  } else {
+    var ta = document.createElement("textarea");
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); done(); }
+    catch (err) { copyBtn.textContent = text; }
+    document.body.removeChild(ta);
+  }
+}
+
 /* ---------- Interfaz ---------- */
 var debounceT = null;
 function schedule() {
@@ -1205,6 +1448,7 @@ function renderCars() {
     : "Combustible automático según el coche: " + (c.fuel === "diesel" ? "diésel" : "gasolina 95") +
       ". Consumo ciudad " + fmt(c.city, 2) + " · autovía " + fmt(c.hw, 2) + " · mixto " + fmt(c.mixed, 1) +
       " l/100 km. ¿No es el tuyo? Toca «Mi coche» y pon tus consumos.";
+  updateSummaryLine();
 }
 function syncMyCar() {
   var c = car(), mine = !!c.custom;
@@ -1243,6 +1487,7 @@ function syncAmount() {
   });
   $("mode-euros").setAttribute("aria-pressed", state.mode === "euros");
   $("mode-litros").setAttribute("aria-pressed", state.mode === "litros");
+  updateSummaryLine();
 }
 function renderDiscounts() {
   $("discounts").innerHTML = state.discounts.map(function (d, i) {
@@ -1274,6 +1519,7 @@ function routeHint() {
   $("route-hint").textContent = d
     ? "Origen: " + o.label + " → destino: " + d.label + ". Solo cuenta el desvío frente a ir directo."
     : "Origen: " + o.label + ". Sin destino: ida y vuelta desde ese punto exacto.";
+  updateSummaryLine();
 }
 
 /* Ciudad de la cabecera (reverse geocoding con Nominatim, caché persistente) */
@@ -1476,6 +1722,14 @@ function gpsFailHint(err, mode) {
     : " No se pudo obtener tu ubicación (sin señal GPS): se usa la reserva. Prueba otra vez o busca tu origen a mano.";
 }
 
+function setLocationWarn(msg) {
+  var el = $("location-warn");
+  if (!el) return;
+  var text = String(msg || "").trim();
+  el.textContent = text;
+  el.hidden = !text;
+}
+
 function applyFallbackOrigin(savedOrigin, errHint) {
   if (savedOrigin) {
     state.origin = {
@@ -1498,6 +1752,11 @@ function applyFallbackOrigin(savedOrigin, errHint) {
   routeHint();
   if (errHint) {
     $("route-hint").textContent += errHint;
+    setLocationWarn(errHint);
+  } else if (!savedOrigin) {
+    setLocationWarn("No se obtuvo tu ubicación: se usa " + HOME.label + " (reserva).");
+  } else {
+    setLocationWarn("");
   }
 }
 
@@ -1541,6 +1800,7 @@ function startInitialLocate(savedOrigin) {
       };
       saveLastOrigin({ lat: next.lat, lon: next.lon, label: "Tu ubicación" });
       var inp = $("origin-input");
+      setLocationWarn("");
       if (!settled) {
         state.origin = next;
         if (inp && document.activeElement !== inp && !inp.value) inp.value = "";
@@ -1571,6 +1831,7 @@ function startInitialLocate(savedOrigin) {
       } else {
         routeHint();
         $("route-hint").textContent += hint;
+        setLocationWarn(hint);
       }
     }
 
@@ -1585,7 +1846,11 @@ function startInitialLocate(savedOrigin) {
 
 function locate(manualClick) {
   if (!navigator.geolocation) {
-    if (manualClick) $("route-hint").textContent = "Tu navegador no permite ubicación. Busca tu origen a mano; de momento se usa " + state.origin.label + ".";
+    if (manualClick) {
+      var noGeoMsg = "Tu navegador no permite ubicación. Busca tu origen a mano; de momento se usa " + state.origin.label + ".";
+      $("route-hint").textContent = noGeoMsg;
+      setLocationWarn(noGeoMsg);
+    }
     return;
   }
   var startManualSeq = manualOriginSeq;
@@ -1609,6 +1874,7 @@ function locate(manualClick) {
       inp.placeholder = state.origin.label;
     }
     routeHint();
+    setLocationWarn("");
     if (!startupOriginDone && resolveStartupOrigin) {
       resolveStartupOrigin();
     } else {
@@ -1647,8 +1913,10 @@ function locate(manualClick) {
       }
       $("origin-input").placeholder = state.origin.label;
     }
+    var failHint = gpsFailHint(err, mode);
     routeHint();
-    $("route-hint").textContent += gpsFailHint(err, mode);
+    $("route-hint").textContent += failHint;
+    setLocationWarn(failHint);
     if (!startupOriginDone && resolveStartupOrigin) {
       resolveStartupOrigin();
     } else {
@@ -1770,6 +2038,13 @@ export function init() {
   });
   $("results").addEventListener("click", function (e) {
     if (!e.target.closest) return;
+    var toggleBtn = e.target.closest("[data-toggle-station]");
+    if (toggleBtn) {
+      var card = toggleBtn.closest(".station");
+      var detail = card && card.querySelector(".st-detail");
+      if (card && detail) setStationOpen(card, detail.hidden);
+      return;
+    }
     var mapBtn = e.target.closest("[data-map]");
     if (mapBtn) { toggleRouteMap(mapBtn); return; }
     var histBtn = e.target.closest("[data-history]");
@@ -1793,33 +2068,66 @@ export function init() {
     }
     var copyBtn = e.target.closest("[data-copy]");
     if (copyBtn) {
-      var cand = state.lastList[Number(copyBtn.getAttribute("data-copy"))];
-      if (!cand) return;
-      var text = cand.s.lat + ", " + cand.s.lon;
-      function done() {
-        copyBtn.textContent = "Copiado ✓";
-        setTimeout(function () { copyBtn.textContent = "Copiar coordenadas"; }, 2500);
-      }
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(done, function () { copyBtn.textContent = text; });
-      } else {
-        var ta = document.createElement("textarea");
-        ta.value = text; document.body.appendChild(ta); ta.select();
-        try { document.execCommand("copy"); done(); }
-        catch (err) { copyBtn.textContent = text; }
-        document.body.removeChild(ta);
-      }
+      copyStationCoords(copyBtn, Number(copyBtn.getAttribute("data-copy")));
     }
   });
+  var answerEl = $("featured-answer");
+  if (answerEl) {
+    answerEl.addEventListener("click", function (e) {
+      if (!e.target.closest) return;
+      var goBtn = e.target.closest("#answer-go");
+      if (goBtn) {
+        var nav = $("answer-nav");
+        if (nav) {
+          nav.hidden = !nav.hidden;
+          goBtn.setAttribute("aria-expanded", String(!nav.hidden));
+        }
+        return;
+      }
+      var regBtn = e.target.closest("[data-register]");
+      if (regBtn) {
+        var rcand = state.lastList[Number(regBtn.getAttribute("data-register"))];
+        if (rcand) prefillRefuel(rcand);
+        return;
+      }
+      var copyBtn = e.target.closest("[data-copy]");
+      if (copyBtn) {
+        copyStationCoords(copyBtn, Number(copyBtn.getAttribute("data-copy")));
+      }
+    });
+  }
+  var controlsToggle = $("controls-toggle");
+  if (controlsToggle) {
+    controlsToggle.addEventListener("click", function () {
+      var drawer = $("controls-drawer");
+      setControlsOpen(drawer ? drawer.hidden : false);
+    });
+  }
+  var mapToggle = $("map-toggle");
+  if (mapToggle) {
+    mapToggle.addEventListener("click", function () {
+      mobileMapOpen = !mobileMapOpen;
+      syncResponsiveMap();
+    });
+  }
+  if (desktopMapMql) {
+    if (typeof desktopMapMql.addEventListener === "function") {
+      desktopMapMql.addEventListener("change", syncResponsiveMap);
+    } else if (typeof desktopMapMql.addListener === "function") {
+      desktopMapMql.addListener(syncResponsiveMap);
+    }
+  }
   try {
     var savedRadius = Number(localStorage.getItem("radiusKm"));
     if (savedRadius > 0) { state.radiusKm = Math.min(savedRadius, 500); $("radius").value = state.radiusKm; }
   } catch (e) {}
+  updateSummaryLine();
   $("radius").addEventListener("input", function (e) {
     var v = Number(e.target.value);
     if (v > 0) {
       state.radiusKm = Math.min(v, 500);
       try { localStorage.setItem("radiusKm", state.radiusKm); } catch (err) {}
+      updateSummaryLine();
       schedule();
     }
   });
@@ -1829,6 +2137,7 @@ export function init() {
     state.origin = { lat: p.lat, lon: p.lon, label: p.label, manual: true, restored: false };
     saveLastOrigin(state.origin);
     $("origin-input").value = p.label;
+    setLocationWarn("");
     routeHint();
     if (!startupOriginDone && resolveStartupOrigin) {
       resolveStartupOrigin();
@@ -1908,6 +2217,7 @@ export function init() {
   initTabs();
   initTheme();
   initI18n();
+  syncResponsiveMap();
   var originReadyP = startInitialLocate(savedOrigin);
   state.lastRefreshTry = Date.now();
   loadPrices(false).then(function (res) {
@@ -1917,8 +2227,9 @@ export function init() {
     compute();
   }).catch(function () {
     $("status").textContent = "";
-    $("results").innerHTML = '<div class="empty">No se han podido cargar los precios oficiales ahora mismo. ' +
-      'Comprueba tu conexión y recarga la página en un momento.</div>';
+    var errMsg = "No se han podido cargar los precios oficiales ahora mismo. Comprueba tu conexión y recarga la página en un momento.";
+    $("results").innerHTML = '<div class="empty">' + errMsg + "</div>";
+    renderFeaturedAnswer("error", errMsg);
     applyStationFilter();
   });
 }

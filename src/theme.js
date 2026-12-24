@@ -4,8 +4,16 @@ import { refreshAllMaps } from "./app.js";
    Sin elección guardada sigue al sistema; el botón guarda la elección
    en este navegador. El script inline del <head> aplica el tema antes
    de pintar para que no haya destello. */
+function syncThemeColor(theme) {
+  var color = theme === "dark" ? "#000000" : "#f5f1e8";
+  var metas = document.querySelectorAll('meta[name="theme-color"]');
+  Array.prototype.forEach.call(metas, function (m) {
+    m.setAttribute("content", color);
+  });
+}
 export function applyTheme(theme) {
   document.documentElement.setAttribute("data-theme", theme);
+  syncThemeColor(theme);
   var btn = document.getElementById("theme-toggle");
   if (btn) {
     btn.textContent = theme === "dark" ? "☀️" : "🌙";
