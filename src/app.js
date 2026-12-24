@@ -1,0 +1,2235 @@
+import { initCounter, prefillRefuel } from "./counter.js";
+import { currentLang, initI18n, translateText } from "./i18n.js";
+import { loadLeaflet } from "./leaflet-loader.js";
+import { classifyStep, routeMix, routeSegments } from "./osrm.js";
+import { initPlanner, openHistory } from "./planner.js";
+import { initTabs } from "./tabs.js";
+import { initTheme } from "./theme.js";
+
+export { classifyStep };
+
+/* ---------- Datos de partida ---------- */
+var HOME = { lat: 41.652, lon: -0.862, label: "Zaragoza · Las Fuentes" };
+export var state = {
+  cars: [
+    { name: "Aleix · Corsa B 1.7 diésel 1998", fuel: "diesel", city: 6.5, hw: 5.0, mixed: 5.5, tank: 46 },
+    { name: "Samuel · Astra G 1.6 gasolina 2002", fuel: "gasolina", city: 10, hw: 7, mixed: 8.5, tank: 52 },
+    { name: "Verónica · Citroën C4 1.6 HDi 110 cv 2010", fuel: "diesel", city: 6, hw: 4.5, mixed: 4.9, tank: 60 },
+    { name: "Mi coche", fuel: "gasolina", city: 8, hw: 6, mixed: 7, tank: 50, custom: true }
+  ],
+  carIdx: 0,
+  discounts: [
+    { label: "Repsol · Waylet", terms: ["REPSOL", "CAMPSA", "PETRONOR"], type: "cents", value: 10, on: true, note: "Saldo Waylet: 10 cént/l en campaña hasta el 10/01/2027 (base 5). Requiere pagar con Waylet." },
+    { label: "Moeve/Cepsa · gow", terms: ["MOEVE", "CEPSA"], type: "cents", value: 10, on: true, note: "Saldo gow: 10 cént/l en campaña hasta el 31/12/2026 (habitual 5). Requiere registro en Moeve gow." },
+    { label: "BP · miBP", terms: ["BP"], type: "cents", value: 10, on: true, note: "10 cént/l en Regular hasta el 10/01/2027 activando la oferta en miBP (15 en Ultimate)." },
+    { label: "Carrefour · Club", terms: ["CARREFOUR"], type: "percent", value: 8, on: true, note: "8 % en ChequeAhorro para socios del Club Carrefour. No es descuento en surtidor: se gasta en compras Carrefour." },
+    { label: "Shell/DISA · Mi Energía", terms: ["SHELL", "DISA"], type: "cents", value: 3, on: true, note: "3 cént/l en carburantes básicos (5 en V-Power/DISAmax) con Mi Energía DISA." },
+    { label: "Galp · Mundo Galp", terms: ["GALP"], type: "cents", value: 0, on: true, note: "Sin descuento general: solo campañas e invitaciones (hasta 15 cént/l en un repostaje). Ponlo si tienes una activa." },
+    { label: "Avia · Club Avia", terms: ["AVIA"], type: "percent", value: 2, on: true, note: "2 % en carburante en Eurovales con Club Avia gratuito." },
+    { label: "Alcampo", terms: ["ALCAMPO"], type: "cents", value: 0, on: true, note: "Sin descuento de socio verificado; su precio de surtidor ya es bajo." },
+    { label: "bonÀrea", terms: ["BONAREA"], type: "cents", value: 0, on: true, note: "Sin descuento de socio verificado; su surtidor ya es de los más bajos." },
+    { label: "Costco", terms: ["COSTCO"], type: "cents", value: 0, on: true, note: "El precio publicado es el de socio. Si no eres socio, pon un valor negativo como recargo." },
+    { label: "Family Cash", terms: ["FAMILY"], type: "cents", value: 0, on: true, note: "Sin descuento de socio verificado. Edítalo si te descuentan por ser socio." },
+    { label: "Ballenoil / Plenoil / Petroprix", terms: ["BALLENOIL", "PLENOIL", "PLENERGY", "PETROPRIX"], type: "cents", value: 0, on: true, note: "Low-cost sin descuento general: el precio bajo ya va en el surtidor." }
+  ],
+  mode: "euros", amount: 50, radiusKm: 15,
+  origin: { lat: HOME.lat, lon: HOME.lon, label: HOME.label, manual: false },
+  destination: null,
+  stations: null, pricesFecha: "", pricesSource: "", refreshing: false, lastRefreshTry: 0,
+  lastList: [], seq: 0,
+  stationFilter: "", showOtherFuel: false
+};
+var LAST_ORIGIN_KEY = "gasolinera_last_origin_v1";
+var CARS_KEY = "gasolinera_cars_v1";
+var AMOUNT_KEY = "gasolinera_amount_v1";
+var DISCOUNTS_KEY = "gasolinera_discounts_v1";
+var CITY_CACHE_KEY = "gasolinera_city_cache_v1";
+var CITY_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+var CITY_MAX_ENTRIES = 200;
+var SAVED_ORIGIN_SUFFIX = " (última guardada)";
+
+var DEFAULT_DISCOUNTS = Object.create(null);
+state.discounts.forEach(function (d) {
+  DEFAULT_DISCOUNTS[d.label] = { on: d.on, value: d.value };
+});
+var discountOverrides = Object.create(null);
+var carsEdited = false;
+var computeAbort = null;
+var startupOriginDone = false;
+var resolveStartupOrigin = null;
+var manualOriginSeq = 0;
+export function car() { return state.cars[state.carIdx]; }
+export function $(id) { return document.getElementById(id); }
+export function fmt(n, d) { return n.toLocaleString("es-ES", { minimumFractionDigits: d, maximumFractionDigits: d }); }
+export function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+function safeStorage(kind, op, key, val) {
+  try {
+    var st = window[kind];
+    if (!st) return null;
+    if (op === "get") return st.getItem(key);
+    if (op === "set") st.setItem(key, val);
+    if (op === "remove") st.removeItem(key);
+  } catch (e) {}
+  return null;
+}
+
+function stripSavedOriginSuffix(label) {
+  return String(label || "").replace(/(?:\s*\(última guardada\))+$/g, "").trim();
+}
+
+function loadSavedOrigin() {
+  var raw = safeStorage("localStorage", "get", LAST_ORIGIN_KEY);
+  if (!raw) return null;
+  try {
+    var data = JSON.parse(raw);
+    if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+    var lat = Number(data.lat), lon = Number(data.lon);
+    var label = typeof data.label === "string" ? stripSavedOriginSuffix(data.label) : "";
+    if (!isFinite(lat) || lat < -90 || lat > 90) return null;
+    if (!isFinite(lon) || lon < -180 || lon > 180) return null;
+    if (!label || label.length > 160) return null;
+    return { lat: lat, lon: lon, label: label, manual: false, restored: true };
+  } catch (e) {
+    return null;
+  }
+}
+
+function saveLastOrigin(origin) {
+  if (!origin || !isFinite(origin.lat) || !isFinite(origin.lon) || !origin.label) return;
+  var cleanLabel = stripSavedOriginSuffix(origin.label).slice(0, 160);
+  if (!cleanLabel) return;
+  try {
+    safeStorage("localStorage", "set", LAST_ORIGIN_KEY, JSON.stringify({
+      lat: Number(origin.lat),
+      lon: Number(origin.lon),
+      label: cleanLabel
+    }));
+  } catch (e) {}
+}
+
+function loadSavedCars() {
+  var raw = safeStorage("localStorage", "get", CARS_KEY);
+  if (!raw) return;
+  try {
+    var data = JSON.parse(raw);
+    if (!data || typeof data !== "object" || Array.isArray(data)) return;
+    if (Array.isArray(data.cars)) {
+      var valid = [];
+      for (var i = 0; i < data.cars.length && valid.length < 50; i++) {
+        var c = data.cars[i];
+        if (!c || typeof c !== "object" || Array.isArray(c)) continue;
+        if (typeof c.name !== "string") continue;
+        var name = c.name.slice(0, 120);
+        if (c.fuel !== "diesel" && c.fuel !== "gasolina") continue;
+        if (typeof c.city !== "number" || !isFinite(c.city) || c.city <= 0) continue;
+        if (typeof c.hw !== "number" || !isFinite(c.hw) || c.hw <= 0) continue;
+        if (typeof c.tank !== "number" || !isFinite(c.tank) || c.tank <= 0) continue;
+        var mixed = (typeof c.mixed === "number" && isFinite(c.mixed) && c.mixed > 0)
+          ? c.mixed
+          : (c.city + c.hw) / 2;
+        var entry = { name: name, fuel: c.fuel, city: c.city, hw: c.hw, mixed: mixed, tank: c.tank };
+        if (c.custom === true) entry.custom = true;
+        valid.push(entry);
+      }
+      if (valid.length >= 1) {
+        state.cars = valid;
+        carsEdited = true;
+      }
+    }
+    var idx = data.carIdx;
+    if (typeof idx === "number" && Number.isInteger(idx) && idx >= 0 && idx < state.cars.length) {
+      state.carIdx = idx;
+    } else if (carsEdited) {
+      state.carIdx = 0;
+    }
+  } catch (e) {}
+}
+
+function saveCars(edited) {
+  if (edited === true) carsEdited = true;
+  try {
+    var payload = carsEdited
+      ? { carIdx: state.carIdx, cars: state.cars }
+      : { carIdx: state.carIdx };
+    safeStorage("localStorage", "set", CARS_KEY, JSON.stringify(payload));
+  } catch (e) {}
+}
+
+function loadSavedAmount() {
+  var raw = safeStorage("localStorage", "get", AMOUNT_KEY);
+  if (!raw) return;
+  try {
+    var data = JSON.parse(raw);
+    if (!data || typeof data !== "object" || Array.isArray(data)) return;
+    if (data.mode !== "euros" && data.mode !== "litros") return;
+    if (typeof data.amount !== "number" || !isFinite(data.amount) || data.amount < 0 || data.amount > 500) return;
+    state.mode = data.mode;
+    state.amount = data.mode === "litros" ? Math.min(data.amount, car().tank) : data.amount;
+  } catch (e) {}
+}
+
+function saveAmount() {
+  try {
+    safeStorage("localStorage", "set", AMOUNT_KEY, JSON.stringify({
+      mode: state.mode,
+      amount: state.amount
+    }));
+  } catch (e) {}
+}
+
+function loadSavedDiscounts() {
+  var raw = safeStorage("localStorage", "get", DISCOUNTS_KEY);
+  if (!raw) return;
+  try {
+    var data = JSON.parse(raw);
+    if (!data || typeof data !== "object" || Array.isArray(data)) return;
+    state.discounts.forEach(function (d) {
+      if (!Object.prototype.hasOwnProperty.call(data, d.label)) return;
+      var saved = data[d.label];
+      if (!saved || typeof saved !== "object" || Array.isArray(saved)) return;
+      var def = DEFAULT_DISCOUNTS[d.label];
+      var ov = {};
+      if (typeof saved.on === "boolean") {
+        d.on = saved.on;
+        if (!def || saved.on !== def.on) ov.on = saved.on;
+      }
+      if (typeof saved.value === "number" && isFinite(saved.value)) {
+        d.value = saved.value;
+        if (!def || saved.value !== def.value) ov.value = saved.value;
+      }
+      if (Object.keys(ov).length > 0) discountOverrides[d.label] = ov;
+    });
+  } catch (e) {}
+}
+
+function saveDiscountChange(d, field) {
+  var def = DEFAULT_DISCOUNTS[d.label];
+  if (!def) return;
+  var ov = discountOverrides[d.label] ? Object.assign({}, discountOverrides[d.label]) : {};
+  if (d[field] === def[field]) delete ov[field];
+  else ov[field] = d[field];
+  if (Object.keys(ov).length > 0) discountOverrides[d.label] = ov;
+  else delete discountOverrides[d.label];
+  if (Object.keys(discountOverrides).length > 0) {
+    try {
+      safeStorage("localStorage", "set", DISCOUNTS_KEY, JSON.stringify(discountOverrides));
+    } catch (e) {}
+  } else {
+    safeStorage("localStorage", "remove", DISCOUNTS_KEY);
+  }
+}
+function normText(s) {
+  var str = String(s == null ? "" : s);
+  if (str.normalize) str = str.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  return str.toLowerCase();
+}
+function trText(s) {
+  return (currentLang && currentLang() === "en" && translateText) ? translateText(s) : s;
+}
+function matchesStationFilter(s, terms) {
+  if (!terms.length) return true;
+  var hay = normText((s.rotulo || "") + " " + (s.marca || "") + " " + (s.municipio || ""));
+  for (var i = 0; i < terms.length; i++) {
+    if (hay.indexOf(terms[i]) < 0) return false;
+  }
+  return true;
+}
+function applyStationFilter() {
+  var raw = String(state.stationFilter || "").trim();
+  var clearBtn = $("station-filter-clear");
+  if (clearBtn) clearBtn.hidden = !state.stationFilter;
+  var emptyEl = $("filter-empty");
+  var countEl = $("filter-count");
+  var results = $("results");
+  var cards = results ? results.querySelectorAll(".station") : [];
+  if (!cards.length) {
+    if (emptyEl) emptyEl.hidden = true;
+    if (countEl) countEl.hidden = true;
+    updateOverviewMap([]);
+    return;
+  }
+  var normQ = normText(raw);
+  var terms = normQ ? normQ.split(/\s+/).filter(Boolean) : [];
+  var visible = 0;
+  var visibleIdxs = [];
+  Array.prototype.forEach.call(cards, function (el) {
+    var idx = Number(el.getAttribute("data-idx"));
+    var cand = state.lastList[idx];
+    var show = !terms.length || (cand && matchesStationFilter(cand.s, terms));
+    var wasHidden = el.hidden;
+    el.hidden = !show;
+    if (show) {
+      visible++;
+      visibleIdxs.push(idx);
+      if (wasHidden) {
+        refreshRouteMap(el.querySelector(".route-map"));
+      }
+    }
+  });
+  updateOverviewMap(visibleIdxs);
+  if (emptyEl) {
+    if (terms.length && visible === 0) {
+      emptyEl.textContent = trText("No hay gasolineras que coincidan con «" + raw + "».");
+      emptyEl.hidden = false;
+    } else {
+      emptyEl.hidden = true;
+    }
+  }
+  if (countEl) {
+    if (terms.length && visible > 0) {
+      countEl.textContent = trText("Mostrando " + visible + " de " + cards.length);
+      countEl.hidden = false;
+    } else {
+      countEl.hidden = true;
+    }
+  }
+}
+function syncOtherFuelVisibility() {
+  var results = $("results");
+  if (!results) return;
+  Array.prototype.forEach.call(results.querySelectorAll(".other-fuel"), function (el) {
+    el.hidden = !state.showOtherFuel;
+  });
+}
+function haversineKm(aLat, aLon, bLat, bLon) {
+  var R = 6371, p1 = aLat * Math.PI / 180, p2 = bLat * Math.PI / 180;
+  var dp = (bLat - aLat) * Math.PI / 180, dl = (bLon - aLon) * Math.PI / 180;
+  var h = Math.sin(dp / 2) * Math.sin(dp / 2) + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) * Math.sin(dl / 2);
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function corridorKm(lat, lon, o, d) {
+  var kx = 111 * Math.cos(o.lat * Math.PI / 180), ky = 111;
+  var px = (lon - o.lon) * kx, py = (lat - o.lat) * ky;
+  var dx = (d.lon - o.lon) * kx, dy = (d.lat - o.lat) * ky;
+  var len2 = dx * dx + dy * dy;
+  var t = len2 === 0 ? 0 : Math.max(0, Math.min(1, (px * dx + py * dy) / len2));
+  return Math.hypot(px - t * dx, py - t * dy);
+}
+export function discountFor(rotulo) {
+  var up = String(rotulo || "").toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  for (var i = 0; i < state.discounts.length; i++) {
+    var d = state.discounts[i];
+    for (var j = 0; j < d.terms.length; j++) if (up.indexOf(d.terms[j]) >= 0) return d;
+  }
+  return null;
+}
+
+/* ---------- Precios oficiales ----------
+   1) Directo al servicio oficial del Ministerio (EstacionesTerrestres).
+   2) Si el navegador lo bloquea, espejo público de los mismos datos
+      oficiales servido a través de un proxy CORS. */
+function parseOfficial(data) {
+  var list = data && data.ListaEESSPrecio;
+  if (!list || !list.length) throw new Error("sin datos");
+  var out = [];
+  for (var i = 0; i < list.length; i++) {
+    var e = list[i];
+    var lat = parseFloat(String(e["Latitud"] || "").replace(",", "."));
+    var lon = parseFloat(String(e["Longitud (WGS84)"] || "").replace(",", "."));
+    if (!isFinite(lat) || !isFinite(lon)) continue;
+    var diesel = parseFloat(String(e["Precio Gasoleo A"] || "").replace(",", "."));
+    var gasolina = parseFloat(String(e["Precio Gasolina 95 E5"] || "").replace(",", "."));
+    out.push({
+      rotulo: e["Rótulo"] || "Sin rótulo", direccion: e["Dirección"] || "",
+      municipio: e["Municipio"] || "", horario: e["Horario"] || "",
+      lat: lat, lon: lon,
+      diesel: isFinite(diesel) && diesel > 0 ? diesel : null,
+      gasolina: isFinite(gasolina) && gasolina > 0 ? gasolina : null
+    });
+  }
+  if (!out.length) throw new Error("sin estaciones");
+  return { stations: out, fecha: data.Fecha || "", source: "directo del Ministerio" };
+}
+function parseMirror(data) {
+  if (!data || !data.estaciones || !data.estaciones.length) throw new Error("sin datos");
+  var out = data.estaciones.map(function (e) {
+    return {
+      lat: e[0], lon: e[1], rotulo: e[3] || "Sin rótulo", municipio: e[4] || "",
+      direccion: e[5] || "", horario: e[6] || "",
+      gasolina: e[7] ? e[7] / 1000 : null, diesel: e[9] ? e[9] / 1000 : null
+    };
+  });
+  return { stations: out, fecha: data.fecha || "", source: "datos oficiales del Ministerio" };
+}
+function pad2(n) { return (n < 10 ? "0" : "") + n; }
+function formatFecha(iso) {
+  var d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  return pad2(d.getDate()) + "/" + pad2(d.getMonth() + 1) + "/" + d.getFullYear() +
+    " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + ":" + pad2(d.getSeconds());
+}
+function parseDavito(data) {
+  // API pública con CORS abierto que descarga el listado oficial del
+  // Ministerio cada 30 minutos: es la vía en directo desde el navegador,
+  // porque el Ministerio no deja leer su API desde otro dominio.
+  if (!data || !data.filas || !data.filas.length || !data.columnas) throw new Error("sin datos");
+  var col = {};
+  data.columnas.forEach(function (name, i) { col[name] = i; });
+  var out = [];
+  data.filas.forEach(function (f) {
+    var lat = f[col.lat], lon = f[col.lon];
+    if (!isFinite(lat) || !isFinite(lon)) return;
+    out.push({
+      id: f[col.id],
+      rotulo: f[col.rotulo] || "Sin rótulo", direccion: f[col.direccion] || "",
+      municipio: f[col.localidad] || "", horario: f[col.horario] || "",
+      lat: lat, lon: lon,
+      gasolina: f[col.gasolina95] > 0 ? f[col.gasolina95] : null,
+      diesel: f[col.diesel] > 0 ? f[col.diesel] : null
+    });
+  });
+  if (!out.length) throw new Error("sin estaciones");
+  return { stations: out, fecha: formatFecha(data.datos_actualizados), source: "en directo vía davito.es" };
+}
+export function fetchJson(url, ms, externalSignal) {
+  var ctl = ("AbortController" in window) ? new AbortController() : null;
+  var t = ctl ? setTimeout(function () { ctl.abort(); }, ms) : null;
+  var onExtAbort = null;
+  if (ctl && externalSignal) {
+    if (externalSignal.aborted) {
+      if (t) clearTimeout(t);
+      ctl.abort();
+    } else {
+      onExtAbort = function () { ctl.abort(); };
+      externalSignal.addEventListener("abort", onExtAbort, { once: true });
+    }
+  }
+  function done() {
+    if (t) clearTimeout(t);
+    if (externalSignal && onExtAbort) externalSignal.removeEventListener("abort", onExtAbort);
+  }
+  // El límite cubre también la descarga y el parseo del JSON, no solo las
+  // cabeceras: si no, una conexión que se atasca a mitad deja la página
+  // cargando para siempre.
+  return fetch(url, ctl ? { signal: ctl.signal } : {}).then(function (r) {
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return r.json();
+  }).then(function (data) { done(); return data; },
+          function (e) { done(); throw e; });
+}
+function firstSuccess(attempts) {
+  return new Promise(function (resolve, reject) {
+    var pending = attempts.length, lastError = null;
+    if (!pending) { reject(new Error("sin intentos")); return; }
+    attempts.forEach(function (fn) {
+      fn().then(resolve, function (e) {
+        lastError = e;
+        if (--pending === 0) reject(lastError || new Error("sin datos"));
+      });
+    });
+  });
+}
+function pricesAgeHours(fecha) {
+  var m = String(fecha || "").match(/^(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}):(\d{2})(?::(\d{2}))?)?/);
+  if (!m) return Infinity;
+  var when = new Date(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0));
+  return (Date.now() - when.getTime()) / 3600000;
+}
+function loadPrices(force) {
+  var mirror = "https://brutalmaps.app/gasolina.json";
+  function proxies() {
+    // Último recurso, en paralelo: en serie los tiempos de espera se sumaban
+    // y la página podía quedarse más de 100 segundos cargando.
+    return firstSuccess([
+      function () { return fetchJson("https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/", 12000).then(parseOfficial); },
+      function () {
+        return fetchJson("https://api.allorigins.win/get?url=" + encodeURIComponent(mirror), 20000).then(function (d) {
+          return parseMirror(JSON.parse(d.contents));
+        });
+      },
+      function () { return fetchJson("https://api.allorigins.win/raw?url=" + encodeURIComponent(mirror), 20000).then(parseMirror); }
+    ]);
+  }
+  function snapshot() {
+    // Copia de respaldo en el mismo dominio (GitHub Pages), refrescada por
+    // GitHub Actions cada 6 horas por si la API en directo no responde.
+    return fetchJson("precios.json" + (force ? "?_=" + Date.now() : ""), 12000).then(parseMirror);
+  }
+  // Camino normal: en directo desde el navegador vía la API de davito.es
+  // (CORS abierto, descarga del Ministerio cada 30 min). Con force se salta
+  // la caché HTTP de 5 minutos para traer lo último que haya.
+  var liveUrl = "https://davito.es/api/gasolineras/v1/compacto?combustibles=gasolina95,diesel" +
+    (force ? "&_=" + Date.now() : "");
+  return fetchJson(liveUrl, 15000).then(parseDavito).then(function (res) {
+    if (pricesAgeHours(res.fecha) <= 2) return res;
+    // La API en directo trae datos viejos: quédate con lo más reciente.
+    return snapshot().then(function (snap) {
+      return pricesAgeHours(snap.fecha) < pricesAgeHours(res.fecha) ? snap : res;
+    }, function () { return res; });
+  }, function () {
+    return snapshot().then(function (snap) {
+      if (pricesAgeHours(snap.fecha) <= 36) return snap;
+      return proxies().catch(function () { return snap; });
+    }, function () { return proxies(); });
+  });
+}
+function pricesAgeLabel(fecha) {
+  var h = pricesAgeHours(fecha);
+  if (!isFinite(h)) return "";
+  if (h < 0.04) return " · ahora mismo";
+  if (h < 1.5) return " · hace " + Math.max(1, Math.round(h * 60)) + " min";
+  if (h < 48) return " · hace " + fmt(h, h < 10 ? 1 : 0) + " h";
+  return " · hace " + Math.round(h / 24) + " días";
+}
+function applyPrices(res) {
+  state.stations = res.stations;
+  state.pricesFecha = res.fecha; state.pricesSource = res.source;
+  var whenText = res.fecha ? "Precios del " + res.fecha + pricesAgeLabel(res.fecha) : "";
+  $("prices-when").textContent = whenText;
+  var ansWhen = $("answer-when");
+  if (ansWhen) ansWhen.textContent = whenText;
+}
+function refreshPrices(manual) {
+  if (state.refreshing) return;
+  state.refreshing = true;
+  state.lastRefreshTry = Date.now();
+  var btn = $("refresh-prices");
+  btn.disabled = true;
+  btn.textContent = "Actualizando…";
+  loadPrices(true).then(function (res) {
+    applyPrices(res);
+    btn.disabled = false;
+    btn.textContent = "Actualizado ✓";
+    setTimeout(function () { btn.textContent = "Actualizar precios ahora"; }, 2500);
+    compute();
+  }).catch(function () {
+    btn.disabled = false;
+    btn.textContent = "No se pudo · reintentar";
+    if (manual && state.stations) {
+      $("status").textContent = "No se han podido descargar precios nuevos; sigues viendo los del " +
+        state.pricesFecha + ".";
+    }
+  }).then(function () { state.refreshing = false; });
+}
+function maybeAutoRefresh() {
+  // Si vuelves a la pestaña y los precios ya tienen más de 35 minutos
+  // (el Ministerio publica cada media hora), se refrescan solos.
+  if (!state.stations || state.refreshing) return;
+  if (pricesAgeHours(state.pricesFecha) * 60 < 35) return;
+  if (Date.now() - state.lastRefreshTry < 5 * 60000) return;
+  refreshPrices(false);
+}
+
+/* ---------- Rutas por carretera (OSRM en src/osrm.js) ---------- */
+function inBatches(items, size, fn, signal) {
+  var out = [], i = 0;
+  function next() {
+    if (signal && signal.aborted) return Promise.resolve(out);
+    if (i >= items.length) return Promise.resolve(out);
+    var batch = items.slice(i, i + size); i += size;
+    return Promise.all(batch.map(fn)).then(function (res) { out = out.concat(res); return next(); });
+  }
+  return next();
+}
+
+/* ---------- Cálculo ---------- */
+function compute() {
+  if (computeAbort) {
+    try { computeAbort.abort(); } catch (e) {}
+    computeAbort = null;
+  }
+  var seq = ++state.seq;
+  var ctl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+  computeAbort = ctl;
+  var signal = ctl ? ctl.signal : null;
+  var c = car(), o = state.origin, dest = state.destination;
+  var final = dest || o;
+  if (!state.stations) return;
+  if (!(state.amount > 0)) {
+    $("status").textContent = "";
+    var noAmountMsg = "Elige cuánto echas: pulsa +5, +10 o +50 como en el surtidor, o escribe la cantidad a mano.";
+    $("results").innerHTML = '<div class="empty">' + noAmountMsg + "</div>";
+    renderFeaturedAnswer("empty", noAmountMsg);
+    setControlsOpen(true);
+    applyStationFilter();
+    return;
+  }
+  $("status").innerHTML = '<span class="spin"></span>Calculando rutas por carretera…';
+  var ansEl = $("featured-answer");
+  var hasLoadedCard = !!(ansEl && ansEl.querySelector(".answer-card:not(.answer-card--state)"));
+  if (!hasLoadedCard) renderFeaturedAnswer("loading");
+  else ansEl.classList.add("is-updating");
+  var cands = [];
+  state.stations.forEach(function (s) {
+    var pump = s[c.fuel];
+    if (!pump) return;
+    var reach = dest ? corridorKm(s.lat, s.lon, o, dest) : haversineKm(o.lat, o.lon, s.lat, s.lon);
+    if (reach > state.radiusKm) return;
+    var disc = discountFor(s.rotulo);
+    var eff = pump;
+    if (disc && disc.on && disc.value) {
+      eff = disc.type === "percent" ? pump * (1 - disc.value / 100) : pump - disc.value / 100;
+    }
+    eff = Math.max(0.01, eff);
+    var straightExtra = dest
+      ? Math.max(0, haversineKm(o.lat, o.lon, s.lat, s.lon) + haversineKm(s.lat, s.lon, dest.lat, dest.lon) - haversineKm(o.lat, o.lon, dest.lat, dest.lon))
+      : 2 * haversineKm(o.lat, o.lon, s.lat, s.lon);
+    var tripEst = straightExtra * 1.25 * c.mixed / 100 + 0.5;
+    var score;
+    if (state.mode === "euros") score = -(Math.min(state.amount / eff, c.tank) - tripEst);
+    else score = Math.min(state.amount, c.tank) * eff + tripEst * eff;
+    cands.push({ s: s, pump: pump, eff: eff, disc: disc, reach: reach, straightExtra: straightExtra, score: score });
+  });
+  if (!cands.length) {
+    $("status").textContent = "";
+    var noCandsMsg = "No hay gasolineras con " + (c.fuel === "diesel" ? "diésel" : "gasolina 95") +
+      " en " + state.radiusKm + " km de " + o.label + (dest ? " camino de " + dest.label : "") +
+      ". Prueba a ampliar el radio.";
+    $("results").innerHTML = '<div class="empty">' + esc(noCandsMsg) + "</div>";
+    renderFeaturedAnswer("empty", noCandsMsg);
+    setControlsOpen(true);
+    applyStationFilter();
+    return;
+  }
+  cands.sort(function (a, b) { return a.score - b.score; });
+  var nearest = cands.slice().sort(function (a, b) { return a.reach - b.reach; })[0];
+  var top = cands.slice(0, 34);
+  if (top.indexOf(nearest) < 0) top.push(nearest);
+
+  var directP = dest ? routeMix([o, dest], { signal: signal }).catch(function () { return null; }) : Promise.resolve(null);
+  directP.then(function (direct) {
+    if (seq !== state.seq || (signal && signal.aborted)) return;
+    return inBatches(top, 7, function (cand) {
+      if (signal && signal.aborted) return Promise.resolve(cand);
+      return routeMix([o, cand.s, final], { signal: signal }).then(function (mix) {
+        cand.mix = mix;
+      }).catch(function () {
+        if (signal && signal.aborted) return;
+        cand.mix = { cityKm: 0, hwKm: 0, km: cand.straightExtra * 1.25, road: false };
+      }).then(function () { return cand; });
+    }, signal).then(function (done) {
+      if (seq !== state.seq || (signal && signal.aborted)) return;
+      done.forEach(function (cand) {
+        var m = cand.mix;
+        var routeFuel, extraKm;
+        if (m.road) {
+          routeFuel = m.cityKm * c.city / 100 + m.hwKm * c.hw / 100;
+          if (dest && direct && direct.road) {
+            routeFuel -= direct.cityKm * c.city / 100 + direct.hwKm * c.hw / 100;
+            extraKm = Math.max(0, m.km - direct.km);
+          } else if (dest) {
+            extraKm = Math.max(0, m.km - haversineKm(o.lat, o.lon, dest.lat, dest.lon) * 1.25);
+            routeFuel -= haversineKm(o.lat, o.lon, dest.lat, dest.lon) * 1.25 * c.mixed / 100;
+          } else extraKm = m.km;
+        } else {
+          extraKm = m.km;
+          routeFuel = extraKm * c.mixed / 100;
+        }
+        cand.extraKm = extraKm;
+        cand.tripFuel = Math.max(0, routeFuel) + 0.5;
+        cand.appliedCons = extraKm > 0.05 ? Math.max(0, routeFuel) / extraKm * 100 : c.mixed;
+        if (state.mode === "euros") {
+          cand.litresGot = Math.min(state.amount / cand.eff, c.tank);
+          cand.spent = cand.litresGot * cand.eff;
+          cand.net = cand.litresGot - cand.tripFuel;
+          cand.netPrice = cand.net > 0 ? cand.spent / cand.net : null;
+          cand.rankKey = -cand.net;
+        } else {
+          cand.litres = Math.min(state.amount, c.tank);
+          cand.total = cand.litres * cand.eff + cand.tripFuel * cand.eff;
+          cand.rankKey = cand.total;
+        }
+      });
+      done.sort(function (a, b) { return a.rankKey - b.rankKey; });
+      if (computeAbort === ctl) computeAbort = null;
+      render(done, nearest, direct);
+    });
+  });
+}
+
+function mapsUrl(cand) {
+  var o = state.origin, dest = state.destination, s = cand.s;
+  var fin = dest ? dest.lat + "," + dest.lon : o.lat + "," + o.lon;
+  return "https://www.google.com/maps/dir/?api=1&origin=" + o.lat + "," + o.lon +
+    "&destination=" + fin + "&waypoints=" + s.lat + "," + s.lon + "&travelmode=driving";
+}
+
+function routeDisplayMetrics(cand, direct) {
+  var o = state.origin, dest = state.destination;
+  var directEst = dest ? haversineKm(o.lat, o.lon, dest.lat, dest.lon) * 1.25 : 0;
+  var directHasRoad = !!(dest && direct && direct.road);
+  var directKm = dest ? (directHasRoad ? direct.km : directEst) : null;
+  var directText = dest
+    ? fmt(directKm, 2) + " km" + (directHasRoad ? "" : " (est.)")
+    : "— sin destino";
+  var totalIsEst = !cand.mix.road;
+  var totalKm = cand.mix.road ? cand.mix.km : (dest ? directKm + cand.extraKm : cand.mix.km);
+  var totalText = fmt(totalKm, 2) + " km" + (totalIsEst ? " (est.)" : "");
+  var extraIsEst = !cand.mix.road || (!!dest && !directHasRoad);
+  var extraText = fmt(cand.extraKm, 2) + " km" + (extraIsEst ? " (est.)" : "");
+  return {
+    totalText: totalText,
+    directText: directText,
+    extraText: extraText,
+    hasDest: !!dest
+  };
+}
+
+function currentPricesWhenText() {
+  return state.pricesFecha ? "Precios del " + state.pricesFecha + pricesAgeLabel(state.pricesFecha) : "";
+}
+
+function renderFeaturedAnswer(kind, payload) {
+  var box = $("featured-answer");
+  if (!box) return;
+  box.classList.remove("is-updating");
+  if (kind === "loading") {
+    box.innerHTML =
+      '<div class="answer-skeleton" aria-busy="true">' +
+      '<div class="answer-top"><p class="answer-kicker">Hoy te sale a cuenta</p><span class="skel-line skel-when"></span></div>' +
+      '<div class="skel-row"><div class="skel-col">' +
+      '<span class="skel-line skel-title"></span><span class="skel-line skel-sub"></span>' +
+      '</div><div class="skel-saving-wrap"><span class="skel-line skel-saving"></span><span class="skel-line skel-saving-sub"></span></div></div>' +
+      '<div class="skel-metrics">' +
+      '<div class="skel-metric-cell"><span class="skel-line skel-metric-val"></span><span class="skel-line skel-metric-lbl"></span></div>' +
+      '<div class="skel-metric-cell"><span class="skel-line skel-metric-val"></span><span class="skel-line skel-metric-lbl"></span></div>' +
+      '</div>' +
+      '<div class="skel-route-metrics">' +
+      '<div class="skel-rm-cell"><span class="skel-line skel-rm-lbl"></span><span class="skel-line skel-rm-val"></span></div>' +
+      '<div class="skel-rm-cell"><span class="skel-line skel-rm-lbl"></span><span class="skel-line skel-rm-val"></span></div>' +
+      '<div class="skel-rm-cell"><span class="skel-line skel-rm-lbl"></span><span class="skel-line skel-rm-val"></span></div>' +
+      '</div>' +
+      '<span class="skel-line skel-btn"></span></div>';
+    return;
+  }
+  if (kind === "empty" || kind === "error") {
+    box.innerHTML =
+      '<div class="answer-card answer-card--state' + (kind === "error" ? " is-error" : "") + '">' +
+      '<p class="answer-kicker">Hoy te sale a cuenta</p>' +
+      '<p class="answer-state-msg">' + esc(payload || "") + "</p></div>";
+    return;
+  }
+  var list = payload.list, nearest = payload.nearest, direct = payload.direct;
+  if (!list || !list.length) return;
+  var cand = list[0], s = cand.s;
+  var ref = list.filter(function (x) { return x === nearest; })[0] || list[0];
+  var hasDisc = !!(cand.disc && cand.disc.on && cand.disc.value !== 0);
+  var savingHtml;
+  if (cand !== ref && cand._savingBadge) {
+    savingHtml =
+      '<div class="answer-saving">' +
+      '<span class="answer-saving-val' + (cand._savingBadgeNeg ? " is-neg" : "") + '">' + esc(cand._savingBadge) + "</span>" +
+      '<span class="answer-saving-sub">frente a la más cercana</span></div>';
+  } else {
+    savingHtml =
+      '<div class="answer-saving is-ref">' +
+      '<span class="answer-saving-ref">Es la más cercana</span>' +
+      '<span class="answer-saving-sub">' +
+      (state.mode === "euros" ? "y además la que más compensa" : "y además la más barata en total") +
+      "</span></div>";
+  }
+  var secondVal = state.mode === "euros" ? fmt(cand.net, 2) + " l" : fmt(cand.total, 2) + " €";
+  var secondLbl = state.mode === "euros" ? "Netos tras el viaje" : "Coste total con viaje";
+  var rm = routeDisplayMetrics(cand, direct);
+  var whenText = currentPricesWhenText();
+  box.innerHTML =
+    '<div class="answer-card">' +
+    '<div class="answer-top">' +
+    '<p class="answer-kicker" id="answer-kicker">Hoy te sale a cuenta</p>' +
+    '<span class="answer-when" id="answer-when">' + esc(whenText) + "</span>" +
+    "</div>" +
+    '<div class="answer-hero">' +
+    '<div class="answer-head">' +
+    '<h2 class="answer-name">' + esc(titleCase(s.rotulo)) + "</h2>" +
+    '<p class="answer-place">' + esc(titleCase(s.municipio || s.direccion)) + "</p>" +
+    "</div>" +
+    savingHtml +
+    "</div>" +
+    '<div class="answer-metrics">' +
+    '<div class="answer-metric">' +
+    (hasDisc ? '<s class="answer-pump">' + fmt(cand.pump, 3) + " €/l</s>" : "") +
+    '<b>' + fmt(cand.eff, 3) + ' <small>€/l</small></b>' +
+    '<span>' + (hasDisc ? (cand.disc.value > 0 ? "Con descuento" : "Con recargo") : "Precio surtidor") + "</span>" +
+    "</div>" +
+    '<div class="answer-metric">' +
+    "<b>" + secondVal + "</b>" +
+    "<span>" + secondLbl + "</span>" +
+    "</div>" +
+    "</div>" +
+    '<div class="route-metrics answer-route-metrics">' +
+    '<div class="rm-item"><span>Ruta total</span><b>' + rm.totalText + "</b></div>" +
+    '<div class="rm-item"><span>Ruta directa</span><b' + (rm.hasDest ? "" : ' class="rm-none"') + ">" + rm.directText + "</b></div>" +
+    '<div class="rm-item"><span>Desvío extra</span><b>' + rm.extraText + "</b></div>" +
+    "</div>" +
+    '<div class="answer-actions">' +
+    '<button type="button" class="go answer-go" id="answer-go" aria-expanded="false" aria-controls="answer-nav">Cómo llegar</button>' +
+    "</div>" +
+    '<div class="nav-options answer-nav" id="answer-nav" hidden>' +
+    '<a class="nav-opt" href="' + mapsUrl(cand) + '" target="_blank" rel="noopener">Google Maps</a>' +
+    '<a class="nav-opt" href="https://waze.com/ul?ll=' + s.lat + "," + s.lon + '&navigate=yes" target="_blank" rel="noopener">Waze</a>' +
+    '<button type="button" class="nav-opt" data-copy="0">Copiar coordenadas</button>' +
+    '<button type="button" class="nav-opt" data-register="0">Registrar repostaje</button>' +
+    '<span class="coords">' + s.lat + ", " + s.lon + "</span>" +
+    "</div>" +
+    "</div>";
+}
+
+function render(list, nearest, direct) {
+  var c = car(), o = state.origin, dest = state.destination;
+  var ref = list.filter(function (x) { return x === nearest; })[0] || list[0];
+  var capped = state.mode === "euros" && list.some(function (x) { return state.amount / x.eff > c.tank; });
+  var warn = $("tank-warn");
+  if (capped) {
+    warn.hidden = false;
+    warn.textContent = "Ojo: con " + fmt(state.amount, 0) + " € en las más baratas comprarías más litros de los que caben en el depósito de " +
+      c.tank + " l. El cálculo se limita a " + c.tank + " l (solo gastas lo que cabe).";
+  } else warn.hidden = true;
+
+  $("status").innerHTML = "Desde <b>" + esc(o.label) + "</b>" +
+    (dest ? " hacia <b>" + esc(dest.label) + "</b> (solo cuenta el desvío" +
+      (direct && direct.road ? "; ruta directa " + fmt(direct.km, 2) + " km" : "") + ")"
+      : " (ida y vuelta)") +
+    " · " + (c.fuel === "diesel" ? "Diésel" : "Gasolina 95") + " · " +
+    (state.mode === "euros" ? fmt(state.amount, 0) + " €" : fmt(state.amount, 0) + " l") +
+    " · " + list.length + " gasolineras comparadas por carretera.";
+
+  var otherFuel = c.fuel === "diesel" ? "gasolina" : "diesel";
+  var otherFuelLabel = otherFuel === "diesel" ? "Diésel" : "Gasolina 95";
+
+  var html = list.map(function (cand, i) {
+    var s = cand.s, winner = i === 0;
+    var hasDisc = !!(cand.disc && cand.disc.on && cand.disc.value !== 0);
+
+    var otherPump = s[otherFuel];
+    var hasOther = typeof otherPump === "number" && isFinite(otherPump) && otherPump > 0;
+    var otherHtml;
+    if (hasOther) {
+      if (hasDisc) {
+        var otherEff = cand.disc.type === "percent"
+          ? otherPump * (1 - cand.disc.value / 100)
+          : otherPump - cand.disc.value / 100;
+        otherEff = Math.max(0.01, otherEff);
+        var otherLbl = otherFuelLabel + (cand.disc.value > 0 ? " (con descuento):" : " (con recargo):");
+        otherHtml = '<div class="other-fuel"' + (state.showOtherFuel ? "" : " hidden") + '>' +
+          '<span class="of-lbl">' + otherLbl + '</span>' +
+          '<span class="of-vals"><s class="of-pump">' + fmt(otherPump, 3) + ' €/l</s> ' +
+          '<b class="of-price">' + fmt(otherEff, 3) + ' €/l</b></span></div>';
+      } else {
+        otherHtml = '<div class="other-fuel"' + (state.showOtherFuel ? "" : " hidden") + '>' +
+          '<span class="of-lbl">' + otherFuelLabel + ' (sin descuento):</span>' +
+          '<span class="of-vals"><b class="of-price">' + fmt(otherPump, 3) + ' €/l</b></span></div>';
+      }
+    } else {
+      otherHtml = '<div class="other-fuel is-missing"' + (state.showOtherFuel ? "" : " hidden") + '>' +
+        '<span class="of-lbl">' + otherFuelLabel + ':</span>' +
+        '<span class="of-none">Sin dato</span></div>';
+    }
+
+    var stats, saving = "", savingBadge = "", savingBadgeNeg = false, savingBadgeRef = false;
+    if (state.mode === "euros") {
+      stats =
+        stat(fmt(cand.litresGot, 2) + " l", "te llevas") +
+        stat(fmt(cand.net, 2) + " l", "netos tras el viaje") +
+        stat(cand.netPrice ? fmt(cand.netPrice, 3) + " €/l" : "—", "precio neto real");
+      var diffL = cand.net - ref.net;
+      if (cand !== ref) {
+        if (diffL >= 0) {
+          saving = '<div class="saving">+' + fmt(diffL, 2) + " l netos (≈" + fmt(diffL * ref.eff, 2) + " €) frente a la más cercana</div>";
+          savingBadge = "+" + fmt(diffL * ref.eff, 2) + " €";
+        } else {
+          saving = '<div class="saving neg">' + fmt(diffL, 2) + " l netos frente a la más cercana</div>";
+          savingBadge = fmt(diffL * ref.eff, 2) + " €";
+          savingBadgeNeg = true;
+        }
+      } else if (!winner) {
+        saving = '<div class="mix">Es la más cercana a tu origen.</div>';
+        savingBadge = "Más cercana";
+        savingBadgeRef = true;
+      } else {
+        saving = '<div class="saving">Es la más cercana y además la que más compensa.</div>';
+        savingBadge = "Más cercana";
+        savingBadgeRef = true;
+      }
+    } else {
+      stats =
+        stat(fmt(cand.total, 2) + " €", "coste total con viaje") +
+        stat(fmt(cand.litres * cand.eff, 2) + " €", "solo el repostaje") +
+        stat(fmt(cand.tripFuel * cand.eff, 2) + " €", "combustible del viaje");
+      var diffE = ref.total - cand.total;
+      if (cand !== ref) {
+        if (diffE >= 0) {
+          saving = '<div class="saving">Ahorras ' + fmt(diffE, 2) + " € frente a la más cercana</div>";
+          savingBadge = "+" + fmt(diffE, 2) + " €";
+        } else {
+          saving = '<div class="saving neg">Te cuesta ' + fmt(-diffE, 2) + " € más que la más cercana</div>";
+          savingBadge = "−" + fmt(-diffE, 2) + " €";
+          savingBadgeNeg = true;
+        }
+      } else if (!winner) {
+        saving = '<div class="mix">Es la más cercana a tu origen.</div>';
+        savingBadge = "Más cercana";
+        savingBadgeRef = true;
+      } else {
+        saving = '<div class="saving">Es la más cercana y además la más barata en total.</div>';
+        savingBadge = "Más cercana";
+        savingBadgeRef = true;
+      }
+    }
+    cand._savingBadge = savingBadge;
+    cand._savingBadgeNeg = savingBadgeNeg;
+    cand._savingBadgeRef = savingBadgeRef;
+
+    var priceHtml = "";
+    if (hasDisc) {
+      priceHtml = '<span class="pump">' + fmt(cand.pump, 3) + ' €/l</span>' +
+        '<span class="price">' + fmt(cand.eff, 3) + ' <small>€/l</small></span>';
+    } else {
+      priceHtml = '<span class="price">' + fmt(cand.eff, 3) + ' <small>€/l</small></span>';
+    }
+    if (savingBadge) {
+      priceHtml += '<span class="price-saving' + (savingBadgeNeg ? " is-neg" : savingBadgeRef ? " is-ref" : "") + '">' + esc(savingBadge) + "</span>";
+    }
+    var tagsHtml = "";
+    if (winner || hasDisc) {
+      tagsHtml = '<div class="st-tags">' +
+        (winner ? '<span class="badge best">La que sale a cuenta</span>' : "") +
+        (hasDisc ? '<span class="badge">' + esc(cand.disc.label) + " " + (cand.disc.value > 0 ? "−" : "+") + fmt(Math.abs(cand.disc.value), 0) + (cand.disc.type === "percent" ? " %" : " cént/l") + "</span>" : "") +
+        "</div>";
+    }
+
+    var discLine = "";
+    if (cand.disc && cand.disc.on && cand.disc.value > 0 && cand.pump > cand.eff) {
+      var perLitre = cand.pump - cand.eff;
+      if (state.mode === "euros") {
+        var extraL = cand.litresGot - Math.min(state.amount / cand.pump, c.tank);
+        discLine = '<div class="mix disc-line">Con ' + esc(cand.disc.label) + ' ahorras <b>' +
+          fmt(cand.litresGot * perLitre, 2) + ' €</b> en esta echada y te llevas <b>' +
+          fmt(Math.max(0, extraL), 2) + ' l más</b> por los mismos ' + fmt(state.amount, 0) +
+          ' € que sin descuento (' + fmt(cand.pump, 3) + ' €/l en surtidor).</div>';
+      } else {
+        discLine = '<div class="mix disc-line">Con ' + esc(cand.disc.label) + ' ahorras <b>' +
+          fmt(cand.litres * perLitre, 2) + ' €</b> en esta echada: pagas ' +
+          fmt(cand.litres * cand.eff, 2) + ' € en vez de ' + fmt(cand.litres * cand.pump, 2) +
+          ' € sin descuento.</div>';
+      }
+    }
+
+    var rm = routeDisplayMetrics(cand, direct);
+    var routeMetricsHtml =
+      '<div class="route-metrics">' +
+      '<div class="rm-item"><span>Ruta total</span><b>' + rm.totalText + "</b></div>" +
+      '<div class="rm-item"><span>Ruta directa</span><b' + (rm.hasDest ? "" : ' class="rm-none"') + ">" + rm.directText + "</b></div>" +
+      '<div class="rm-item"><span>Desvío extra</span><b>' + rm.extraText + "</b></div>" +
+      "</div>";
+
+    var mixLine;
+    if (cand.mix.road) {
+      mixLine = fmt(cand.mix.cityKm, 2) + " km ciudad · " + fmt(cand.mix.hwKm, 2) + " km autovía · " +
+        "consumo aplicado <b>" + fmt(cand.appliedCons, 2) + " l/100 km</b> · viaje <b>" + fmt(cand.tripFuel, 2) + " l</b> (con 0,5 l de margen)";
+    } else {
+      mixLine = "Distancia estimada en línea recta · consumo aplicado <b>" + fmt(cand.appliedCons, 2) +
+        " l/100 km</b> · viaje <b>" + fmt(cand.tripFuel, 2) + " l</b> (con 0,5 l de margen)";
+    }
+
+    var zoneLabel = titleCase(s.municipio || s.direccion);
+    return '<article class="station' + (winner ? " winner" : "") + '" data-idx="' + i + '" tabindex="-1">' +
+      '<button type="button" class="st-row-btn" data-toggle-station="' + i + '" aria-expanded="false" aria-controls="st-detail-' + i + '">' +
+      '<span class="rank">' + (i + 1) + "</span>" +
+      '<span class="st-main"><span class="st-name">' + esc(titleCase(s.rotulo)) + "</span>" +
+      '<span class="st-zone">' + esc(zoneLabel) + "</span></span>" +
+      '<span class="pricebox">' + priceHtml + "</span>" +
+      '<span class="st-chevron" aria-hidden="true"></span>' +
+      "</button>" +
+      '<div class="st-detail" id="st-detail-' + i + '" hidden>' +
+      '<div class="st-addr">' + esc(titleCase(s.direccion)) + (s.municipio ? " · " + esc(titleCase(s.municipio)) : "") +
+      (s.horario ? "<br>" + esc(s.horario) : "") + "</div>" +
+      tagsHtml +
+      otherHtml +
+      '<div class="stats">' + stats + "</div>" +
+      saving + discLine +
+      routeMetricsHtml +
+      '<div class="mix">' + mixLine + "</div>" +
+      '<div class="actions">' +
+      '<button type="button" class="map-btn" data-map="' + i + '" aria-expanded="false">Ver ruta en mapa</button>' +
+      '<button type="button" class="map-btn" data-history="' + i + '">Precio histórico</button>' +
+      '<button type="button" class="go" data-go="' + i + '" aria-expanded="false">¿Quieres ir?</button>' +
+      "</div>" +
+      '<div class="nav-options" hidden>' +
+      '<a class="nav-opt" href="' + mapsUrl(cand) + '" target="_blank" rel="noopener">Google Maps</a>' +
+      '<a class="nav-opt" href="https://waze.com/ul?ll=' + s.lat + "," + s.lon + '&navigate=yes" target="_blank" rel="noopener">Waze</a>' +
+      '<button type="button" class="nav-opt" data-copy="' + i + '">Copiar coordenadas</button>' +
+      '<button type="button" class="nav-opt" data-register="' + i + '">Registrar repostaje</button>' +
+      '<span class="coords">' + s.lat + ", " + s.lon + "</span>" +
+      "</div>" +
+      '<div class="mapwrap" hidden><div class="route-map"></div>' +
+      '<div class="map-legend">' +
+      '<span><span class="sw city"></span>Ciudad · ' + fmt(cand.mix.cityKm, 2) + " km · " + fmt(c.city, 2) + " l/100 km</span>" +
+      '<span><span class="sw hw"></span>Autovía / carretera rápida · ' + fmt(cand.mix.hwKm, 2) + " km · " + fmt(c.hw, 2) + " l/100 km</span>" +
+      "</div></div>" +
+      "</div>" +
+      "</article>";
+  }).join("");
+  state.lastList = list;
+  $("results").innerHTML = html;
+  renderFeaturedAnswer("ready", { list: list, nearest: nearest, direct: direct });
+  applyStationFilter();
+  function stat(b, span) { return '<div class="stat"><b>' + b + "</b><span>" + span + "</span></div>"; }
+}
+export function titleCase(s) {
+  s = String(s || "").trim();
+  if (s === s.toUpperCase() && s.length > 3) {
+    return s.toLowerCase().replace(/(^|[\s·\-\/])([a-záéíóúñ])/g, function (m, a, b) { return a + b.toUpperCase(); });
+  }
+  return s;
+}
+
+function refreshRouteMap(box) {
+  if (!box || !box._map) return;
+  box._map.invalidateSize();
+  if (box._needsFit && box._bounds && box.offsetWidth > 0 && box.offsetHeight > 0) {
+    box._needsFit = false;
+    box._map.fitBounds(box._bounds, { padding: [24, 24] });
+  }
+}
+
+function toggleRouteMap(btn) {
+  var cand = state.lastList[Number(btn.getAttribute("data-map"))];
+  if (!cand) return;
+  var wrap = btn.closest(".station").querySelector(".mapwrap");
+  if (!wrap.hidden) {
+    wrap.hidden = true;
+    btn.setAttribute("aria-expanded", "false");
+    btn.textContent = "Ver ruta en mapa";
+    return;
+  }
+  wrap.hidden = false;
+  btn.setAttribute("aria-expanded", "true");
+  btn.textContent = "Ocultar mapa";
+  var box = wrap.querySelector(".route-map");
+  if (box._map) { refreshRouteMap(box); return; }
+  if (box._loading) return;
+  box._loading = true;
+  box.innerHTML = '<div class="loading"><span class="spin"></span>Cargando la ruta…</div>';
+  var o = state.origin, dest = state.destination, final = dest || o;
+  loadLeaflet().then(function (L) {
+    return routeSegments([o, cand.s, final]).then(function (segments) {
+      box._loading = false;
+      if (box._map) return;
+      box.innerHTML = "";
+      var map = L.map(box, { scrollWheelZoom: false });
+      box._map = map;
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+      }).addTo(map);
+      var bounds = [];
+      segments.forEach(function (seg) {
+        L.polyline(seg.latlngs, {
+          color: seg.kind === "hw" ? "#0c7a4d" : "#d97706",
+          weight: 6, opacity: 0.9
+        }).addTo(map);
+        bounds = bounds.concat(seg.latlngs);
+      });
+      L.circleMarker([o.lat, o.lon], { radius: 8, color: "#1d4ed8", weight: 3, fillColor: "#fff", fillOpacity: 1 })
+        .addTo(map).bindTooltip("Origen: " + o.label);
+      L.circleMarker([cand.s.lat, cand.s.lon], { radius: 9, color: "#0c7a4d", weight: 3, fillColor: "#0c7a4d", fillOpacity: 0.9 })
+        .addTo(map).bindTooltip(titleCase(cand.s.rotulo));
+      if (dest) {
+        L.circleMarker([dest.lat, dest.lon], { radius: 8, color: "#7c3aed", weight: 3, fillColor: "#fff", fillOpacity: 1 })
+          .addTo(map).bindTooltip("Destino: " + dest.label);
+      }
+      box._bounds = bounds;
+      box._needsFit = box.offsetWidth === 0 || box.offsetHeight === 0;
+      map.fitBounds(bounds, { padding: [24, 24] });
+    }).catch(function () {
+      box._loading = false;
+      box.innerHTML = '<div class="empty">No se ha podido cargar la ruta ahora mismo. Usa «¿Quieres ir?».</div>';
+    });
+  }, function () {
+    box._loading = false;
+    box.innerHTML = '<div class="empty">No se ha podido cargar el mapa. Usa «¿Quieres ir?».</div>';
+  }).catch(function () {
+    box._loading = false;
+    box.innerHTML = '<div class="empty">No se ha podido cargar el mapa. Usa «¿Quieres ir?».</div>';
+  });
+}
+
+/* ---------- Mapa general del ranking ---------- */
+var overviewMap = null;
+var overviewLayer = null;
+var overviewBounds = null;
+var overviewNeedsFit = false;
+var overviewLastIdxs = null;
+var overviewLeaflet = null;
+var overviewLoading = false;
+var focusCardTimer = null;
+
+function isCoarsePointer() {
+  return !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+}
+
+function isOverviewBoxHidden(box) {
+  return !box || (typeof box.closest === "function" && !!box.closest("[hidden]"));
+}
+
+function ensureOverviewMap(L) {
+  var box = $("ranking-map");
+  if (!box) return null;
+  if (!L) {
+    box.innerHTML = '<div class="map-fallback">' + esc(trText("El mapa no está disponible en este momento.")) + "</div>";
+    return null;
+  }
+  if (overviewMap) return overviewMap;
+  box.innerHTML = "";
+  var lat = isFinite(state.origin.lat) ? state.origin.lat : HOME.lat;
+  var lon = isFinite(state.origin.lon) ? state.origin.lon : HOME.lon;
+  overviewMap = L.map(box, {
+    scrollWheelZoom: false,
+    dragging: !isCoarsePointer(),
+    touchZoom: true,
+    tap: false
+  }).setView([lat, lon], 13);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'
+  }).addTo(overviewMap);
+  overviewLayer = L.layerGroup().addTo(overviewMap);
+  overviewMap.on("zoomend moveend", function () {
+    requestAnimationFrame(layoutOverviewBadges);
+  });
+  return overviewMap;
+}
+
+function layoutOverviewBadges() {
+  var box = $("ranking-map");
+  if (!box || box.offsetWidth === 0 || box.offsetHeight === 0) return;
+  var pins = Array.prototype.slice.call(box.querySelectorAll(".map-pin--top"));
+  if (!pins.length) return;
+  pins.sort(function (a, b) {
+    return Number(a.getAttribute("data-badge-pos")) - Number(b.getAttribute("data-badge-pos"));
+  });
+  var mapRect = box.getBoundingClientRect();
+  var occupied = [];
+  pins.forEach(function (pin) {
+    var head = pin.querySelector(".map-pin-head");
+    if (!head) return;
+    var r = head.getBoundingClientRect();
+    occupied.push({ owner: pin, left: r.left - 1, top: r.top - 1, right: r.right + 1, bottom: r.bottom + 6 });
+  });
+  var dirs = ["right", "left", "top", "bottom"];
+  function setDir(el, dir) {
+    for (var i = 0; i < dirs.length; i++) el.classList.remove("map-pin-badge--" + dirs[i]);
+    if (dir) el.classList.add("map-pin-badge--" + dir);
+  }
+  function intersects(a, b) {
+    return !(a.right + 1 <= b.left || a.left - 1 >= b.right || a.bottom + 1 <= b.top || a.top - 1 >= b.bottom);
+  }
+  pins.forEach(function (pin) {
+    var badge = pin.querySelector(".map-pin-badge");
+    if (!badge) return;
+    badge.hidden = false;
+    if (window.getComputedStyle && window.getComputedStyle(badge).display === "none") return;
+    var bestDir = null, bestOob = Infinity;
+    for (var d = 0; d < dirs.length; d++) {
+      var dir = dirs[d];
+      setDir(badge, dir);
+      var br = badge.getBoundingClientRect();
+      if (br.width === 0 || br.height === 0) continue;
+      var hit = false;
+      for (var p = 0; p < occupied.length; p++) {
+        if (occupied[p].owner === pin) continue;
+        if (intersects(br, occupied[p])) { hit = true; break; }
+      }
+      if (hit) continue;
+      var oob = 0;
+      if (br.left < mapRect.left + 4) oob += mapRect.left + 4 - br.left;
+      if (br.top < mapRect.top + 4) oob += mapRect.top + 4 - br.top;
+      if (br.right > mapRect.right - 4) oob += br.right - (mapRect.right - 4);
+      if (br.bottom > mapRect.bottom - 4) oob += br.bottom - (mapRect.bottom - 4);
+      if (oob < bestOob) { bestOob = oob; bestDir = dir; }
+    }
+    if (bestDir) {
+      setDir(badge, bestDir);
+      badge.hidden = false;
+      var fr = badge.getBoundingClientRect();
+      occupied.push({ owner: null, left: fr.left - 1, top: fr.top - 1, right: fr.right + 1, bottom: fr.bottom + 1 });
+    } else {
+      badge.hidden = true;
+    }
+  });
+}
+
+function setStationOpen(card, open) {
+  if (!card) return;
+  var detail = card.querySelector(".st-detail");
+  var btn = card.querySelector("[data-toggle-station]");
+  if (!detail || !btn) return;
+  detail.hidden = !open;
+  btn.setAttribute("aria-expanded", String(open));
+  card.classList.toggle("is-open", open);
+  if (open) {
+    var rm = card.querySelector(".route-map");
+    if (rm && rm._map) refreshRouteMap(rm);
+  }
+}
+
+function focusStationCard(idx) {
+  var results = $("results");
+  if (!results) return;
+  var card = results.querySelector('.station[data-idx="' + idx + '"]');
+  if (!card || card.hidden) return;
+  setStationOpen(card, true);
+  Array.prototype.forEach.call(results.querySelectorAll(".station.is-focused"), function (el) {
+    el.classList.remove("is-focused");
+  });
+  card.classList.add("is-focused");
+  clearTimeout(focusCardTimer);
+  focusCardTimer = setTimeout(function () { card.classList.remove("is-focused"); }, 2400);
+  var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  card.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
+  try { card.focus({ preventScroll: true }); } catch (e) { card.focus(); }
+}
+
+function renderOverviewMap(L) {
+  var legDest = $("legend-dest");
+  if (legDest) legDest.hidden = !state.destination;
+  var meta = $("map-meta");
+  var map = ensureOverviewMap(L);
+  if (!map || !overviewLayer) {
+    if (meta) meta.textContent = trText("Ordenadas por ahorro neto");
+    return;
+  }
+  var idxs = Array.isArray(overviewLastIdxs) ? overviewLastIdxs : [];
+  overviewLayer.clearLayers();
+  var fitBoundsPts = [];
+  var o = state.origin;
+  if (o && isFinite(o.lat) && isFinite(o.lon)) {
+    L.marker([o.lat, o.lon], {
+      icon: L.divIcon({
+        className: "map-point-wrap",
+        html: '<span class="map-origin-dot" aria-hidden="true"></span>',
+        iconSize: [20, 20],
+        iconAnchor: [10, 10]
+      }),
+      keyboard: false,
+      zIndexOffset: 1500
+    }).addTo(overviewLayer).bindTooltip(trText("Tu origen") + ": " + o.label);
+    fitBoundsPts.push([o.lat, o.lon]);
+  }
+  var dest = state.destination;
+  if (dest && isFinite(dest.lat) && isFinite(dest.lon)) {
+    L.marker([dest.lat, dest.lon], {
+      icon: L.divIcon({
+        className: "map-point-wrap",
+        html: '<span class="map-dest-dot" aria-hidden="true"></span>',
+        iconSize: [18, 18],
+        iconAnchor: [9, 9]
+      }),
+      keyboard: false,
+      zIndexOffset: 1490
+    }).addTo(overviewLayer).bindTooltip(trText("Tu destino") + ": " + dest.label);
+    fitBoundsPts.push([dest.lat, dest.lon]);
+  }
+  var items = [];
+  for (var pos = 0; pos < idxs.length; pos++) {
+    var idx = idxs[pos];
+    var cand = state.lastList[idx];
+    if (!cand || !cand.s || !isFinite(cand.s.lat) || !isFinite(cand.s.lon)) continue;
+    items.push({ pos: items.length, idx: idx, cand: cand, s: cand.s });
+    if (items.length <= 5) fitBoundsPts.push([cand.s.lat, cand.s.lon]);
+  }
+
+  var box = $("ranking-map");
+  var visibleBox = box && box.offsetWidth > 0 && box.offsetHeight > 0;
+  if (fitBoundsPts.length >= 2) {
+    overviewBounds = L.latLngBounds(fitBoundsPts);
+    overviewNeedsFit = !visibleBox;
+    if (visibleBox) map.fitBounds(overviewBounds, { padding: [52, 52], maxZoom: 15, animate: false });
+  } else if (fitBoundsPts.length === 1) {
+    overviewBounds = null;
+    overviewNeedsFit = false;
+    map.setView(fitBoundsPts[0], 13, { animate: false });
+  } else {
+    overviewBounds = null;
+    overviewNeedsFit = false;
+    map.setView([HOME.lat, HOME.lon], 13, { animate: false });
+  }
+
+  items.forEach(function (it) {
+    var idx = it.idx, cand = it.cand, s = it.s, pos = it.pos;
+    var rankNum = idx + 1;
+    var isTop = pos < 5;
+    var badgeText = cand._savingBadge || "";
+    var showBadge = isTop && !!badgeText;
+    var badgeCls = "map-pin-badge map-pin-badge--right" +
+      (pos >= 3 ? " map-pin-badge--desktop" : "") +
+      (cand._savingBadgeNeg ? " is-neg" : cand._savingBadgeRef ? " is-ref" : "");
+    var labelParts = [
+      trText("Puesto " + rankNum + ": ") + titleCase(s.rotulo),
+      fmt(cand.eff, 3) + " €/l"
+    ];
+    if (badgeText) labelParts.push(trText(badgeText));
+    var ariaLbl = labelParts.join(" · ");
+    var pinCls = "map-pin" +
+      (isTop ? " map-pin--top" : " map-pin--secondary") +
+      (rankNum === 1 ? " is-winner" : "") +
+      (showBadge ? " has-badge" : "");
+    var pinHtml =
+      '<button type="button" class="' + pinCls + '" data-pin-idx="' + idx +
+      '"' + (isTop ? ' data-badge-pos="' + pos + '"' : "") +
+      ' aria-label="' + esc(ariaLbl) + '" title="' + esc(ariaLbl) + '">' +
+      '<span class="map-pin-head">' + rankNum + "</span>" +
+      (showBadge ? '<span class="' + badgeCls + '" aria-hidden="true">' + esc(trText(badgeText)) + "</span>" : "") +
+      "</button>";
+    var zIndex = isTop ? (2500 - pos * 100) : (100 + Math.max(0, state.lastList.length - idx));
+    L.marker([s.lat, s.lon], {
+      icon: L.divIcon({
+        className: "map-pin-wrap",
+        html: pinHtml,
+        iconSize: [44, 44],
+        iconAnchor: isTop ? [22, 34] : [22, 22]
+      }),
+      keyboard: false,
+      zIndexOffset: zIndex
+    }).addTo(overviewLayer);
+  });
+
+  if (meta) {
+    meta.textContent = items.length > 0 ? trText(items.length + " en el mapa") : trText("Sin gasolineras que mostrar en el mapa.");
+  }
+  requestAnimationFrame(layoutOverviewBadges);
+}
+
+function updateOverviewMap(visibleIdxs) {
+  overviewLastIdxs = Array.isArray(visibleIdxs) ? visibleIdxs : [];
+  var legDest = $("legend-dest");
+  if (legDest) legDest.hidden = !state.destination;
+  var box = $("ranking-map");
+  if (!box) return;
+  if (overviewLeaflet) {
+    renderOverviewMap(overviewLeaflet);
+    return;
+  }
+  if (isOverviewBoxHidden(box)) return;
+  if (overviewLoading) return;
+  overviewLoading = true;
+  loadLeaflet().then(function (L) {
+    overviewLoading = false;
+    overviewLeaflet = L;
+    renderOverviewMap(L);
+  }).catch(function () {
+    overviewLoading = false;
+    box.innerHTML = '<div class="map-fallback">' + esc(trText("El mapa no está disponible en este momento.")) + "</div>";
+    var meta = $("map-meta");
+    if (meta) meta.textContent = trText("Ordenadas por ahorro neto");
+  });
+}
+
+export function refreshAllMaps() {
+  var box = $("ranking-map");
+  if (!overviewMap && overviewLastIdxs !== null && box && !isOverviewBoxHidden(box)) {
+    updateOverviewMap(overviewLastIdxs);
+  }
+  if (overviewMap && box && box.offsetWidth > 0 && box.offsetHeight > 0) {
+    overviewMap.invalidateSize();
+    if (overviewNeedsFit && overviewBounds) {
+      overviewNeedsFit = false;
+      overviewMap.fitBounds(overviewBounds, { padding: [52, 52], maxZoom: 15, animate: false });
+    }
+    requestAnimationFrame(layoutOverviewBadges);
+  }
+  var results = $("results");
+  if (results) {
+    Array.prototype.forEach.call(results.querySelectorAll(".route-map"), function (rb) {
+      if (rb._map && rb.offsetWidth > 0 && rb.offsetHeight > 0) refreshRouteMap(rb);
+    });
+  }
+}
+
+/* ---------- Controles desplegables, línea resumen y mapa responsivo ---------- */
+var desktopMapMql = (typeof window !== "undefined" && window.matchMedia)
+  ? window.matchMedia("(min-width: 1000px)") : null;
+var mobileMapOpen = false;
+
+function isDesktopViewport() {
+  return desktopMapMql ? desktopMapMql.matches : (typeof window !== "undefined" && window.innerWidth >= 1000);
+}
+
+function setControlsOpen(open) {
+  var drawer = $("controls-drawer");
+  var btn = $("controls-toggle");
+  if (!drawer || !btn) return;
+  drawer.hidden = !open;
+  btn.setAttribute("aria-expanded", String(open));
+  btn.textContent = open ? "Cerrar" : "Editar";
+}
+
+export function openControls(scroll) {
+  setControlsOpen(true);
+  if (scroll) {
+    var el = document.querySelector(".summary-block");
+    if (el && el.scrollIntoView) {
+      var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      el.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+    }
+  }
+}
+
+function updateSummaryLine() {
+  var c = car();
+  var sumCar = $("sum-car");
+  var sumFuel = $("sum-fuel");
+  var sumAmount = $("sum-amount");
+  var sumRadius = $("sum-radius");
+  var sumRoute = $("sum-route");
+  if (sumCar) sumCar.textContent = c.name;
+  if (sumFuel) sumFuel.textContent = c.fuel === "diesel" ? "Diésel" : "Gasolina 95";
+  if (sumAmount) sumAmount.textContent = state.mode === "euros" ? fmt(state.amount, 0) + " €" : fmt(state.amount, 0) + " l";
+  if (sumRadius) sumRadius.textContent = state.radiusKm + " km";
+  if (sumRoute) {
+    sumRoute.textContent = state.destination
+      ? state.origin.label + " → " + state.destination.label
+      : state.origin.label;
+  }
+}
+
+function syncResponsiveMap() {
+  var panel = $("ranking-map-panel");
+  var btn = $("map-toggle");
+  var lbl = $("map-toggle-label");
+  if (!panel) return;
+  if (isDesktopViewport()) {
+    panel.hidden = false;
+    if (btn) btn.setAttribute("aria-expanded", "true");
+    refreshAllMaps();
+  } else {
+    panel.hidden = !mobileMapOpen;
+    if (btn) btn.setAttribute("aria-expanded", String(mobileMapOpen));
+    if (lbl) lbl.textContent = mobileMapOpen ? "Ocultar mapa" : "Ver mapa";
+    if (mobileMapOpen) refreshAllMaps();
+  }
+}
+
+function copyStationCoords(copyBtn, idx) {
+  var cand = state.lastList[idx];
+  if (!cand) return;
+  var text = cand.s.lat + ", " + cand.s.lon;
+  function done() {
+    copyBtn.textContent = "Copiado ✓";
+    setTimeout(function () { copyBtn.textContent = "Copiar coordenadas"; }, 2500);
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(done, function () { copyBtn.textContent = text; });
+  } else {
+    var ta = document.createElement("textarea");
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); done(); }
+    catch (err) { copyBtn.textContent = text; }
+    document.body.removeChild(ta);
+  }
+}
+
+/* ---------- Interfaz ---------- */
+var debounceT = null;
+function schedule() {
+  if (!startupOriginDone) return;
+  clearTimeout(debounceT);
+  debounceT = setTimeout(compute, 250);
+}
+
+function renderCars() {
+  $("cars").innerHTML = state.cars.map(function (c, i) {
+    return '<button type="button" class="car' + (c.custom ? " custom" : "") + '" data-i="' + i + '" aria-pressed="' + (i === state.carIdx) + '">' +
+      '<span class="nm">' + esc(c.name) + (c.custom ? " ✎" : "") + '</span>' +
+      '<span class="meta">' + (c.custom ? "Pon tu combustible y tus consumos" :
+        (c.fuel === "diesel" ? "Diésel" : "Gasolina 95") + " · " + fmt(c.mixed, 1) + " l/100 km · depósito " + c.tank + " l") + "</span></button>";
+  }).join("");
+  Array.prototype.forEach.call($("cars").children, function (btn) {
+    btn.addEventListener("click", function () {
+      state.carIdx = Number(btn.getAttribute("data-i"));
+      saveCars(false);
+      syncCarEdit(); renderCars(); syncMyCar(); syncAmount(); schedule();
+    });
+  });
+  var c = car();
+  $("car-hint").textContent = c.custom
+    ? "Tu coche: " + (c.fuel === "diesel" ? "diésel" : "gasolina 95") + " · urbano " + fmt(c.city, 2) +
+      " · autovía " + fmt(c.hw, 2) + " · mixto " + fmt(c.mixed, 1) + " l/100 km (media) · depósito " + c.tank + " l."
+    : "Combustible automático según el coche: " + (c.fuel === "diesel" ? "diésel" : "gasolina 95") +
+      ". Consumo ciudad " + fmt(c.city, 2) + " · autovía " + fmt(c.hw, 2) + " · mixto " + fmt(c.mixed, 1) +
+      " l/100 km. ¿No es el tuyo? Toca «Mi coche» y pon tus consumos.";
+  updateSummaryLine();
+}
+function syncMyCar() {
+  var c = car(), mine = !!c.custom;
+  $("my-car").hidden = !mine;
+  $("car-actions").hidden = mine;
+  if (mine) $("car-edit").hidden = true;
+  if (!mine) return;
+  $("mc-fuel-diesel").setAttribute("aria-pressed", c.fuel === "diesel");
+  $("mc-fuel-gasolina").setAttribute("aria-pressed", c.fuel === "gasolina");
+  if (document.activeElement !== $("mc-city")) $("mc-city").value = c.city;
+  if (document.activeElement !== $("mc-hw")) $("mc-hw").value = c.hw;
+  if (document.activeElement !== $("mc-tank")) $("mc-tank").value = c.tank;
+  $("mc-mixed").textContent = fmt(c.mixed, 1) + " l/100 km";
+}
+function syncCarEdit() {
+  var c = car();
+  $("ce-name").value = c.name; $("ce-fuel").value = c.fuel;
+  $("ce-city").value = c.city; $("ce-hw").value = c.hw;
+  $("ce-mixed").value = c.mixed; $("ce-tank").value = c.tank;
+}
+function syncAmount() {
+  var c = car(), range = $("amount-range"), input = $("amount");
+  if (state.mode === "litros") {
+    range.max = c.tank; range.min = 0;
+    if (state.amount > c.tank) state.amount = c.tank;
+    $("amount-hint").textContent = "Como en el surtidor: +5, +10 y +50 se van sumando. También puedes escribir los litros a mano; máximo el depósito: " + c.tank + " l.";
+  } else {
+    range.max = 200; range.min = 0;
+    $("amount-hint").textContent = "Como en el surtidor: +5, +10 y +50 se van sumando (50 + 10 = 60 €). También puedes escribir los euros a mano. Si compraran más litros de los que caben (" + c.tank + " l), se limita al depósito.";
+  }
+  if (document.activeElement !== input) input.value = state.amount;
+  range.value = Math.min(Number(range.max), Math.max(Number(range.min), state.amount));
+  var unit = state.mode === "euros" ? " €" : " l";
+  Array.prototype.forEach.call(document.querySelectorAll(".preset[data-add]"), function (btn) {
+    btn.textContent = "+" + btn.getAttribute("data-add") + unit;
+  });
+  $("mode-euros").setAttribute("aria-pressed", state.mode === "euros");
+  $("mode-litros").setAttribute("aria-pressed", state.mode === "litros");
+  updateSummaryLine();
+}
+function renderDiscounts() {
+  $("discounts").innerHTML = state.discounts.map(function (d, i) {
+    return '<div class="disc"><div class="lbl"><label><input type="checkbox" data-on="' + i + '"' +
+      (d.on ? " checked" : "") + "> <b>" + esc(d.label) + "</b></label><small>" + esc(d.note) + "</small></div>" +
+      '<span class="disc-val"><input type="number" step="0.5" min="-30" max="60" value="' + d.value + '" data-i="' + i +
+      '" aria-label="Descuento ' + esc(d.label) + '"> ' + (d.type === "percent" ? "%" : "cént/l") + "</span></div>";
+  }).join("");
+  Array.prototype.forEach.call($("discounts").querySelectorAll("input[data-i]"), function (inp) {
+    inp.addEventListener("input", function () {
+      var v = parseFloat(inp.value);
+      var d = state.discounts[Number(inp.getAttribute("data-i"))];
+      d.value = isFinite(v) ? v : 0;
+      saveDiscountChange(d, "value");
+      schedule();
+    });
+  });
+  Array.prototype.forEach.call($("discounts").querySelectorAll("input[data-on]"), function (inp) {
+    inp.addEventListener("change", function () {
+      var d = state.discounts[Number(inp.getAttribute("data-on"))];
+      d.on = inp.checked;
+      saveDiscountChange(d, "on");
+      schedule();
+    });
+  });
+}
+function routeHint() {
+  var o = state.origin, d = state.destination;
+  $("route-hint").textContent = d
+    ? "Origen: " + o.label + " → destino: " + d.label + ". Solo cuenta el desvío frente a ir directo."
+    : "Origen: " + o.label + ". Sin destino: ida y vuelta desde ese punto exacto.";
+  updateSummaryLine();
+}
+
+/* Ciudad de la cabecera (reverse geocoding con Nominatim, caché persistente) */
+var cityCache = Object.create(null);
+var cityCacheLoaded = false;
+var cityTried = Object.create(null);
+var cityInflight = Object.create(null);
+var cityReqSeq = 0;
+
+function ensureCityCache() {
+  if (cityCacheLoaded) return cityCache;
+  cityCacheLoaded = true;
+  var raw = safeStorage("localStorage", "get", CITY_CACHE_KEY);
+  if (raw) {
+    try {
+      var parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        var now = Date.now();
+        Object.keys(parsed).forEach(function (k) {
+          var item = parsed[k];
+          if (item && typeof item === "object" && typeof item.name === "string" &&
+              typeof item.t === "number" && isFinite(item.t) && now - item.t <= CITY_TTL_MS) {
+            cityCache[k] = { name: item.name, t: item.t };
+          }
+        });
+      }
+    } catch (e) {}
+  }
+  var homeKey = HOME.lat.toFixed(3) + "," + HOME.lon.toFixed(3);
+  if (!cityCache[homeKey]) cityCache[homeKey] = { name: "Zaragoza", t: Date.now() };
+  return cityCache;
+}
+
+function saveCityCache() {
+  var keys = Object.keys(cityCache);
+  if (keys.length > CITY_MAX_ENTRIES) {
+    keys.sort(function (a, b) { return cityCache[a].t - cityCache[b].t; });
+    for (var i = 0; i < keys.length - CITY_MAX_ENTRIES; i++) {
+      delete cityCache[keys[i]];
+    }
+  }
+  try {
+    safeStorage("localStorage", "set", CITY_CACHE_KEY, JSON.stringify(cityCache));
+  } catch (e) {}
+}
+
+function setMastheadCity(name) {
+  var el = $("masthead-city");
+  if (!el) return;
+  var text = name || trText("Tu zona");
+  el.textContent = text;
+  el.title = text;
+}
+
+function updateMastheadCity() {
+  var o = state.origin;
+  var seq = ++cityReqSeq;
+  if (!o || !isFinite(o.lat) || !isFinite(o.lon)) {
+    setMastheadCity(trText("Tu zona"));
+    return;
+  }
+  ensureCityCache();
+  var rLat = Number(o.lat).toFixed(3);
+  var rLon = Number(o.lon).toFixed(3);
+  var key = rLat + "," + rLon;
+  var cached = cityCache[key];
+  if (cached && Date.now() - cached.t <= CITY_TTL_MS) {
+    setMastheadCity(cached.name || trText("Tu zona"));
+    return;
+  }
+  if (cityTried[key] && !cityInflight[key]) {
+    setMastheadCity(trText("Tu zona"));
+    return;
+  }
+  setMastheadCity(trText("Tu zona"));
+  if (!cityInflight[key]) {
+    cityTried[key] = true;
+    var url = "https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&accept-language=es&lat=" +
+      encodeURIComponent(rLat) + "&lon=" + encodeURIComponent(rLon);
+    cityInflight[key] = fetchJson(url, 10000).then(function (data) {
+      var addr = data && data.address;
+      var name = addr && (addr.city || addr.town || addr.village || addr.municipality) || "";
+      name = String(name).trim();
+      if (name) {
+        cityCache[key] = { name: name, t: Date.now() };
+        saveCityCache();
+      }
+      return name;
+    }).catch(function () {
+      return "";
+    }).then(function (name) {
+      delete cityInflight[key];
+      return name;
+    });
+  }
+  cityInflight[key].then(function (name) {
+    if (seq !== cityReqSeq) return;
+    setMastheadCity(name || trText("Tu zona"));
+  });
+}
+
+/* Buscador de lugares (Nominatim: solo al pulsar Intro o el botón de buscar) */
+function wirePlace(inputId, searchBtnId, suggestId, onPick) {
+  var input = $(inputId), btn = $(searchBtnId), box = $(suggestId);
+  var searchAbort = null;
+  var searchSeq = 0;
+
+  function cancelSearch() {
+    searchSeq++;
+    if (searchAbort) {
+      try { searchAbort.abort(); } catch (e) {}
+      searchAbort = null;
+    }
+    if (btn) btn.removeAttribute("aria-busy");
+    box.hidden = true;
+  }
+
+  function runSearch() {
+    var q = input.value.trim();
+    if (q.length < 2) {
+      cancelSearch();
+      return;
+    }
+    if (searchAbort) {
+      try { searchAbort.abort(); } catch (e) {}
+      searchAbort = null;
+    }
+    var seq = ++searchSeq;
+    var ctl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+    searchAbort = ctl;
+    if (btn) btn.setAttribute("aria-busy", "true");
+    var url = "https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=es&limit=6&q=" + encodeURIComponent(q);
+    fetchJson(url, 12000, ctl ? ctl.signal : null).then(function (res) {
+      if (seq !== searchSeq) return;
+      if (btn) btn.removeAttribute("aria-busy");
+      if (!Array.isArray(res) || !res.length) {
+        box.innerHTML = '<div class="suggest-empty">' + esc(trText("Sin resultados")) + "</div>";
+        box.hidden = false;
+        return;
+      }
+      box.innerHTML = res.map(function (r, i) {
+        return '<button type="button" data-i="' + i + '">' + esc(r.display_name) + "</button>";
+      }).join("");
+      box.hidden = false;
+      Array.prototype.forEach.call(box.children, function (item) {
+        item.addEventListener("click", function () {
+          var r = res[Number(item.getAttribute("data-i"))];
+          cancelSearch();
+          onPick({ lat: parseFloat(r.lat), lon: parseFloat(r.lon), label: shortLabel(r.display_name) });
+        });
+      });
+    }).catch(function () {
+      if (seq !== searchSeq) return;
+      if (btn) btn.removeAttribute("aria-busy");
+      box.hidden = true;
+    });
+  }
+
+  input.addEventListener("input", cancelSearch);
+  input.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      runSearch();
+    }
+  });
+  if (btn) {
+    btn.addEventListener("click", runSearch);
+  }
+  document.addEventListener("click", function (e) {
+    if (!box.contains(e.target) && e.target !== input && (!btn || !btn.contains(e.target))) {
+      box.hidden = true;
+    }
+  });
+  return cancelSearch;
+}
+function shortLabel(name) {
+  var parts = String(name).split(",").map(function (p) { return p.trim(); });
+  return parts.slice(0, 2).join(", ");
+}
+
+function coordsDiffer(a, b) {
+  if (!a || !b) return true;
+  return Number(a.lat).toFixed(5) !== Number(b.lat).toFixed(5) ||
+    Number(a.lon).toFixed(5) !== Number(b.lon).toFixed(5);
+}
+
+function gpsFailHint(err, mode) {
+  if (mode === "saved") {
+    return err && err.code === 1
+      ? " Ubicación denegada: actívala para esta web en los ajustes del navegador y vuelve a tocar «Mi ubicación». Se mantiene la última ubicación guardada."
+      : " No se pudo obtener tu ubicación (sin señal GPS): se mantiene la última ubicación guardada. Prueba otra vez o busca tu origen a mano.";
+  }
+  if (mode === "manual") {
+    return err && err.code === 1
+      ? " Ubicación denegada: actívala para esta web en los ajustes del navegador y vuelve a tocar «Mi ubicación»."
+      : " No se pudo obtener tu ubicación (sin señal GPS). Prueba otra vez o busca tu origen a mano.";
+  }
+  return err && err.code === 1
+    ? " Ubicación denegada: actívala para esta web en los ajustes del navegador y vuelve a tocar «Mi ubicación». De momento se usa la reserva."
+    : " No se pudo obtener tu ubicación (sin señal GPS): se usa la reserva. Prueba otra vez o busca tu origen a mano.";
+}
+
+function setLocationWarn(msg) {
+  var el = $("location-warn");
+  if (!el) return;
+  var text = String(msg || "").trim();
+  el.textContent = text;
+  el.hidden = !text;
+}
+
+function applyFallbackOrigin(savedOrigin, errHint) {
+  if (savedOrigin) {
+    state.origin = {
+      lat: savedOrigin.lat,
+      lon: savedOrigin.lon,
+      label: savedOrigin.label + SAVED_ORIGIN_SUFFIX,
+      manual: false,
+      restored: true
+    };
+  } else {
+    state.origin = {
+      lat: HOME.lat,
+      lon: HOME.lon,
+      label: HOME.label + " (reserva)",
+      manual: false,
+      restored: false
+    };
+  }
+  $("origin-input").placeholder = state.origin.label;
+  routeHint();
+  if (errHint) {
+    $("route-hint").textContent += errHint;
+    setLocationWarn(errHint);
+  } else if (!savedOrigin) {
+    setLocationWarn("No se obtuvo tu ubicación: se usa " + HOME.label + " (reserva).");
+  } else {
+    setLocationWarn("");
+  }
+}
+
+function startInitialLocate(savedOrigin) {
+  return new Promise(function (resolve) {
+    var settled = false;
+    var timer = null;
+
+    function finish() {
+      if (settled) return;
+      settled = true;
+      if (timer) { clearTimeout(timer); timer = null; }
+      startupOriginDone = true;
+      resolveStartupOrigin = null;
+      updateMastheadCity();
+      resolve();
+    }
+
+    resolveStartupOrigin = finish;
+
+    if (!navigator.geolocation) {
+      applyFallbackOrigin(savedOrigin, "");
+      finish();
+      return;
+    }
+
+    timer = setTimeout(function () {
+      if (settled) return;
+      applyFallbackOrigin(savedOrigin, "");
+      finish();
+    }, 2500);
+
+    function onPos(pos) {
+      if (state.origin.manual) return;
+      var next = {
+        lat: pos.coords.latitude,
+        lon: pos.coords.longitude,
+        label: "Tu ubicación" + (pos.coords.accuracy ? " (±" + Math.round(pos.coords.accuracy) + " m)" : ""),
+        manual: false,
+        restored: false
+      };
+      saveLastOrigin({ lat: next.lat, lon: next.lon, label: "Tu ubicación" });
+      var inp = $("origin-input");
+      setLocationWarn("");
+      if (!settled) {
+        state.origin = next;
+        if (inp && document.activeElement !== inp && !inp.value) inp.value = "";
+        if (inp) inp.placeholder = state.origin.label;
+        routeHint();
+        finish();
+      } else {
+        var changed = coordsDiffer(state.origin, next);
+        state.origin = next;
+        if (inp) inp.placeholder = state.origin.label;
+        routeHint();
+        if (changed) {
+          updateMastheadCity();
+          if (state.stations) {
+            clearTimeout(debounceT);
+            compute();
+          }
+        }
+      }
+    }
+
+    function onFinalFail(err) {
+      if (state.origin.manual) return;
+      var hint = gpsFailHint(err, savedOrigin ? "saved" : "fallback");
+      if (!settled) {
+        applyFallbackOrigin(savedOrigin, hint);
+        finish();
+      } else {
+        routeHint();
+        $("route-hint").textContent += hint;
+        setLocationWarn(hint);
+      }
+    }
+
+    navigator.geolocation.getCurrentPosition(onPos, function (err) {
+      if (err && err.code === 1) { onFinalFail(err); return; }
+      // Reintento sin alta precisión y sin caché: suele rescatar la ubicación en interiores.
+      navigator.geolocation.getCurrentPosition(onPos, onFinalFail,
+        { enableHighAccuracy: false, timeout: 20000, maximumAge: 0 });
+    }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
+  });
+}
+
+function locate(manualClick) {
+  if (!navigator.geolocation) {
+    if (manualClick) {
+      var noGeoMsg = "Tu navegador no permite ubicación. Busca tu origen a mano; de momento se usa " + state.origin.label + ".";
+      $("route-hint").textContent = noGeoMsg;
+      setLocationWarn(noGeoMsg);
+    }
+    return;
+  }
+  var startManualSeq = manualOriginSeq;
+  var btn = $("locate");
+  if (manualClick && btn) { btn.disabled = true; btn.textContent = "Buscando tu ubicación…"; }
+  function done() { if (btn) { btn.disabled = false; btn.textContent = "Mi ubicación"; } }
+  function ok(pos) {
+    done();
+    if (manualOriginSeq !== startManualSeq) return;
+    if (state.origin.manual && !manualClick) return;
+    state.origin = {
+      lat: pos.coords.latitude, lon: pos.coords.longitude,
+      label: "Tu ubicación" + (pos.coords.accuracy ? " (±" + Math.round(pos.coords.accuracy) + " m)" : ""),
+      manual: false,
+      restored: false
+    };
+    saveLastOrigin({ lat: state.origin.lat, lon: state.origin.lon, label: "Tu ubicación" });
+    var inp = $("origin-input");
+    if (inp) {
+      if (document.activeElement !== inp) inp.value = "";
+      inp.placeholder = state.origin.label;
+    }
+    routeHint();
+    setLocationWarn("");
+    if (!startupOriginDone && resolveStartupOrigin) {
+      resolveStartupOrigin();
+    } else {
+      updateMastheadCity();
+      schedule();
+    }
+  }
+  function fail(err) {
+    done();
+    if (manualOriginSeq !== startManualSeq) return;
+    var mode;
+    if (state.origin.manual) {
+      mode = "manual";
+    } else if (state.origin.restored) {
+      mode = "saved";
+    } else {
+      var saved = loadSavedOrigin();
+      if (saved) {
+        state.origin = {
+          lat: saved.lat,
+          lon: saved.lon,
+          label: saved.label + SAVED_ORIGIN_SUFFIX,
+          manual: false,
+          restored: true
+        };
+        mode = "saved";
+      } else {
+        state.origin = {
+          lat: HOME.lat,
+          lon: HOME.lon,
+          label: HOME.label + " (reserva)",
+          manual: false,
+          restored: false
+        };
+        mode = "fallback";
+      }
+      $("origin-input").placeholder = state.origin.label;
+    }
+    var failHint = gpsFailHint(err, mode);
+    routeHint();
+    $("route-hint").textContent += failHint;
+    setLocationWarn(failHint);
+    if (!startupOriginDone && resolveStartupOrigin) {
+      resolveStartupOrigin();
+    } else {
+      updateMastheadCity();
+      schedule();
+    }
+  }
+  navigator.geolocation.getCurrentPosition(ok, function (err) {
+    if (err && err.code === 1) { fail(err); return; }
+    // Reintento sin alta precisión y sin caché: suele rescatar la ubicación en interiores.
+    navigator.geolocation.getCurrentPosition(ok, fail,
+      { enableHighAccuracy: false, timeout: 20000, maximumAge: 0 });
+  }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
+}
+
+/* ---------- Arranque ---------- */
+export function init() {
+  loadSavedCars();
+  loadSavedAmount();
+  loadSavedDiscounts();
+  var savedOrigin = loadSavedOrigin();
+  if (savedOrigin) {
+    state.origin = {
+      lat: savedOrigin.lat,
+      lon: savedOrigin.lon,
+      label: savedOrigin.label + SAVED_ORIGIN_SUFFIX,
+      manual: false,
+      restored: true
+    };
+  }
+  renderCars(); syncCarEdit(); syncMyCar(); syncAmount(); renderDiscounts(); routeHint();
+  $("origin-input").placeholder = state.origin.label;
+
+  $("toggle-car-edit").addEventListener("click", function () {
+    var el = $("car-edit"); el.hidden = !el.hidden; syncCarEdit();
+  });
+  $("add-car").addEventListener("click", function () {
+    state.cars.push({ name: "Otro coche", fuel: "gasolina", city: 8, hw: 6, mixed: 7, tank: 50 });
+    state.carIdx = state.cars.length - 1;
+    $("car-edit").hidden = false;
+    saveCars(true);
+    renderCars(); syncCarEdit(); syncMyCar(); syncAmount(); schedule();
+  });
+  $("delete-car").addEventListener("click", function () {
+    if (state.cars.length <= 1) return;
+    state.cars.splice(state.carIdx, 1);
+    state.carIdx = 0;
+    saveCars(true);
+    renderCars(); syncCarEdit(); syncMyCar(); syncAmount(); schedule();
+  });
+  [["ce-name", "name", "text"], ["ce-fuel", "fuel", "text"], ["ce-city", "city", "num"],
+   ["ce-hw", "hw", "num"], ["ce-tank", "tank", "num"]].forEach(function (cfg) {
+    $(cfg[0]).addEventListener("input", function (e) {
+      var v = cfg[2] === "num" ? parseFloat(e.target.value) : e.target.value;
+      if (cfg[2] === "num" && (!isFinite(v) || v <= 0)) return;
+      car()[cfg[1]] = v;
+      if (cfg[1] === "city" || cfg[1] === "hw") {
+        car().mixed = (car().city + car().hw) / 2;
+        $("ce-mixed").value = Math.round(car().mixed * 10) / 10;
+      }
+      saveCars(true);
+      renderCars(); syncMyCar(); syncAmount(); schedule();
+    });
+  });
+
+  [["mc-fuel-diesel", "diesel"], ["mc-fuel-gasolina", "gasolina"]].forEach(function (cfg) {
+    $(cfg[0]).addEventListener("click", function () {
+      car().fuel = cfg[1];
+      saveCars(true);
+      renderCars(); syncMyCar(); syncAmount(); schedule();
+    });
+  });
+  [["mc-city", "city"], ["mc-hw", "hw"], ["mc-tank", "tank"]].forEach(function (cfg) {
+    $(cfg[0]).addEventListener("input", function (e) {
+      var v = parseFloat(e.target.value);
+      if (!isFinite(v) || v <= 0) return;
+      car()[cfg[1]] = v;
+      car().mixed = (car().city + car().hw) / 2;
+      saveCars(true);
+      renderCars(); syncMyCar(); syncAmount(); schedule();
+    });
+  });
+
+  $("mode-euros").addEventListener("click", function () {
+    if (state.mode !== "euros") { state.mode = "euros"; state.amount = 50; saveAmount(); syncAmount(); schedule(); }
+  });
+  $("mode-litros").addEventListener("click", function () {
+    if (state.mode !== "litros") { state.mode = "litros"; state.amount = Math.min(30, car().tank); saveAmount(); syncAmount(); schedule(); }
+  });
+  $("amount").addEventListener("input", function (e) {
+    var v = parseFloat(e.target.value);
+    if (!isFinite(v) || v < 0) return;
+    state.amount = state.mode === "litros" ? Math.min(v, car().tank) : Math.min(v, 500);
+    $("amount-range").value = Math.min(Number($("amount-range").max), state.amount);
+    saveAmount();
+    schedule();
+  });
+  $("amount-range").addEventListener("input", function (e) {
+    state.amount = Number(e.target.value);
+    $("amount").value = state.amount;
+    saveAmount();
+    schedule();
+  });
+  Array.prototype.forEach.call(document.querySelectorAll(".preset[data-add]"), function (btn) {
+    btn.addEventListener("click", function () {
+      var add = Number(btn.getAttribute("data-add"));
+      var cap = state.mode === "litros" ? car().tank : 500;
+      state.amount = Math.min(cap, (state.amount || 0) + add);
+      saveAmount();
+      syncAmount();
+      schedule();
+    });
+  });
+  $("amount-reset").addEventListener("click", function () {
+    state.amount = 0;
+    saveAmount();
+    syncAmount();
+    schedule();
+  });
+  $("results").addEventListener("click", function (e) {
+    if (!e.target.closest) return;
+    var toggleBtn = e.target.closest("[data-toggle-station]");
+    if (toggleBtn) {
+      var card = toggleBtn.closest(".station");
+      var detail = card && card.querySelector(".st-detail");
+      if (card && detail) setStationOpen(card, detail.hidden);
+      return;
+    }
+    var mapBtn = e.target.closest("[data-map]");
+    if (mapBtn) { toggleRouteMap(mapBtn); return; }
+    var histBtn = e.target.closest("[data-history]");
+    if (histBtn) {
+      var hcand = state.lastList[Number(histBtn.getAttribute("data-history"))];
+      if (hcand && openHistory) openHistory(hcand);
+      return;
+    }
+    var goBtn = e.target.closest("[data-go]");
+    if (goBtn) {
+      var opts = goBtn.closest(".station").querySelector(".nav-options");
+      opts.hidden = !opts.hidden;
+      goBtn.setAttribute("aria-expanded", String(!opts.hidden));
+      return;
+    }
+    var regBtn = e.target.closest("[data-register]");
+    if (regBtn) {
+      var rcand = state.lastList[Number(regBtn.getAttribute("data-register"))];
+      if (rcand) prefillRefuel(rcand);
+      return;
+    }
+    var copyBtn = e.target.closest("[data-copy]");
+    if (copyBtn) {
+      copyStationCoords(copyBtn, Number(copyBtn.getAttribute("data-copy")));
+    }
+  });
+  var answerEl = $("featured-answer");
+  if (answerEl) {
+    answerEl.addEventListener("click", function (e) {
+      if (!e.target.closest) return;
+      var goBtn = e.target.closest("#answer-go");
+      if (goBtn) {
+        var nav = $("answer-nav");
+        if (nav) {
+          nav.hidden = !nav.hidden;
+          goBtn.setAttribute("aria-expanded", String(!nav.hidden));
+        }
+        return;
+      }
+      var regBtn = e.target.closest("[data-register]");
+      if (regBtn) {
+        var rcand = state.lastList[Number(regBtn.getAttribute("data-register"))];
+        if (rcand) prefillRefuel(rcand);
+        return;
+      }
+      var copyBtn = e.target.closest("[data-copy]");
+      if (copyBtn) {
+        copyStationCoords(copyBtn, Number(copyBtn.getAttribute("data-copy")));
+      }
+    });
+  }
+  var controlsToggle = $("controls-toggle");
+  if (controlsToggle) {
+    controlsToggle.addEventListener("click", function () {
+      var drawer = $("controls-drawer");
+      setControlsOpen(drawer ? drawer.hidden : false);
+    });
+  }
+  var mapToggle = $("map-toggle");
+  if (mapToggle) {
+    mapToggle.addEventListener("click", function () {
+      mobileMapOpen = !mobileMapOpen;
+      syncResponsiveMap();
+    });
+  }
+  if (desktopMapMql) {
+    if (typeof desktopMapMql.addEventListener === "function") {
+      desktopMapMql.addEventListener("change", syncResponsiveMap);
+    } else if (typeof desktopMapMql.addListener === "function") {
+      desktopMapMql.addListener(syncResponsiveMap);
+    }
+  }
+  try {
+    var savedRadius = Number(localStorage.getItem("radiusKm"));
+    if (savedRadius > 0) { state.radiusKm = Math.min(savedRadius, 500); $("radius").value = state.radiusKm; }
+  } catch (e) {}
+  updateSummaryLine();
+  $("radius").addEventListener("input", function (e) {
+    var v = Number(e.target.value);
+    if (v > 0) {
+      state.radiusKm = Math.min(v, 500);
+      try { localStorage.setItem("radiusKm", state.radiusKm); } catch (err) {}
+      updateSummaryLine();
+      schedule();
+    }
+  });
+  $("locate").addEventListener("click", function () { locate(true); });
+  wirePlace("origin-input", "origin-search", "origin-suggest", function (p) {
+    manualOriginSeq++;
+    state.origin = { lat: p.lat, lon: p.lon, label: p.label, manual: true, restored: false };
+    saveLastOrigin(state.origin);
+    $("origin-input").value = p.label;
+    setLocationWarn("");
+    routeHint();
+    if (!startupOriginDone && resolveStartupOrigin) {
+      resolveStartupOrigin();
+    } else {
+      updateMastheadCity();
+      schedule();
+    }
+  });
+  var cancelDestSearch = wirePlace("dest-input", "dest-search", "dest-suggest", function (p) {
+    state.destination = p;
+    $("dest-input").value = p.label;
+    routeHint(); schedule();
+  });
+  $("clear-dest").addEventListener("click", function () {
+    cancelDestSearch();
+    state.destination = null; $("dest-input").value = ""; routeHint(); schedule();
+  });
+
+  $("refresh-prices").addEventListener("click", function () { refreshPrices(true); });
+  var filterInput = $("station-filter");
+  var filterClear = $("station-filter-clear");
+  if (filterInput) {
+    var savedFilter = safeStorage("sessionStorage", "get", "stationFilter");
+    if (savedFilter) {
+      state.stationFilter = savedFilter;
+      filterInput.value = savedFilter;
+      if (filterClear) filterClear.hidden = false;
+    }
+    filterInput.addEventListener("input", function (e) {
+      state.stationFilter = e.target.value;
+      if (state.stationFilter) safeStorage("sessionStorage", "set", "stationFilter", state.stationFilter);
+      else safeStorage("sessionStorage", "remove", "stationFilter");
+      applyStationFilter();
+    });
+  }
+  if (filterClear) {
+    filterClear.addEventListener("click", function () {
+      state.stationFilter = "";
+      if (filterInput) { filterInput.value = ""; filterInput.focus(); }
+      safeStorage("sessionStorage", "remove", "stationFilter");
+      applyStationFilter();
+    });
+  }
+  var otherFuelChk = $("show-other-fuel");
+  if (otherFuelChk) {
+    state.showOtherFuel = safeStorage("localStorage", "get", "showOtherFuel") === "1";
+    otherFuelChk.checked = state.showOtherFuel;
+    otherFuelChk.addEventListener("change", function (e) {
+      state.showOtherFuel = Boolean(e.target.checked);
+      safeStorage("localStorage", "set", "showOtherFuel", state.showOtherFuel ? "1" : "0");
+      syncOtherFuelVisibility();
+    });
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) maybeAutoRefresh();
+  });
+  setInterval(maybeAutoRefresh, 5 * 60000);
+
+  var mapEl = $("ranking-map");
+  if (mapEl) {
+    mapEl.addEventListener("click", function (e) {
+      var pin = e.target && e.target.closest ? e.target.closest("[data-pin-idx]") : null;
+      if (!pin) return;
+      focusStationCard(Number(pin.getAttribute("data-pin-idx")));
+    });
+  }
+  var resizeMapT = null;
+  window.addEventListener("resize", function () {
+    clearTimeout(resizeMapT);
+    resizeMapT = setTimeout(function () {
+      refreshAllMaps();
+    }, 150);
+  });
+
+  initCounter();
+  initPlanner();
+  initTabs();
+  initTheme();
+  initI18n();
+  syncResponsiveMap();
+  var originReadyP = startInitialLocate(savedOrigin);
+  state.lastRefreshTry = Date.now();
+  loadPrices(false).then(function (res) {
+    applyPrices(res);
+    return originReadyP;
+  }).then(function () {
+    compute();
+  }).catch(function () {
+    $("status").textContent = "";
+    var errMsg = "No se han podido cargar los precios oficiales ahora mismo. Comprueba tu conexión y recarga la página en un momento.";
+    $("results").innerHTML = '<div class="empty">' + errMsg + "</div>";
+    renderFeaturedAnswer("error", errMsg);
+    applyStationFilter();
+  });
+}

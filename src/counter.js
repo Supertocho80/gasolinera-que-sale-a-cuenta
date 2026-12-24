@@ -1,8 +1,13 @@
-"use strict";
+import { $, car, esc, fmt, titleCase } from "./app.js";
+import { goView } from "./tabs.js";
+
 /* ---------- Contador de repostajes (Cloudflare) ---------- */
 var COUNTER_API = "https://gasolinera-contador.aleixdz.workers.dev";
-var counter = { token: localStorage.getItem("counter-token") || "",
-  user: localStorage.getItem("counter-user") || "", period: "all", cars: [] };
+function readCounterStorage(key) {
+  try { return localStorage.getItem(key) || ""; } catch (e) { return ""; }
+}
+var counter = { token: readCounterStorage("counter-token"),
+  user: readCounterStorage("counter-user"), period: "all", cars: [] };
 
 function counterFetch(path, opts) {
   opts = opts || {};
@@ -94,8 +99,55 @@ function updateSessionButton() {
     : "Iniciar sesión";
 }
 var loginOnlyMode = false;
+var pendingCarId = "";
+var carsPromise = null;
+var loadSeq = 0;
+function populateCars(cars) {
+  var sel = $("ref-car");
+  var prev = sel.value;
+  counter.cars = cars || [];
+  sel.innerHTML = counter.cars.map(function (c) {
+    return '<option value="' + esc(c.id) + '">' + esc(c.name) + "</option>";
+  }).join("");
+  var target = pendingCarId || prev;
+  if (target && [].some.call(sel.options, function (o) { return o.value === target; })) {
+    sel.value = target;
+  }
+  pendingCarId = "";
+}
+function ensureCars() {
+  if (!COUNTER_API || !counter.token || counter.cars.length) return Promise.resolve(counter.cars);
+  if (carsPromise) return carsPromise;
+  var saveBtn = $("ref-save");
+  if (saveBtn) saveBtn.disabled = true;
+  carsPromise = counterFetch("/cars").then(function (data) {
+    populateCars(data.cars);
+    return counter.cars;
+  }).catch(function (err) {
+    if (/Inicia sesión/.test(err.message)) {
+      counter.token = ""; counter.cars = [];
+      localStorage.removeItem("counter-token");
+      $("counter-login").hidden = false; $("counter-app").hidden = true;
+      updateSessionButton();
+      if ($("refuel-modal").open) {
+        $("modal-login").hidden = false;
+        $("modal-form-slot").hidden = true;
+        $("modal-title").textContent = "¿Quién eres?";
+        $("modal-status").textContent = "Tu sesión ha caducado. Vuelve a iniciar sesión.";
+        $("modal-pin").focus();
+      }
+    } else if ($("refuel-modal").open) {
+      $("modal-status").textContent = err.message;
+    }
+  }).then(function (res) {
+    carsPromise = null;
+    if (saveBtn) saveBtn.disabled = false;
+    return res;
+  });
+  return carsPromise;
+}
 function openLoginModal() {
-  if (counter.token) { if (window.goView) goView("contador"); return; }
+  if (counter.token) { if (goView) goView("contador"); return; }
   loginOnlyMode = true;
   var modal = $("refuel-modal");
   $("modal-login").hidden = false;
@@ -105,22 +157,21 @@ function openLoginModal() {
   if (!modal.open) modal.showModal();
   $("modal-pin").focus();
 }
-function loadCounter() {
+export function loadCounter() {
   if (!COUNTER_API) {
     $("counter-status").textContent = "Contador construido, pendiente de conectar la cuenta gratuita de Cloudflare para desplegarlo.";
     $("counter-login-btn").disabled = true;
     return;
   }
   if (!counter.token) return;
+  var seq = ++loadSeq;
   Promise.all([
     counterFetch("/cars"),
     counterFetch("/stats?period=" + counter.period),
     counterFetch("/refuels")
   ]).then(function (res) {
-    counter.cars = res[0].cars;
-    $("ref-car").innerHTML = counter.cars.map(function (c) {
-      return '<option value="' + esc(c.id) + '">' + esc(c.name) + "</option>";
-    }).join("");
+    if (seq !== loadSeq) return;
+    populateCars(res[0].cars);
     renderCounterStats(res[1].stats);
     renderCounterHistory(res[2].refuels);
     $("counter-login").hidden = true;
@@ -128,14 +179,17 @@ function loadCounter() {
     $("counter-status").textContent = "Hola, " + counter.user + ". Puedes añadir repostajes a cualquier coche dado de alta.";
     updateSessionButton();
   }).catch(function (err) {
+    if (seq !== loadSeq) return;
     if (/Inicia sesión/.test(err.message)) {
-      counter.token = ""; localStorage.removeItem("counter-token");
+      counter.token = ""; counter.cars = [];
+      localStorage.removeItem("counter-token");
       $("counter-login").hidden = false; $("counter-app").hidden = true;
+      updateSessionButton();
     }
     $("counter-status").textContent = err.message;
   });
 }
-function initCounter() {
+export function initCounter() {
   $("counter-login-btn").addEventListener("click", function () {
     counterFetch("/login", { method: "POST", body: JSON.stringify({
       username: $("counter-user").value, pin: $("counter-pin").value }) })
@@ -148,8 +202,10 @@ function initCounter() {
       }).catch(function (err) { $("counter-status").textContent = err.message; });
   });
   $("counter-logout").addEventListener("click", function () {
-    counter.token = ""; counter.user = "";
+    loadSeq++;
+    counter.token = ""; counter.user = ""; counter.cars = []; pendingCarId = "";
     localStorage.removeItem("counter-token"); localStorage.removeItem("counter-user");
+    $("ref-car").innerHTML = "";
     $("counter-app").hidden = true; $("counter-login").hidden = false;
     $("counter-status").textContent = "Solo se ve tras iniciar sesión. Nadie más puede añadir repostajes.";
     updateSessionButton();
@@ -166,12 +222,11 @@ function initCounter() {
         localStorage.setItem("counter-token", data.token);
         localStorage.setItem("counter-user", data.username);
         $("modal-pin").value = "";
-        loadCounter();
         updateSessionButton();
         if (loginOnlyMode) {
           loginOnlyMode = false;
           closeRefuelModal();
-          if (window.goView) goView("contador");
+          if (goView) goView("contador");
         } else openRefuelModal();
       }).catch(function (err) { $("modal-status").textContent = err.message; });
   });
@@ -206,10 +261,9 @@ function initCounter() {
   var sessionBtn = $("session-btn");
   if (sessionBtn) sessionBtn.addEventListener("click", openLoginModal);
   updateSessionButton();
-  loadCounter();
   refPreview();
 }
-function prefillRefuel(cand) {
+export function prefillRefuel(cand) {
   $("ref-station").value = titleCase(cand.s.rotulo) + " · " + titleCase(cand.s.direccion || "");
   $("ref-price").value = cand.pump.toFixed(3);
   var rotulo = (cand.s.rotulo || "").toUpperCase();
@@ -220,6 +274,9 @@ function prefillRefuel(cand) {
     : car().name.indexOf("Verónica") === 0 ? "c4-hdi" : "corsa-b";
   if ([].some.call($("ref-car").options, function (o) { return o.value === wanted; })) {
     $("ref-car").value = wanted;
+    pendingCarId = "";
+  } else {
+    pendingCarId = wanted;
   }
   syncRefFromAmount();
   openRefuelModal();
@@ -236,11 +293,12 @@ function openRefuelModal() {
     : "Selecciona tu usuario y pon tu PIN para rellenar el repostaje.";
   if (!modal.open) modal.showModal();
   if (!logged) $("modal-pin").focus();
+  else ensureCars();
 }
 function closeRefuelModal() {
+  pendingCarId = "";
   var modal = $("refuel-modal");
   var anchor = document.querySelector("#counter-app h3");
   anchor.parentNode.insertBefore($("refuel-form-wrap"), anchor.nextSibling);
   if (modal.open) modal.close();
 }
-

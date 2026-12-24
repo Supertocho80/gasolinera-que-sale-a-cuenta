@@ -33,3 +33,9 @@ Reglas:
   líneas concretas (visto el 24 dic 2026). Comprueba con grep solo las
   rutas:línea que vayas a afirmar en tu informe; no rehagas su trabajo
   entero, que eso duplica el gasto de cuota Claude.
+
+- Al llamar al MCP agent-intern directamente (sin pasar por el subagente
+  neon-implementa/helium-investiga), fija SIEMPRE el modelo en la llamada:
+  `gemini-4-neon-medium` para implementar y `gemini-helium-low` para
+  investigar. Sin modelo, agy usa su defecto (Neon High) y gasta más cuota
+  Google de la acordada (visto el 24 dic 2026).

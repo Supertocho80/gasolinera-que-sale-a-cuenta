@@ -4,26 +4,34 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="light dark" />
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f1e8" />
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000" />
 <link rel="icon" href="favicon.svg" type="image/svg+xml" />
 <link rel="apple-touch-icon" href="favicon.svg" />
 <title>Gasolinera que sale a cuenta</title>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" defer></script>
-<script>try{var t=localStorage.getItem("theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t);}catch(e){}</script>
-<link rel="stylesheet" href="styles.css?v=20261215c">
-<link rel="stylesheet" href="layout.css?v=20261215e">
+<script>try{var t=localStorage.getItem("theme");if(t==="dark"||t==="light"){document.documentElement.setAttribute("data-theme",t);var c=t==="dark"?"#000000":"#f5f1e8";document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){m.setAttribute("content",c);});}}catch(e){}</script>
+<link rel="stylesheet" href="src/fonts.css">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="layout.css">
 </head>
 <body>
 <main>
-  <div class="topbar">
-    <h1>¿Qué gasolinera te sale a cuenta?</h1>
-    <div class="top-actions">
-      <button type="button" class="btn ghost" id="session-btn">Iniciar sesión</button>
-      <button type="button" class="btn ghost" id="lang-toggle" aria-label="Switch to English">EN</button>
-      <button type="button" class="btn ghost theme-btn" id="theme-toggle" aria-label="Cambiar a modo oscuro">🌙</button>
+  <header class="masthead">
+    <div class="masthead-bar">
+      <span class="masthead-place"><span class="masthead-city" id="masthead-city" title="Zaragoza">Zaragoza</span><span class="masthead-sep" aria-hidden="true">·</span><span class="masthead-kind">Comparador por ahorro neto</span></span>
+      <div class="top-actions">
+        <button type="button" class="btn ghost" id="session-btn">Iniciar sesión</button>
+        <button type="button" class="btn ghost" id="lang-toggle" aria-label="Switch to English">EN</button>
+        <button type="button" class="btn ghost theme-btn" id="theme-toggle" aria-label="Cambiar a modo oscuro">🌙</button>
+      </div>
     </div>
-  </div>
-  <p class="sub">No la más barata ni la más cercana: la que más te compensa después de gastar combustible en ir (y volver, o desviarte). El tiempo no cuenta, solo el consumo.</p>
+    <div class="topbar">
+      <h1 class="masthead-title">Gasolinera <em>que sale a cuenta</em></h1>
+      <p class="masthead-tagline">La que más te compensa, contando el viaje.</p>
+      <p class="sub">No la más barata ni la más cercana: la que más te compensa después de gastar combustible en ir (y volver, o desviarte). El tiempo no cuenta, solo el consumo.</p>
+    </div>
+    <div class="masthead-rule" aria-hidden="true"></div>
+  </header>
 
   <nav class="tabs" role="tablist" aria-label="Secciones">
     <button type="button" role="tab" data-tab="ranking" aria-selected="true">Ranking</button>
@@ -33,105 +41,213 @@
 
   <div data-view="ranking">
   <div class="ranking-layout">
-  <div class="controls-col">
-  <section class="panel" aria-labelledby="h-coche">
-    <h2 id="h-coche">Tu coche</h2>
-    <div class="cars" id="cars"></div>
-    <p class="hint" id="car-hint"></p>
-    <div class="mycar" id="my-car" hidden>
-      <h3>Pon los datos de tu coche</h3>
-      <p class="hint" style="margin-top:0">Sin buscar modelos: tu combustible y tus consumos reales. El ranking se recalcula al instante.</p>
-      <div class="seg" role="group" aria-label="Combustible de tu coche">
-        <button type="button" id="mc-fuel-diesel" aria-pressed="false">Diésel</button>
-        <button type="button" id="mc-fuel-gasolina" aria-pressed="true">Gasolina 95</button>
+
+  <section class="answer-section" id="featured-answer" aria-live="polite" aria-label="Hoy te sale a cuenta">
+    <div class="answer-skeleton" aria-busy="true">
+      <div class="answer-top">
+        <p class="answer-kicker">Hoy te sale a cuenta</p>
+        <span class="skel-line skel-when"></span>
       </div>
-      <div class="grid2">
-        <label class="fld"><span>Consumo urbano (l/100 km)</span><input type="number" id="mc-city" step="0.1" min="1" max="30" inputmode="decimal"></label>
-        <label class="fld"><span>Consumo autovía (l/100 km)</span><input type="number" id="mc-hw" step="0.1" min="1" max="30" inputmode="decimal"></label>
-        <label class="fld"><span>Depósito (litros)</span><input type="number" id="mc-tank" step="1" min="5" max="200" inputmode="numeric"></label>
-        <label class="fld"><span>Consumo mixto (media, solo)</span><output class="mixed-out" id="mc-mixed">7,0 l/100 km</output></label>
+      <div class="skel-row">
+        <div class="skel-col">
+          <span class="skel-line skel-title"></span>
+          <span class="skel-line skel-sub"></span>
+        </div>
+        <div class="skel-saving-wrap">
+          <span class="skel-line skel-saving"></span>
+          <span class="skel-line skel-saving-sub"></span>
+        </div>
       </div>
-    </div>
-    <div class="row" id="car-actions">
-      <button class="btn ghost" id="toggle-car-edit" type="button">Editar coche</button>
-      <button class="btn ghost" id="add-car" type="button">+ Añadir coche</button>
-    </div>
-    <div id="car-edit" hidden>
-      <div class="grid2" style="margin-top:10px">
-        <label class="fld"><span>Nombre</span><input type="text" id="ce-name"></label>
-        <label class="fld"><span>Combustible</span>
-          <select id="ce-fuel"><option value="diesel">Diésel</option><option value="gasolina">Gasolina 95</option></select>
-        </label>
-        <label class="fld"><span>Consumo ciudad (l/100 km)</span><input type="number" id="ce-city" step="0.1" min="1" max="30" inputmode="decimal"></label>
-        <label class="fld"><span>Consumo autovía (l/100 km)</span><input type="number" id="ce-hw" step="0.1" min="1" max="30" inputmode="decimal"></label>
-        <label class="fld"><span>Consumo mixto (media al editar urbano/autovía)</span><input type="number" id="ce-mixed" step="0.1" readonly aria-readonly="true"></label>
-        <label class="fld"><span>Depósito (litros)</span><input type="number" id="ce-tank" step="1" min="5" max="200" inputmode="numeric"></label>
+      <div class="skel-metrics">
+        <div class="skel-metric-cell"><span class="skel-line skel-metric-val"></span><span class="skel-line skel-metric-lbl"></span></div>
+        <div class="skel-metric-cell"><span class="skel-line skel-metric-val"></span><span class="skel-line skel-metric-lbl"></span></div>
       </div>
-      <div class="row"><button class="btn ghost" id="delete-car" type="button">Quitar este coche</button></div>
+      <div class="skel-route-metrics">
+        <div class="skel-rm-cell"><span class="skel-line skel-rm-lbl"></span><span class="skel-line skel-rm-val"></span></div>
+        <div class="skel-rm-cell"><span class="skel-line skel-rm-lbl"></span><span class="skel-line skel-rm-val"></span></div>
+        <div class="skel-rm-cell"><span class="skel-line skel-rm-lbl"></span><span class="skel-line skel-rm-val"></span></div>
+      </div>
+      <span class="skel-line skel-btn"></span>
     </div>
   </section>
 
-  <section class="panel" aria-labelledby="h-ruta">
-    <h2 id="h-ruta">Desde dónde (y hacia dónde)</h2>
-    <div class="row">
-      <div class="placewrap">
-        <label class="fld"><span>Origen</span><input type="text" id="origin-input" autocomplete="off" placeholder="Busca un sitio o usa tu ubicación"></label>
-        <div class="suggest" id="origin-suggest" hidden></div>
+  <section class="map-col" aria-labelledby="h-mapa">
+    <button type="button" class="map-toggle" id="map-toggle" aria-expanded="false" aria-controls="ranking-map-panel">
+      <span class="map-toggle-main">
+        <svg class="map-toggle-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
+        <span class="map-toggle-label" id="map-toggle-label">Ver mapa</span>
+      </span>
+      <span class="map-toggle-chevron" aria-hidden="true"></span>
+    </button>
+    <div class="map-panel" id="ranking-map-panel" hidden>
+      <div class="map-head">
+        <h2 id="h-mapa">Mapa de gasolineras</h2>
+        <span class="map-meta" id="map-meta">Ordenadas por ahorro neto</span>
       </div>
-      <button class="btn" id="locate" type="button" style="align-self:flex-end">📍 Mi ubicación</button>
-    </div>
-    <div class="row">
-      <div class="placewrap">
-        <label class="fld"><span>Destino (opcional)</span><input type="text" id="dest-input" autocomplete="off" placeholder="Vacío = ida y vuelta al origen"></label>
-        <div class="suggest" id="dest-suggest" hidden></div>
+      <div id="ranking-map" class="ranking-map" role="region" aria-label="Mapa de gasolineras ordenadas por ahorro neto">
+        <div class="map-fallback">Cargando mapa…</div>
       </div>
-      <button class="btn ghost" id="clear-dest" type="button" style="align-self:flex-end">Sin destino</button>
+      <div class="overview-legend" aria-label="Leyenda del mapa">
+        <span class="legend-item"><span class="legend-pin" aria-hidden="true">1</span><span>Clasificación (1 = mayor ahorro neto)</span></span>
+        <span class="legend-item"><span class="legend-dot legend-dot--origin" aria-hidden="true"></span><span>Tu origen</span></span>
+        <span class="legend-item" id="legend-dest" hidden><span class="legend-dot legend-dot--dest" aria-hidden="true"></span><span>Tu destino</span></span>
+      </div>
     </div>
-    <p class="hint" id="route-hint"></p>
-    <div class="row">
-      <label class="fld" style="flex:0 1 220px"><span>Buscar en un radio de (km)</span>
-        <input type="number" id="radius" value="15" min="1" max="500" step="1" inputmode="numeric">
+  </section>
+
+  <section class="summary-block" aria-label="Resumen de búsqueda">
+    <div class="summary-bar">
+      <div class="summary-items" id="summary-line">
+        <span class="summary-item" id="sum-car"></span>
+        <span class="summary-item" id="sum-fuel"></span>
+        <span class="summary-item" id="sum-amount"></span>
+        <span class="summary-item" id="sum-radius"></span>
+        <span class="summary-item summary-route" id="sum-route"></span>
+      </div>
+      <button type="button" class="btn ghost summary-edit-btn" id="controls-toggle" aria-expanded="false" aria-controls="controls-drawer">Editar</button>
+    </div>
+    <div class="warn summary-notice" id="location-warn" role="status" aria-live="polite" hidden></div>
+    <div class="warn summary-notice" id="tank-warn" role="status" aria-live="polite" hidden></div>
+
+    <div class="controls-drawer" id="controls-drawer" hidden>
+      <div class="controls-col">
+        <section class="panel" aria-labelledby="h-coche">
+          <h2 id="h-coche">Tu coche</h2>
+          <div class="cars" id="cars"></div>
+          <p class="hint" id="car-hint"></p>
+          <div class="mycar" id="my-car" hidden>
+            <h3>Pon los datos de tu coche</h3>
+            <p class="hint" style="margin-top:0">Sin buscar modelos: tu combustible y tus consumos reales. El ranking se recalcula al instante.</p>
+            <div class="seg" role="group" aria-label="Combustible de tu coche">
+              <button type="button" id="mc-fuel-diesel" aria-pressed="false">Diésel</button>
+              <button type="button" id="mc-fuel-gasolina" aria-pressed="true">Gasolina 95</button>
+            </div>
+            <div class="grid2">
+              <label class="fld"><span>Consumo urbano (l/100 km)</span><input type="number" id="mc-city" step="0.1" min="1" max="30" inputmode="decimal"></label>
+              <label class="fld"><span>Consumo autovía (l/100 km)</span><input type="number" id="mc-hw" step="0.1" min="1" max="30" inputmode="decimal"></label>
+              <label class="fld"><span>Depósito (litros)</span><input type="number" id="mc-tank" step="1" min="5" max="200" inputmode="numeric"></label>
+              <label class="fld"><span>Consumo mixto (media, solo)</span><output class="mixed-out" id="mc-mixed">7,0 l/100 km</output></label>
+            </div>
+          </div>
+          <div class="row" id="car-actions">
+            <button class="btn ghost" id="toggle-car-edit" type="button">Editar coche</button>
+            <button class="btn ghost" id="add-car" type="button">+ Añadir coche</button>
+          </div>
+          <div id="car-edit" hidden>
+            <div class="grid2" style="margin-top:10px">
+              <label class="fld"><span>Nombre</span><input type="text" id="ce-name"></label>
+              <label class="fld"><span>Combustible</span>
+                <select id="ce-fuel"><option value="diesel">Diésel</option><option value="gasolina">Gasolina 95</option></select>
+              </label>
+              <label class="fld"><span>Consumo ciudad (l/100 km)</span><input type="number" id="ce-city" step="0.1" min="1" max="30" inputmode="decimal"></label>
+              <label class="fld"><span>Consumo autovía (l/100 km)</span><input type="number" id="ce-hw" step="0.1" min="1" max="30" inputmode="decimal"></label>
+              <label class="fld"><span>Consumo mixto (media al editar urbano/autovía)</span><input type="number" id="ce-mixed" step="0.1" readonly aria-readonly="true"></label>
+              <label class="fld"><span>Depósito (litros)</span><input type="number" id="ce-tank" step="1" min="5" max="200" inputmode="numeric"></label>
+            </div>
+            <div class="row"><button class="btn ghost" id="delete-car" type="button">Quitar este coche</button></div>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="h-ruta">
+          <h2 id="h-ruta">Desde dónde (y hacia dónde)</h2>
+          <div class="row">
+            <div class="placewrap">
+              <label class="fld" for="origin-input"><span>Origen</span></label>
+              <div class="place-input-row">
+                <input type="text" id="origin-input" autocomplete="off" placeholder="Busca un sitio o usa tu ubicación">
+                <button class="btn place-search" id="origin-search" type="button" aria-label="Buscar origen"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></button>
+              </div>
+              <div class="suggest" id="origin-suggest" hidden></div>
+            </div>
+            <button class="btn" id="locate" type="button" style="align-self:flex-end">📍 Mi ubicación</button>
+          </div>
+          <div class="row">
+            <div class="placewrap">
+              <label class="fld" for="dest-input"><span>Destino (opcional)</span></label>
+              <div class="place-input-row">
+                <input type="text" id="dest-input" autocomplete="off" placeholder="Vacío = ida y vuelta al origen">
+                <button class="btn place-search" id="dest-search" type="button" aria-label="Buscar destino"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></button>
+              </div>
+              <div class="suggest" id="dest-suggest" hidden></div>
+            </div>
+            <button class="btn ghost" id="clear-dest" type="button" style="align-self:flex-end">Sin destino</button>
+          </div>
+          <p class="hint" id="route-hint"></p>
+          <div class="row">
+            <label class="fld" style="flex:0 1 220px"><span>Buscar en un radio de (km)</span>
+              <input type="number" id="radius" value="15" min="1" max="500" step="1" inputmode="numeric">
+            </label>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="h-cuanto">
+          <h2 id="h-cuanto">Cuánto echas</h2>
+          <div class="seg" role="group" aria-label="Euros o litros">
+            <button type="button" id="mode-euros" aria-pressed="true">Euros €</button>
+            <button type="button" id="mode-litros" aria-pressed="false">Litros</button>
+          </div>
+          <div class="row">
+            <div class="amount" style="flex:1">
+              <input type="number" id="amount" value="50" min="0" step="1" inputmode="decimal" aria-label="Cantidad">
+            </div>
+          </div>
+          <div class="presets" role="group" aria-label="Cantidades como en el surtidor: se van sumando">
+            <button type="button" class="preset" data-add="5">+5 €</button>
+            <button type="button" class="preset" data-add="10">+10 €</button>
+            <button type="button" class="preset" data-add="50">+50 €</button>
+            <button type="button" class="preset reset" id="amount-reset">Reiniciar</button>
+          </div>
+          <input type="range" id="amount-range" min="0" max="200" step="1" value="50" aria-label="Cantidad (deslizador)">
+          <p class="hint" id="amount-hint"></p>
+        </section>
+
+        <details class="panel" id="discounts-panel">
+          <summary>Descuentos por marca: marca los programas que tienes</summary>
+          <div id="discounts" style="margin-top:6px"></div>
+          <p class="hint">Se aplican antes de ordenar: el ranking ya cuenta con ellos. Desmarca los programas que no tengas y edita el valor si tu oferta es otra. Ojo: algunos son saldo o ChequeAhorro, no descuento directo en surtidor.</p>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section class="results-col" aria-labelledby="results-title">
+    <div class="results-head">
+      <div class="results-title-wrap">
+        <h2 id="results-title">La liga del ahorro</h2>
+        <span class="results-order">Ordenadas por ahorro neto</span>
+      </div>
+      <div class="results-meta-row">
+        <span class="when" id="prices-when"></span>
+        <button type="button" class="refresh" id="refresh-prices">Actualizar precios ahora</button>
+      </div>
+    </div>
+    <p class="status" id="status"></p>
+    <div class="results-tools">
+      <div class="filter-field">
+        <label for="station-filter">Filtrar gasolineras</label>
+        <div class="filter-input-wrap">
+          <input type="search" id="station-filter" autocomplete="off" placeholder="Buscar por nombre, marca o municipio…">
+          <button type="button" class="filter-clear" id="station-filter-clear" aria-label="Limpiar filtro" hidden>×</button>
+        </div>
+        <p class="filter-count" id="filter-count" aria-live="polite" hidden></p>
+      </div>
+      <label class="check other-fuel-toggle" for="show-other-fuel">
+        <input type="checkbox" id="show-other-fuel">
+        <span>Mostrar precio del otro carburante</span>
       </label>
     </div>
-  </section>
-
-  <section class="panel" aria-labelledby="h-cuanto">
-    <h2 id="h-cuanto">Cuánto echas</h2>
-    <div class="seg" role="group" aria-label="Euros o litros">
-      <button type="button" id="mode-euros" aria-pressed="true">Euros €</button>
-      <button type="button" id="mode-litros" aria-pressed="false">Litros</button>
-    </div>
-    <div class="row">
-      <div class="amount" style="flex:1">
-        <input type="number" id="amount" value="50" min="0" step="1" inputmode="decimal" aria-label="Cantidad">
+    <div id="results">
+      <div class="results-skeleton" aria-busy="true" aria-label="Cargando precios oficiales…">
+        <div class="skel-station"><span class="skel-line skel-rank"></span><span class="skel-line skel-name"></span><span class="skel-line skel-price"></span></div>
+        <div class="skel-station"><span class="skel-line skel-rank"></span><span class="skel-line skel-name"></span><span class="skel-line skel-price"></span></div>
+        <div class="skel-station"><span class="skel-line skel-rank"></span><span class="skel-line skel-name"></span><span class="skel-line skel-price"></span></div>
+        <div class="skel-station"><span class="skel-line skel-rank"></span><span class="skel-line skel-name"></span><span class="skel-line skel-price"></span></div>
+        <div class="skel-station"><span class="skel-line skel-rank"></span><span class="skel-line skel-name"></span><span class="skel-line skel-price"></span></div>
       </div>
     </div>
-    <div class="presets" role="group" aria-label="Cantidades como en el surtidor: se van sumando">
-      <button type="button" class="preset" data-add="5">+5 €</button>
-      <button type="button" class="preset" data-add="10">+10 €</button>
-      <button type="button" class="preset" data-add="50">+50 €</button>
-      <button type="button" class="preset reset" id="amount-reset">Reiniciar</button>
-    </div>
-    <input type="range" id="amount-range" min="0" max="200" step="1" value="50" aria-label="Cantidad (deslizador)">
-    <p class="hint" id="amount-hint"></p>
-    <div class="warn" id="tank-warn" hidden></div>
+    <div class="empty" id="filter-empty" role="status" aria-live="polite" hidden></div>
   </section>
 
-  <details class="panel" id="discounts-panel">
-    <summary>Descuentos por marca: marca los programas que tienes</summary>
-    <div id="discounts" style="margin-top:6px"></div>
-    <p class="hint">Se aplican antes de ordenar: el ranking ya cuenta con ellos. Desmarca los programas que no tengas y edita el valor si tu oferta es otra. Ojo: algunos son saldo o ChequeAhorro, no descuento directo en surtidor.</p>
-  </details>
-  </div>
-  <div class="results-col">
-  <div class="results-head">
-    <h2 id="results-title">Ranking por ahorro neto</h2>
-    <span class="when" id="prices-when"></span>
-    <button type="button" class="refresh" id="refresh-prices">Actualizar precios ahora</button>
-  </div>
-  <p class="status" id="status"></p>
-  <div id="results"><div class="loading"><span class="spin"></span>Cargando precios oficiales…</div></div>
-  </div>
   </div>
   </div>
 
@@ -139,7 +255,7 @@
   <section class="panel" id="planner-panel">
     <h2>Planificar viaje largo</h2>
     <div class="plan-summary"><span id="plan-summary-text"></span>
-      <button type="button" class="btn ghost" data-go-view="ranking">Cambiar coche o ruta</button></div>
+      <button type="button" class="btn ghost" data-go-view="ranking" data-open-controls="true">Cambiar coche o ruta</button></div>
     <p class="hint">Di cómo va tu depósito. Te calcula dónde parar y cuánto echar en cada parada: poco en las caras para llegar a la barata, y llenar en la barata.</p>
     <label class="fld"><span>¿Cuánto te queda en el depósito? <b id="plan-gauge-out"></b></span>
       <input type="range" id="plan-gauge" min="0" max="100" step="1" value="50"></label>
@@ -253,15 +369,10 @@
 
   <footer>
     <p><b>Cómo se calcula:</b> para cada gasolinera se mide la ruta por carretera desde tu origen exacto (ida y vuelta, o solo el desvío si pones destino). Cada tramo gasta según sea ciudad o autovía, con los consumos de tu coche, y se suma medio litro de margen. En modo euros gana quien más litros netos te deja; en modo litros, quien menos te cuesta en total.</p>
-    <p>Precios oficiales del Ministerio para la Transición Ecológica (Geoportal de Gasolineras), que se publican cada media hora. Al abrir la página se piden en directo a la API pública de <a href="https://davito.es/api/gasolineras/docs">davito.es</a>, que los descarga del Ministerio cada 30 minutos; si esa API no responde, se usa la copia de respaldo guardada en el repositorio. Rutas por carretera: OSRM / OpenStreetMap. Los coches y descuentos que edites valen solo para esta visita.</p>
+    <p>Precios oficiales del Ministerio para la Transición Ecológica (Geoportal de Gasolineras), que se publican cada media hora. Al abrir la página se piden en directo a la API pública de <a href="https://davito.es/api/gasolineras/docs">davito.es</a>, que los descarga del Ministerio cada 30 minutos; si esa API no responde, se usa la copia de respaldo guardada en el repositorio. Rutas por carretera: OSRM / OpenStreetMap. Los coches y descuentos que edites se guardan en este navegador.</p>
   </footer>
 </main>
 
-<script src="app.js?v=20261215e" defer></script>
-<script src="counter.js?v=20261215c" defer></script>
-<script src="planner.js?v=20261215e" defer></script>
-<script src="tabs.js?v=20261215c" defer></script>
-<script src="theme.js?v=20261215c" defer></script>
-<script src="i18n.js?v=20261215e" defer></script>
+<script type="module" src="/src/main.js"></script>
 </body>
 </html>

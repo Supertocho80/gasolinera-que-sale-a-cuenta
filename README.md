@@ -24,4 +24,4 @@ Spanish version: [README.es.md](README.es.md)
 | City vs motorway consumption | Route segments classified by road type and speed |
 | Directions | Google Maps link with origin, station waypoint and destination |
 
-Static site, no build step: `index.html` (markup), `styles.css`, `app.js` (ranking), `counter.js` (refuel counter) and the generated `precios.json`. The counter backend is a free Cloudflare Worker + D1 in `backend/`, with PIN login for Aleix and Samuel.
+Static site built with Vite (`npm ci`, `npm run dev`, `npm run build`, `npm run preview`): `index.html`, `styles.css`, `layout.css` and the generated `precios.json` at the root, with application modules in `src/` (Leaflet and the Newsreader font are bundled locally; `precios.json` is copied into `dist/` on build). The counter backend is a free Cloudflare Worker + D1 in `backend/`, with PIN login for Aleix and Samuel.

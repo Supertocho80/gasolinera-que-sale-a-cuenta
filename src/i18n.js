@@ -1,4 +1,3 @@
-"use strict";
 /* ---------- Traducción ES / EN ----------
    El español es el idioma fuente. Al elegir inglés se traducen los
    textos de la interfaz (frases completas y patrones con números) y
@@ -7,6 +6,22 @@
    direcciones no se tocan. La elección se guarda en el navegador. */
 var I18N_PHRASES = {
   "¿Qué gasolinera te sale a cuenta?": "Which petrol station is actually worth it?",
+  "que sale a cuenta": "that pays off",
+  "Zaragoza · Comparador por ahorro neto": "Zaragoza · Net saving comparator",
+  "Comparador por ahorro neto": "Net saving comparator",
+  "Tu zona": "Your area",
+  "La que más te compensa, contando el viaje.": "The one that pays off most, trip included.",
+  "Mapa de gasolineras": "Station map",
+  "Ordenadas por ahorro neto": "Sorted by net saving",
+  "Mapa de gasolineras ordenadas por ahorro neto": "Map of petrol stations sorted by net saving",
+  "Cargando mapa…": "Loading map…",
+  "Leyenda del mapa": "Map legend",
+  "Clasificación (1 = mayor ahorro neto)": "Ranking (1 = highest net saving)",
+  "Tu origen": "Your origin",
+  "Tu destino": "Your destination",
+  "El mapa no está disponible en este momento.": "The map is unavailable right now.",
+  "Sin gasolineras que mostrar en el mapa.": "No stations to show on the map.",
+  "Más cercana": "Nearest",
   "No la más barata ni la más cercana: la que más te compensa después de gastar combustible en ir (y volver, o desviarte). El tiempo no cuenta, solo el consumo.":
     "Not the cheapest nor the nearest: the one that pays off after the fuel you burn getting there (and back, or detouring). Time doesn't count, only consumption.",
   "Iniciar sesión": "Sign in",
@@ -32,9 +47,12 @@ var I18N_PHRASES = {
   "Quitar este coche": "Remove this car",
   "Desde dónde (y hacia dónde)": "From where (and to where)",
   "Origen": "Origin",
+  "Buscar origen": "Search origin",
   "📍 Mi ubicación": "📍 My location",
   "Destino (opcional)": "Destination (optional)",
+  "Buscar destino": "Search destination",
   "Sin destino": "No destination",
+  "Sin resultados": "No results",
   "Buscar en un radio de (km)": "Search within a radius of (km)",
   "Cuánto echas": "How much you fill",
   "Euros €": "Euros €",
@@ -44,6 +62,35 @@ var I18N_PHRASES = {
   "Se aplican antes de ordenar: el ranking ya cuenta con ellos. Desmarca los programas que no tengas y edita el valor si tu oferta es otra. Ojo: algunos son saldo o ChequeAhorro, no descuento directo en surtidor.":
     "Applied before ranking: the order already includes them. Untick programmes you don't have and edit the value if your offer differs. Note: some are balance or vouchers, not a direct pump discount.",
   "Ranking por ahorro neto": "Ranking by net saving",
+  "Clasificación": "Ranking",
+  "La liga del ahorro": "The savings league",
+  "Hoy te sale a cuenta": "Worth it today",
+  "Ver mapa": "View map",
+  "Ocultar mapa": "Hide map",
+  "Resumen de búsqueda": "Search summary",
+  "Editar": "Edit",
+  "Cómo llegar": "Directions",
+  "frente a la más cercana": "vs the nearest one",
+  "Es la más cercana": "It's the nearest one",
+  "y además la que más compensa": "and also the best value",
+  "y además la más barata en total": "and also the cheapest overall",
+  "Precio efectivo": "Effective price",
+  "Con descuento": "With discount",
+  "Con recargo": "With surcharge",
+  "Precio surtidor": "Pump price",
+  "Desvío extra": "Extra detour",
+  "Desvío extra (est.)": "Extra detour (est.)",
+  "Ida y vuelta": "Round trip",
+  "Ida y vuelta (est.)": "Round trip (est.)",
+  "Netos tras el viaje": "Net after the trip",
+  "Coste total con viaje": "Total cost incl. trip",
+  "Ruta total": "Total route",
+  "Ruta directa": "Direct route",
+  "— sin destino": "— no destination",
+  "Elige cuánto echas: pulsa +5, +10 o +50 como en el surtidor, o escribe la cantidad a mano.":
+    "Choose how much to fill: tap +5, +10 or +50 like at the pump, or type the amount.",
+  "No se han podido cargar los precios oficiales ahora mismo. Comprueba tu conexión y recarga la página en un momento.":
+    "Official prices couldn't be loaded right now. Check your connection and reload in a moment.",
   "Actualizar precios ahora": "Update prices now",
   "Cargando precios oficiales…": "Loading official prices…",
   "Planificar viaje largo": "Plan a long trip",
@@ -135,11 +182,24 @@ var I18N_PHRASES = {
     "for each station the road route from your exact origin is measured (round trip, or just the detour if you set a destination). Each stretch burns fuel at your car's city or motorway consumption, plus a half-litre safety margin. In euros mode the winner leaves you the most net litres; in litres mode, the one that costs you least overall.",
   "Precios oficiales del Ministerio para la Transición Ecológica (Geoportal de Gasolineras), que se publican cada media hora. Al abrir la página se piden en directo a la API pública de":
     "Official prices from Spain's Ministry for Ecological Transition (Geoportal de Gasolineras), published every half hour. When the page opens they are fetched live from the public API at",
-  ", que los descarga del Ministerio cada 30 minutos; si esa API no responde, se usa la copia de respaldo guardada en el repositorio. Rutas por carretera: OSRM / OpenStreetMap. Los coches y descuentos que edites valen solo para esta visita.":
-    ", which downloads them from the Ministry every 30 minutes; if that API doesn't respond, the backup copy stored in the repository is used. Road routes: OSRM / OpenStreetMap. Cars and discounts you edit apply only to this visit.",
+  ", que los descarga del Ministerio cada 30 minutos; si esa API no responde, se usa la copia de respaldo guardada en el repositorio. Rutas por carretera: OSRM / OpenStreetMap. Los coches y descuentos que edites se guardan en este navegador.":
+    ", which downloads them from the Ministry every 30 minutes; if that API doesn't respond, the backup copy stored in the repository is used. Road routes: OSRM / OpenStreetMap. Cars and discounts you edit are saved in this browser.",
   "Copiado ✓": "Copied ✓",
   "Selecciona tu usuario y pon tu PIN. Verás el contador con todos tus datos.":
-    "Pick your user and enter your PIN. You'll see the counter with all your data."
+    "Pick your user and enter your PIN. You'll see the counter with all your data.",
+  "Filtrar gasolineras": "Filter stations",
+  "Buscar por nombre, marca o municipio…": "Search by name, brand or town…",
+  "Limpiar filtro": "Clear filter",
+  "Mostrar precio del otro carburante": "Show other fuel price",
+  "Gasolina 95 (con descuento):": "Petrol 95 (with discount):",
+  "Gasolina 95 (sin descuento):": "Petrol 95 (no discount):",
+  "Gasolina 95 (con recargo):": "Petrol 95 (with surcharge):",
+  "Diésel (con descuento):": "Diesel (with discount):",
+  "Diésel (sin descuento):": "Diesel (no discount):",
+  "Diésel (con recargo):": "Diesel (with surcharge):",
+  "Gasolina 95:": "Petrol 95:",
+  "Diésel:": "Diesel:",
+  "Sin dato": "No data"
 };
 /* Patrones para textos con números o nombres dentro */
 var I18N_PATTERNS = [
@@ -187,18 +247,30 @@ var I18N_PATTERNS = [
   [/km ciudad ·/, "km city ·"],
   [/km autovía en la ruta total\)/, "km motorway on the full route)"],
   [/km autovía en la ruta\)/, "km motorway on the route)"],
+  [/km autovía ·/, "km motorway ·"],
   [/consumo aplicado/, "consumption applied"],
   [/· viaje /, "· trip "],
   [/\(con 0,5 l de margen\)/, "(incl. 0.5 l safety margin)"],
   [/Distancia estimada en línea recta:/, "Estimated straight-line distance:"],
+  [/Distancia estimada en línea recta ·/, "Estimated straight-line distance ·"],
+  [/^No hay gasolineras con diésel en /, "No stations with diesel within "],
+  [/^No hay gasolineras con gasolina 95 en /, "No stations with petrol 95 within "],
+  [/ km de /, " km of "],
+  [/ camino de /, " on the way to "],
+  [/\. Prueba a ampliar el radio\.$/, ". Try increasing the radius."],
+  [/\(reserva\)/g, "(fallback)"],
+  [/^Tu ubicación \(/, "Your location ("],
   [/^Desde /, "From "],
   [/ hacia /, " to "],
   [/\(solo cuenta el desvío/, "(only the detour counts"],
   [/ruta directa/, "direct route"],
   [/\(ida y vuelta\)/, "(round trip)"],
+  [/· ahora mismo/, "· just now"],
   [/· hace (\d+) min/, "· $1 min ago"],
   [/· hace ([\d.,]+) h/, "· $1 h ago"],
   [/· hace (\d+) días/, "· $1 days ago"],
+  [/^No se obtuvo tu ubicación: se usa /, "Couldn't get your location: using "],
+  [/^Tu navegador no permite ubicación\. Busca tu origen a mano; de momento se usa /, "Your browser doesn't allow location. Search your origin manually; using "],
   [/Combustible automático según el coche: diésel/, "Fuel set automatically from the car: diesel"],
   [/Combustible automático según el coche: gasolina 95/, "Fuel set automatically from the car: petrol 95"],
   [/Como en el surtidor: \+5, \+10 y \+50 se van sumando \(50 \+ 10 = 60 €\)\. También puedes escribir los euros a mano\. Si compraran más litros de los que caben \((\d+) l\), se limita al depósito\./,
@@ -219,9 +291,26 @@ var I18N_PATTERNS = [
   [/€ sin descuento\./, "€ without the discount."],
   [/Ciudad ·/, "City ·"],
   [/Autovía \/ carretera rápida ·/, "Motorway / fast road ·"],
-  [/Depósito/, "Tank"]
+  [/Depósito/, "Tank"],
+  [/^No hay gasolineras que coincidan con «(.+)»\.$/, "No stations match “$1”."],
+  [/^Mostrando (\d+) de (\d+)$/, "Showing $1 of $2"],
+  [/^(\d+) en el mapa$/, "$1 on the map"],
+  [/^Puesto (\d+): /, "Rank $1: "],
+  [/\(última guardada\)/g, "(last saved)"],
+  [/Ubicación denegada: actívala para esta web en los ajustes del navegador y vuelve a tocar «Mi ubicación»\. Se mantiene la última ubicación guardada\./,
+   "Location denied: enable it for this site in your browser settings and tap 'My location' again. Keeping your last saved location."],
+  [/No se pudo obtener tu ubicación \(sin señal GPS\): se mantiene la última ubicación guardada\. Prueba otra vez o busca tu origen a mano\./,
+   "Couldn't get your location (no GPS signal): keeping your last saved location. Try again or search your origin manually."],
+  [/Ubicación denegada: actívala para esta web en los ajustes del navegador y vuelve a tocar «Mi ubicación»\. De momento se usa la reserva\./,
+   "Location denied: enable it for this site in your browser settings and tap 'My location' again. Using the fallback for now."],
+  [/No se pudo obtener tu ubicación \(sin señal GPS\): se usa la reserva\. Prueba otra vez o busca tu origen a mano\./,
+   "Couldn't get your location (no GPS signal): using the fallback. Try again or search your origin manually."],
+  [/Ubicación denegada: actívala para esta web en los ajustes del navegador y vuelve a tocar «Mi ubicación»\./,
+   "Location denied: enable it for this site in your browser settings and tap 'My location' again."],
+  [/No se pudo obtener tu ubicación \(sin señal GPS\)\. Prueba otra vez o busca tu origen a mano\./,
+   "Couldn't get your location (no GPS signal). Try again or search your origin manually."]
 ];
-function translateText(text) {
+export function translateText(text) {
   var trimmed = text.trim();
   if (!trimmed) return text;
   if (I18N_PHRASES[trimmed]) return text.replace(trimmed, I18N_PHRASES[trimmed]);
@@ -242,11 +331,17 @@ function translateTree(root) {
   root.querySelectorAll("[placeholder]").forEach(function (el) {
     el.placeholder = translateText(el.placeholder);
   });
+  root.querySelectorAll("[aria-label]").forEach(function (el) {
+    if (el.id === "lang-toggle" || el.id === "theme-toggle") return;
+    var cur = el.getAttribute("aria-label");
+    var next = translateText(cur);
+    if (next !== cur) el.setAttribute("aria-label", next);
+  });
 }
-function currentLang() {
+export function currentLang() {
   try { return localStorage.getItem("lang") === "en" ? "en" : "es"; } catch (e) { return "es"; }
 }
-function initI18n() {
+export function initI18n() {
   var btn = document.getElementById("lang-toggle");
   var lang = currentLang();
   document.documentElement.lang = lang;
