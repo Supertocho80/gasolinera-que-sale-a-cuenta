@@ -1,0 +1,150 @@
+.sc-box {
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--surface);
+  color: var(--ink);
+  margin: 0 0 14px;
+}
+
+.sc-summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 10px 14px;
+  font-weight: 600;
+  font-size: 0.95rem;
+  cursor: pointer;
+  list-style: none;
+  color: var(--ink);
+}
+
+.sc-summary::-webkit-details-marker {
+  display: none;
+}
+
+.sc-summary::before {
+  content: "▸";
+  display: inline-block;
+  margin-right: 8px;
+  color: var(--muted);
+  transition: transform 0.15s ease;
+}
+
+.sc-box[open] > .sc-summary::before {
+  transform: rotate(90deg);
+}
+
+.sc-summary:focus-visible,
+.sc-select:focus-visible,
+.sc-btn:focus-visible,
+.sc-retry:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--ink));
+  outline-offset: 2px;
+}
+
+.sc-body {
+  padding: 0 14px 14px;
+  border-top: 1px solid var(--line);
+}
+
+.sc-loader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 0 4px;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.sc-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+@media (max-width: 360px) {
+  .sc-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.sc-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sc-label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.sc-select {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+}
+
+.sc-field:last-child {
+  grid-column: 1 / -1;
+}
+
+.sc-select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.sc-actions {
+  margin-top: 12px;
+}
+
+.sc-btn,
+.sc-retry {
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--ink);
+  color: var(--surface);
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sc-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.sc-retry {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.sc-status {
+  margin: 10px 0 0;
+  font-size: 0.88rem;
+  color: var(--ink);
+}
+
+.sc-status:empty {
+  display: none;
+}
+
+.sc-note {
+  margin: 10px 0 0;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--muted);
+}
