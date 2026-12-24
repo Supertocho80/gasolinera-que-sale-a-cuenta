@@ -29,4 +29,4 @@ El workflow `.github/workflows/actualizar-precios.yml` corre cada 6 horas en la 
   - PINs y secretos siempre fuera del repo.
 
 Web pública en GitHub Pages: `https://supertocho80.github.io/gasolinera-que-sale-a-cuenta/`
-(la rama configurada para publicar Pages no consta en el repositorio).
+(publica la rama `main`; ver la sección Despliegue de `CLAUDE.md`).
