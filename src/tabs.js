@@ -1,12 +1,13 @@
 import { openControls, refreshAllMaps } from "./app.js";
 import { loadCounter } from "./counter.js";
 import { syncPlannerSummary } from "./planner.js";
+import { loadSuggestions } from "./suggestions.js";
 
-/* ---------- Pestañas: Ranking / Viaje largo / Contador ----------
+/* ---------- Pestañas: Ranking / Viaje largo / Contador / Sugerencias ----------
    Cada vista es una sección con data-view; la pestaña activa se guarda
-   en el hash (#ranking, #viaje, #contador) para poder compartir enlace
-   directo y que el botón atrás del navegador funcione. */
-var VIEWS = ["ranking", "viaje", "contador"];
+   en el hash (#ranking, #viaje, #contador, #sugerencias) para poder compartir
+   enlace directo y que el botón atrás del navegador funcione. */
+var VIEWS = ["ranking", "viaje", "contador", "sugerencias"];
 var pendingFocus = false;
 
 export function currentView() {
@@ -27,6 +28,7 @@ export function showView(view, focusTab) {
   });
   if (view === "viaje" && syncPlannerSummary) syncPlannerSummary();
   if (view === "contador" && loadCounter) loadCounter();
+  if (view === "sugerencias" && loadSuggestions) loadSuggestions();
   if (view === "ranking" && refreshAllMaps) {
     requestAnimationFrame(function () { refreshAllMaps(); });
   }

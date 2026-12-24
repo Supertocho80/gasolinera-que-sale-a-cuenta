@@ -37,6 +37,7 @@
     <button type="button" role="tab" data-tab="ranking" aria-selected="true">Ranking</button>
     <button type="button" role="tab" data-tab="viaje" aria-selected="false" tabindex="-1">Viaje largo</button>
     <button type="button" role="tab" data-tab="contador" aria-selected="false" tabindex="-1">Contador</button>
+    <button type="button" role="tab" data-tab="sugerencias" aria-selected="false" tabindex="-1">Sugerencias</button>
   </nav>
 
   <div data-view="ranking">
@@ -336,6 +337,35 @@
       </div>
       <h3>Últimos repostajes</h3>
       <div class="history" id="counter-history"></div>
+    </div>
+  </section>
+  </div>
+
+  <div data-view="sugerencias" hidden>
+  <section class="panel" id="suggestions-panel">
+    <h2>Sugerencias</h2>
+    <p class="hint">¿Tienes alguna idea para mejorar la web o has visto algún fallo? Cuéntanoslo aquí.</p>
+    <form id="suggestion-form" novalidate>
+      <div class="suggestion-field">
+        <label for="suggestion-idea">Tu idea</label>
+        <textarea id="suggestion-idea" name="idea" required maxlength="2000" rows="5" placeholder="Escribe tu sugerencia o mejora…"></textarea>
+      </div>
+      <div class="suggestion-field">
+        <label for="suggestion-contact">Contacto (opcional)</label>
+        <input id="suggestion-contact" name="contact" type="text" maxlength="120" placeholder="Email, teléfono o redes (opcional)">
+        <p class="hint">Opcional: déjalo solo si quieres que te respondamos.</p>
+      </div>
+      <div class="suggestion-hp" aria-hidden="true">
+        <label for="suggestion-website">Website</label>
+        <input id="suggestion-website" name="website" type="text" tabindex="-1" autocomplete="off">
+      </div>
+      <div class="counter-actions"><button type="submit" class="go">Enviar idea</button></div>
+      <p class="hint suggestion-status" id="suggestion-status" role="status" aria-live="polite"></p>
+    </form>
+    <div id="suggestions-admin" hidden>
+      <h3>Sugerencias recibidas</h3>
+      <p class="hint suggestion-status" id="suggestions-admin-status" role="status" aria-live="polite"></p>
+      <div class="history" id="suggestions-list"></div>
     </div>
   </section>
   </div>

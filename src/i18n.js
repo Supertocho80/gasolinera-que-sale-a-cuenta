@@ -199,7 +199,31 @@ var I18N_PHRASES = {
   "Diésel (con recargo):": "Diesel (with surcharge):",
   "Gasolina 95:": "Petrol 95:",
   "Diésel:": "Diesel:",
-  "Sin dato": "No data"
+  "Sin dato": "No data",
+  "Sugerencias": "Suggestions",
+  "¿Tienes alguna idea para mejorar la web o has visto algún fallo? Cuéntanoslo aquí.":
+    "Have an idea to improve the site or spotted a bug? Let us know here.",
+  "Tu idea": "Your idea",
+  "Escribe tu sugerencia o mejora…": "Write your suggestion or improvement…",
+  "Contacto (opcional)": "Contact (optional)",
+  "Email, teléfono o redes (opcional)": "Email, phone or social handle (optional)",
+  "Opcional: déjalo solo si quieres que te respondamos.":
+    "Optional: leave it only if you want us to reply.",
+  "Enviar idea": "Send idea",
+  "Sugerencias recibidas": "Received suggestions",
+  "Escribe tu idea antes de enviarla.": "Write your idea before sending it.",
+  "Enviando…": "Sending…",
+  "¡Gracias! Tu idea ha llegado.": "Thanks! Your idea has been sent.",
+  "Todavía no hay sugerencias.": "No suggestions yet.",
+  "Cargando sugerencias…": "Loading suggestions…",
+  "No se han podido cargar las sugerencias.": "Couldn't load suggestions.",
+  "Tu sesión ha caducado. Vuelve a iniciar sesión.": "Your session has expired. Please sign in again.",
+  "Demasiadas sugerencias en poco tiempo. Inténtalo más tarde.":
+    "Too many suggestions in a short time. Please try again later.",
+  "Revisa tu sugerencia e inténtalo de nuevo.": "Check your suggestion and try again.",
+  "La sugerencia es demasiado larga.": "The suggestion is too long.",
+  "No se ha podido enviar la sugerencia. Inténtalo más tarde.":
+    "Couldn't send the suggestion. Please try again later."
 };
 /* Patrones para textos con números o nombres dentro */
 var I18N_PATTERNS = [
@@ -324,15 +348,16 @@ function translateTree(root) {
   while (walker.nextNode()) nodes.push(walker.currentNode);
   nodes.forEach(function (node) {
     var parent = node.parentElement;
-    if (!parent || /^(SCRIPT|STYLE)$/.test(parent.tagName)) return;
+    if (!parent || /^(SCRIPT|STYLE)$/.test(parent.tagName) || (parent.closest && parent.closest("[data-no-i18n]"))) return;
     var next = translateText(node.nodeValue);
     if (next !== node.nodeValue) node.nodeValue = next;
   });
   root.querySelectorAll("[placeholder]").forEach(function (el) {
+    if (el.closest && el.closest("[data-no-i18n]")) return;
     el.placeholder = translateText(el.placeholder);
   });
   root.querySelectorAll("[aria-label]").forEach(function (el) {
-    if (el.id === "lang-toggle" || el.id === "theme-toggle") return;
+    if (el.id === "lang-toggle" || el.id === "theme-toggle" || (el.closest && el.closest("[data-no-i18n]"))) return;
     var cur = el.getAttribute("aria-label");
     var next = translateText(cur);
     if (next !== cur) el.setAttribute("aria-label", next);

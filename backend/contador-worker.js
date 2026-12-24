@@ -34,6 +34,15 @@ async function sha256Hex(text) {
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+async function hmacSha256Hex(secret, text) {
+  const key = await crypto.subtle.importKey(
+    "raw", new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign"],
+  );
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(text));
+  return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 function timingSafeEqual(a, b) {
   if (a.length !== b.length) return false;
   let diff = 0;
@@ -183,6 +192,81 @@ async function stats(env, period) {
   });
 }
 
+// IPv6: se limita por prefijo /64, que es lo que suele tener un solo cliente.
+function rateKey(ip) {
+  if (!ip.includes(":") || ip.includes(".")) return ip;
+  const [head, tail] = ip.toLowerCase().split("::");
+  const groups = head ? head.split(":") : [];
+  if (tail !== undefined) {
+    const end = tail ? tail.split(":") : [];
+    while (groups.length + end.length < 8) groups.push("0");
+    groups.push(...end);
+  }
+  return groups.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(":");
+}
+
+async function postSuggestion(request, env) {
+  const ct = (request.headers.get("Content-Type") || "").split(";")[0].trim().toLowerCase();
+  if (ct !== "application/json") {
+    return json(request, { error: "El formato de la petición debe ser JSON." }, 415);
+  }
+  const raw = await request.text();
+  if (raw.length > 16000) {
+    return json(request, { error: "La petición es demasiado grande." }, 413);
+  }
+  let body;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    return json(request, { error: "Datos no válidos." }, 400);
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return json(request, { error: "Datos no válidos." }, 400);
+  }
+  if (typeof body.website === "string" ? body.website.trim().length > 0 : Boolean(body.website)) {
+    return json(request, { ok: true }, 201);
+  }
+  if (typeof body.idea !== "string") {
+    return json(request, { error: "Escribe una sugerencia válida." }, 400);
+  }
+  const idea = body.idea.trim();
+  if (idea.includes("\u0000")) {
+    return json(request, { error: "Escribe una sugerencia válida." }, 400);
+  }
+  if (idea.length < 1 || idea.length > 2000) {
+    return json(request, { error: "La sugerencia debe tener entre 1 y 2000 caracteres." }, 400);
+  }
+  let contact = null;
+  if (body.contact !== undefined && body.contact !== null) {
+    if (typeof body.contact !== "string") {
+      return json(request, { error: "El contacto no es válido." }, 400);
+    }
+    const trimmedContact = body.contact.trim();
+    if (trimmedContact.length > 120) {
+      return json(request, { error: "El contacto no puede superar los 120 caracteres." }, 400);
+    }
+    contact = trimmedContact.length > 0 ? trimmedContact : null;
+  }
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const ipHash = await hmacSha256Hex(env.TOKEN_SECRET, "suggestion-ip:" + rateKey(ip));
+  await env.DB.prepare(
+    "DELETE FROM suggestion_rate WHERE created_at <= datetime('now', '-1 day')",
+  ).run();
+  const rateRes = await env.DB.prepare(
+    `INSERT INTO suggestion_rate (ip_hash)
+     SELECT ?
+     WHERE (SELECT COUNT(*) FROM suggestion_rate WHERE ip_hash = ? AND created_at > datetime('now', '-1 hour')) < 5
+       AND (SELECT COUNT(*) FROM suggestion_rate WHERE created_at > datetime('now', '-1 day')) < 100`,
+  ).bind(ipHash, ipHash).run();
+  if (!rateRes.meta.changes) {
+    return json(request, { error: "Demasiadas sugerencias en poco tiempo. Inténtalo más tarde." }, 429);
+  }
+  await env.DB.prepare(
+    "INSERT INTO suggestions (idea, contact) VALUES (?, ?)",
+  ).bind(idea, contact).run();
+  return json(request, { ok: true }, 201);
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") {
@@ -193,9 +277,23 @@ export default {
 
     if (path === "/health") return json(request, { ok: true });
     if (path === "/login" && request.method === "POST") return login(request, env);
+    if (path === "/suggestions" && request.method === "POST") return postSuggestion(request, env);
 
     const username = await requireUser(request, env);
     if (!username) return json(request, { error: "Inicia sesión" }, 401);
+
+    if (path === "/suggestions" && request.method === "GET") {
+      if (username !== "aleix") {
+        return json(request, { error: "No autorizado" }, 403);
+      }
+      await env.DB.prepare(
+        "DELETE FROM suggestion_rate WHERE created_at <= datetime('now', '-1 day')",
+      ).run();
+      const { results } = await env.DB.prepare(
+        "SELECT id, idea, contact, created_at FROM suggestions ORDER BY created_at DESC, id DESC LIMIT 200",
+      ).all();
+      return json(request, { suggestions: results });
+    }
 
     if (path === "/cars" && request.method === "GET") {
       const { results } = await env.DB.prepare(
