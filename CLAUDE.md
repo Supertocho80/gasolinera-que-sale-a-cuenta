@@ -57,29 +57,39 @@ Reglas para que el reparto se cumpla:
   No incluirlo sin su OK explícito.
 
 ## Despliegue (GitHub Pages)
-Comprobado con `gh api` el 24 dic 2026: Pages publica la rama `main`,
-carpeta `/`, en modo clásico ("Deploy from a branch"), sin workflow propio.
-- **Qué lo dispara**: cualquier push a `main`, también los del bot de
-  precios (`actualizar-precios.yml`, cada 6 h, solo si cambian).
-  Un push a `dev` no publica nada.
-- **Ojo**: se publica toda la raíz, también `CLAUDE.md` y `docs/`
-  (visibles por URL). `.claude/` no se sirve en la web, pero el repo es
-  público.
+- **Estado actual (sin publicar todavía)**: comprobado con `gh api` el 24 dic 2026,
+  Pages sigue en modo clásico ("Deploy from a branch") publicando `main` raíz.
+  El build de Vite y `.github/workflows/desplegar-pages.yml` están en `dev`,
+  aún sin desplegar.
+- **AVISO ANTES DE SUBIR A `main`**: cambiar primero la fuente de Pages a
+  **«GitHub Actions»** (`Settings > Pages > Source`), siempre con OK de Aleix.
+  Si se sube a `main` en modo clásico, se publica la raíz sin compilar y la
+  web queda sin JavaScript.
+- **Qué lo disparará al publicar** (`.github/workflows/desplegar-pages.yml`):
+  push a `main`, `workflow_dispatch` sobre `main`, y `workflow_run` cuando
+  `Actualizar precios` termine con éxito en `main` (`precios.json` sigue en la
+  raíz y `vite.config.js` lo copia a `dist/`). Un push a `dev` no publica nada.
+- **Qué se publicará**: solo `dist/` (`npm ci && npm run build`), ya con
+  Leaflet y la fuente en local. El repo sigue siendo público.
+- **Worker aparte**: el arreglo de `stats()` en `backend/contador-worker.js`
+  no se despliega con Pages; requiere desplegar el Worker de Cloudflare aparte.
 - **Cómo publicar**: en `dev`, `git fetch origin && git merge origin/main`
   (el bot avanza `main`); después `git switch main && git merge --ff-only
   origin/main && git merge dev && git push origin main && git switch dev`.
-  Siempre con OK de Aleix.
-- **Cuánto tarda**: la construcción, unos 40-65 s. La caché
-  (`max-age=600`) puede enseñar la versión vieja hasta unos 10 min más;
-  en el navegador, recarga forzada.
-- **Cómo verificar** (un 200 solo no basta: la web vieja también lo da):
-  1. `gh run list --commit $(git rev-parse origin/main)` debe mostrar
-     "pages build and deployment" completado con éxito. No usar el campo
-     `commit` de `pages/builds/latest`: el 24 dic 2026 seguía dando el
-     commit anterior con la web nueva ya servida.
-  2. Lo servido debe ser igual que `main` (sin salida = igual); repetir
-     con el fichero que haya cambiado:
-     `curl -fsS https://supertocho80.github.io/gasolinera-que-sale-a-cuenta/app.js | cmp - <(git show origin/main:app.js)`
+  Siempre con OK de Aleix (y con `Source = GitHub Actions` ya cambiado antes
+  del primer push con Vite).
+- **Cuánto tarda**: compilación y despliegue del workflow (~1 min) más caché
+  (`max-age=600`, hasta ~10 min; recarga forzada en el navegador).
+- **Cómo verificar al publicar** (un 200 solo no basta; el antiguo `cmp` de
+  `app.js` ya no sirve porque los assets van compilados con hash):
+  1. Revisar el run del workflow `Desplegar GitHub Pages`:
+     `gh run list --workflow desplegar-pages.yml --limit 5` (o con
+     `--commit $(git rev-parse origin/main)`) y confirmar `build` + `deploy`
+     en verde. No usar `pages/builds/latest`.
+  2. Comparar `index.html` y `precios.json` servidos con `dist/` generado con
+     `npm run build` sobre `origin/main` (sin salida = igual):
+     `curl -fsS https://supertocho80.github.io/gasolinera-que-sale-a-cuenta/ | cmp - dist/index.html`
+     `curl -fsS https://supertocho80.github.io/gasolinera-que-sale-a-cuenta/precios.json | cmp - dist/precios.json`
 
 ## Rust/WASM
 Plan y benchmark en docs/benchmark-rust-wasm.md y docs/rediseno-rust-wasm.md.
