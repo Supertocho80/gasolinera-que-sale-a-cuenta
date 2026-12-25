@@ -11,6 +11,7 @@ import {
   agruparMotores,
   faltaPara,
 } from './coches.js';
+import { conCurados, depositoCurado } from './coches-curados.js';
 import { currentLang } from './i18n.js';
 import { TEXTOS } from './selector-textos.js';
 
@@ -691,6 +692,9 @@ export function initSelectorCoche(contenedor, alElegir) {
   });
   selMotor.addEventListener('change', () => {
     limpiarDeposito();
+    const elegido = motorElegido();
+    const dep = elegido ? depositoCurado(selMarca.value, selModelo.value, elegido.motor) : null;
+    if (dep !== null) inputDeposito.value = String(dep);
     estadoFuera.textContent = '';
     actualizarPreview();
     actualizarEstadoFormulario();
@@ -790,7 +794,7 @@ export function initSelectorCoche(contenedor, alElegir) {
         throw resBase.reason || new Error('Base load failed');
       }
 
-      datos = resBase.value;
+      datos = conCurados(resBase.value);
       if (resIndice.status === 'fulfilled' && indiceValido(resIndice.value)) {
         indice = resIndice.value;
         aviso.textContent = t.avisoGeneral;

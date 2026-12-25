@@ -16,7 +16,7 @@ const TOKEN_DAYS = 90;
 function corsHeaders(request) {
   const origin = request.headers.get("Origin") || "";
   const headers = {
-    "Access-Control-Allow-Methods": "GET,POST,DELETE,OPTIONS",
+    "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type,Authorization",
     "Vary": "Origin",
   };
@@ -74,18 +74,18 @@ async function signToken(env, username) {
 async function verifyToken(env, token) {
   if (!token || !token.includes(".")) return null;
   const [payload, sig] = token.split(".");
-  const key = await crypto.subtle.importKey(
-    "raw", new TextEncoder().encode(env.TOKEN_SECRET),
-    { name: "HMAC", hash: "SHA-256" }, false, ["verify"],
-  );
-  const sigBytes = Uint8Array.from(
-    atob(sig.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0),
-  );
-  const ok = await crypto.subtle.verify(
-    "HMAC", key, sigBytes, new TextEncoder().encode(payload),
-  );
-  if (!ok) return null;
   try {
+    const key = await crypto.subtle.importKey(
+      "raw", new TextEncoder().encode(env.TOKEN_SECRET),
+      { name: "HMAC", hash: "SHA-256" }, false, ["verify"],
+    );
+    const sigBytes = Uint8Array.from(
+      atob(sig.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0),
+    );
+    const ok = await crypto.subtle.verify(
+      "HMAC", key, sigBytes, new TextEncoder().encode(payload),
+    );
+    if (!ok) return null;
     const data = JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/")));
     if (!USERS.has(data.sub) || data.exp < Date.now() / 1000) return null;
     return data.sub;
@@ -286,6 +286,63 @@ async function postSuggestion(request, env) {
   return json(request, { ok: true }, 201);
 }
 
+function validarCochesPerfil(list) {
+  if (!Array.isArray(list) || list.length > 50) return null;
+  const out = [];
+  for (const c of list) {
+    if (!c || typeof c !== "object" || Array.isArray(c)) return null;
+    if (typeof c.name !== "string") return null;
+    const name = c.name.trim();
+    if (!name || name.length > 120) return null;
+    if (c.fuel !== "diesel" && c.fuel !== "gasolina") return null;
+    for (const k of ["city", "hw", "mixed"]) {
+      if (typeof c[k] !== "number" || !Number.isFinite(c[k]) || c[k] < 1 || c[k] > 30) return null;
+    }
+    if (typeof c.tank !== "number" || !Number.isFinite(c.tank) || c.tank < 5 || c.tank > 200) return null;
+    const clean = { name, fuel: c.fuel, city: c.city, hw: c.hw, mixed: c.mixed, tank: c.tank };
+    if (c.custom === true) clean.custom = true;
+    out.push(clean);
+  }
+  return out;
+}
+
+async function getProfileCars(request, env, username) {
+  const row = await env.DB.prepare(
+    "SELECT cars FROM user_cars WHERE username = ?",
+  ).bind(username).first();
+  let cars = [];
+  if (row && row.cars) {
+    try { cars = JSON.parse(row.cars); } catch { cars = []; }
+  }
+  return json(request, { cars: Array.isArray(cars) ? cars : [] });
+}
+
+async function putProfileCars(request, env, username) {
+  const raw = await request.text();
+  if (raw.length > 32000) {
+    return json(request, { error: "La petición es demasiado grande." }, 413);
+  }
+  let body;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    return json(request, { error: "Datos no válidos." }, 400);
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return json(request, { error: "Datos no válidos." }, 400);
+  }
+  const clean = validarCochesPerfil(body.cars);
+  if (!clean) {
+    return json(request, { error: "Datos de coches no válidos." }, 400);
+  }
+  await env.DB.prepare(
+    `INSERT INTO user_cars (username, cars, updated_at)
+     VALUES (?, ?, datetime('now'))
+     ON CONFLICT(username) DO UPDATE SET cars = excluded.cars, updated_at = datetime('now')`,
+  ).bind(username, JSON.stringify(clean)).run();
+  return json(request, { ok: true });
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") {
@@ -312,6 +369,14 @@ export default {
         "SELECT id, idea, contact, created_at FROM suggestions ORDER BY created_at DESC, id DESC LIMIT 200",
       ).all();
       return json(request, { suggestions: results });
+    }
+
+    if (path === "/profile/cars" && request.method === "GET") {
+      return getProfileCars(request, env, username);
+    }
+
+    if (path === "/profile/cars" && request.method === "PUT") {
+      return putProfileCars(request, env, username);
     }
 
     if (path === "/cars" && request.method === "GET") {
