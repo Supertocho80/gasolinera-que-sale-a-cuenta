@@ -1,5 +1,8 @@
 Source: European Environment Agency (EEA) — Monitoring of CO2 emissions from passenger cars (Regulation (EU) 2019/631).
-Zenodo extract (DE, FR, IT, ES, PT, 2018-2022): https://doi.org/10.5281/zenodo.11476092
+Extract used: "Cars Technical Parameters and CO2 Emissions in Germany France Italy Spain Portugal 2017 - 2022",
+creator: European Environment Agency, published on Zenodo (2023-08-23): https://doi.org/10.5281/zenodo.11476092
+(the file PT_FR_ES_IT_DT.csv contains registration years 2018-2022; md5 18654de0c11588eea17ad68428be3d52).
+The EEA does not endorse this website or these derived figures.
 
 Licence: Creative Commons Attribution 4.0 International (CC BY 4.0)
 URL: https://creativecommons.org/licenses/by/4.0/

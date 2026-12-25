@@ -35,6 +35,16 @@ El generador es determinista, filtra a las 32 marcas comunes en España, conserv
 uv run python -I scripts/generar-eea.py <eea.csv> public/datos/coches.json public/datos/eea
 ```
 
+### Añadir 2023 y 2024 cuando vuelva la EEA
+
+Descargar de la [ficha de datos de la EEA](https://www.eea.europa.eu/en/datahub/datahubitem-view/fa8b1229-3db6-495d-b18e-9c9b3267c02b) los CSV finales de 2023 y 2024, fuera del repo, y pasarlos junto al extracto en un solo comando:
+
+```bash
+uv run python -I scripts/generar-eea.py <zenodo.csv> <eea_2023.csv> <eea_2024.csv> public/datos/coches.json public/datos/eea
+```
+
+El script acepta las columnas oficiales `Mk, Cn, Ewltp (g/km), Ft, Fm, ec (cm3), ep (KW), year, r`. **Esos nombres no se han podido comprobar** (documentación de la EEA caída el 25-12-2026): si alguno cambia, el script se para diciendo cuál falta y se corrige en `COLUMNAS`. Después hay que actualizar la frase de `avisoGeneral` en `src/selector-textos.js` (ES y EN), los límites de este documento y la nota de cambios de `public/licencias/EEA-CC-BY-4.0.txt`.
+
 - Solo gasolina y diésel convencionales (`Fuel_mode` M) e híbridos sin enchufe (H). Se excluyen enchufables (su CO2 es ponderado), eléctricos, GLP, GNC y flex.
 - Consumo mixto = CO2 WLTP mediano / **22,7** (gasolina) o / **26,2** (diésel), en g/km por l/100 km. Factores comprobados con el campo `Fuel consumption` del propio fichero en 2022: medianas 22,66-22,69 (gasolina, 61.160 + 111.115 filas muestreadas) y 26,21-26,23 (diésel). No hay ciudad ni autovía y la web lo dice.
 - `indice.json` (marca → modelo → años) se carga al abrir el buscador; el fichero de cada marca, solo al elegirla.

@@ -291,5 +291,35 @@ class EnchufableMalMarcado(unittest.TestCase):
         self.assertEqual(por_marca["Audi"]["A1"][0][4], 4.3)
 
 
+class FicherosOficialesEea(unittest.TestCase):
+    """Cuando vuelva la EEA: sus CSV (Mk, Cn, Ewltp, Ft, Fm, ec, ep, r) se suman al extracto."""
+
+    def test_un_comando_con_extracto_y_fichero_oficial_de_2023(self):
+        base = {"Audi": {"A1": [["1.0", "g", 2016, 2018, 6.0, 4.5]]}}
+        with tempfile.TemporaryDirectory() as d:
+            zen = os.path.join(d, "zenodo.csv")
+            ofi = os.path.join(d, "eea2023.csv")
+            coches = os.path.join(d, "coches.json")
+            out = os.path.join(d, "eea")
+            with open(zen, "w", newline="") as fh:
+                w = csv.writer(fh)
+                w.writerow(["Brand", "Veh_Model", "CO2_wltp", "Energy", "Fuel_mode", "Engine_cm3", "Power_KW", "year"])
+                w.writerows([["AUDI", "A1", "113.5", "petrol", "M", "999", "81", "2022"]] * 40)
+            with open(ofi, "w", newline="") as fh:
+                w = csv.writer(fh)
+                w.writerow(["Mk", "Cn", "Ewltp (g/km)", "Ft", "Fm", "ec (cm3)", "ep (KW)", "year", "r"])
+                # r = matriculaciones que resume la fila
+                w.writerow(["AUDI", "A1", "131", "DIESEL", "M", "1598", "85", "2023", "50"])
+                w.writerow(["AUDI", "A1", "120", "PETROL/ELECTRIC", "P", "1395", "150", "2023", "500"])
+            with open(coches, "w") as fh:
+                json.dump({"marcas": base}, fh)
+            self.assertEqual(gen.main(["generar-eea.py", zen, ofi, coches, out]), 0)
+            with open(os.path.join(out, "indice.json")) as fh:
+                self.assertEqual(json.load(fh), {"Audi": {"A1": [2022, 2023]}})
+            with open(os.path.join(out, "audi.json")) as fh:
+                filas = json.load(fh)["A1"]
+            self.assertIn(["1.6 116 cv", "d", 2023, 2023, 5.0, 0], filas)
+
+
 if __name__ == "__main__":
     unittest.main()

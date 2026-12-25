@@ -4,6 +4,7 @@
 Fuente:
 - European Environment Agency (EEA) — Monitoring of CO2 emissions from passenger cars,
   extracto Zenodo (DE, FR, IT, ES, PT, 2018-2022): https://doi.org/10.5281/zenodo.11476092
+  y, cuando se añadan, los CSV oficiales de la EEA de 2023 y 2024.
   Licencia: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
 
 Uso:
@@ -20,7 +21,18 @@ import sys
 import unicodedata
 from collections import Counter, defaultdict
 
-VALID_YEARS = {"2019": 2019, "2020": 2020, "2021": 2021, "2022": 2022}
+VALID_YEARS = {str(y): y for y in range(2019, 2025)}
+# Nombres de columna: extracto de Zenodo y ficheros oficiales de la EEA.
+COLUMNAS = {
+    "brand": ("Brand", "Mk"),
+    "model": ("Veh_Model", "Cn"),
+    "co2": ("CO2_wltp", "Ewltp (g/km)"),
+    "energy": ("Energy", "Ft"),
+    "fmode": ("Fuel_mode", "Fm"),
+    "cm3": ("Engine_cm3", "ec (cm3)"),
+    "kw": ("Power_KW", "ep (KW)"),
+    "year": ("year", "Year"),
+}
 
 CO2_MIN = 60.0
 CO2_MAX = 450.0
@@ -662,28 +674,31 @@ def base_covered_years(base_marcas: dict[str, dict]) -> dict[tuple[str, str], se
             for r in rows:
                 desde, hasta = int(r[2]), int(r[3])
                 for y in range(desde, hasta + 1):
-                    if 2019 <= y <= 2022:
+                    if str(y) in VALID_YEARS:
                         yrs.add(y)
             if yrs:
                 covered[(brand, model)] = yrs
     return covered
 
 
-def stream_csv(csv_path: str) -> dict[tuple, dict[float, int]]:
-    """Streams the EEA CSV and aggregates raw keys into CO2 histograms."""
-    agg: dict[tuple, dict[float, int]] = defaultdict(lambda: defaultdict(int))
-    with open(csv_path, newline="", encoding="utf-8", errors="replace") as fh:
-        reader = csv.reader(fh)
-        header = next(reader)
-        col = {h.strip(): i for i, h in enumerate(header)}
-        i_brand = col["Brand"]
-        i_model = col["Veh_Model"]
-        i_co2 = col["CO2_wltp"]
-        i_energy = col["Energy"]
-        i_fmode = col["Fuel_mode"]
-        i_cm3 = col["Engine_cm3"]
-        i_kw = col["Power_KW"]
-        i_year = col["year"]
+def stream_csv(csv_path: str, agg: dict | None = None) -> dict[tuple, dict[float, int]]:
+    """Streams one EEA CSV and adds its rows to the raw CO2 histograms."""
+    agg = {} if agg is None else agg
+    with open(csv_path, newline="", encoding="utf-8-sig", errors="replace") as fh:
+        primera = fh.readline()
+        fh.seek(0)
+        reader = csv.reader(fh, delimiter="\t" if "\t" in primera else ",")
+        col = {h.strip(): i for i, h in enumerate(next(reader))}
+
+        def columna(clave: str) -> int:
+            for nombre in COLUMNAS[clave]:
+                if nombre in col:
+                    return col[nombre]
+            raise SystemExit(f"{csv_path}: falta la columna {' / '.join(COLUMNAS[clave])}")
+
+        i_brand, i_model, i_co2, i_energy = map(columna, ("brand", "model", "co2", "energy"))
+        i_fmode, i_cm3, i_kw, i_year = map(columna, ("fmode", "cm3", "kw", "year"))
+        i_r = col.get("r")  # matriculaciones que resume la fila (ficheros oficiales)
 
         for row in reader:
             y = VALID_YEARS.get(row[i_year].strip())
@@ -721,9 +736,13 @@ def stream_csv(csv_path: str) -> dict[tuple, dict[float, int]]:
             disp_l = round(cm3 / 1000.0, 1)
             power_cv = round(kw * KW_TO_CV)
             key = (raw_brand, raw_model, y, fuel, hybrid, disp_l, power_cv)
-            agg[key][co2] += 1
+            n = 1
+            if i_r is not None and row[i_r].strip():
+                n = int(float(row[i_r]))
+            hist = agg.setdefault(key, {})
+            hist[co2] = hist.get(co2, 0) + n
 
-    return {k: dict(v) for k, v in agg.items()}
+    return agg
 
 
 def process_aggregates(
@@ -837,18 +856,20 @@ def write_outputs(
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 4:
+    if len(argv) < 4:
         print(
-            "Uso: generar-eea.py <eea.csv> <coches.json> <dir_salida>",
+            "Uso: generar-eea.py <eea.csv> [<más.csv>...] <coches.json> <dir_salida>",
             file=sys.stderr,
         )
         return 2
 
-    csv_path, coches_path, out_dir = argv[1], argv[2], argv[3]
+    *csv_paths, coches_path, out_dir = argv[1:]
     with open(coches_path, encoding="utf-8") as fh:
         base_marcas = json.load(fh)["marcas"]
 
-    raw_agg = stream_csv(csv_path)
+    raw_agg: dict = {}
+    for csv_path in csv_paths:
+        stream_csv(csv_path, raw_agg)
     by_brand, indice, unmatched = process_aggregates(raw_agg, base_marcas)
     write_outputs(out_dir, by_brand, indice)
 
