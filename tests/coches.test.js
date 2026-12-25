@@ -363,11 +363,11 @@ test('marcas y años citados como huecos en la nota de selector-coche.js faltan 
     path.resolve(__dirname, '../src/selector-coche.js'),
     'utf8',
   );
-  assert.match(
-    selectorSrc,
-    /Audi, BMW, Škoda y Mini de 2019 a 2024, Volkswagen de 2020 a 2024 y Opel de 2019 a 2023/,
-  );
-  assert.doesNotMatch(selectorSrc, /elige el más cercano/i);
+  const textos = fs.readFileSync(path.resolve(__dirname, '../src/selector-textos.js'), 'utf8');
+  assert.match(textos, /Audi, BMW, Škoda y Mini de 2019 a 2024, Volkswagen de 2020 a 2024 y Opel de 2019 a 2023/);
+  assert.match(textos, /puede faltar 2023 y 2024 en Audi, BMW, Škoda, Mini, Volkswagen y Opel/);
+  assert.match(textos, /EEA\), que solo da consumo mixto/);
+  assert.doesNotMatch(selectorSrc + textos, /elige el más cercano/i);
 
   const aniosDeMarca = (marca) => {
     const ys = new Set();
