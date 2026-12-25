@@ -31,7 +31,7 @@
   --card: #0e0e0e;
   --ink: #f3ede2;
   --muted: #a8a095;
-  --line: #262320;
+  --line: #3d3933;
   --line-strong: #d8cfc0;
   --accent: #f26d5e;
   --accent-fill: #b8291d;
@@ -55,7 +55,7 @@
     --card: #0e0e0e;
     --ink: #f3ede2;
     --muted: #a8a095;
-    --line: #262320;
+    --line: #3d3933;
     --line-strong: #d8cfc0;
     --accent: #f26d5e;
     --accent-fill: #b8291d;
@@ -161,6 +161,22 @@ button {
 button:active,
 .nav-opt:active {
   transform: scale(0.97);
+}
+
+button:disabled,
+input:disabled,
+select:disabled,
+textarea:disabled {
+  opacity: 1;
+  color: var(--muted);
+  background: var(--chip);
+  border-color: var(--line);
+  border-style: dashed;
+  cursor: not-allowed;
+}
+
+button:disabled:active {
+  transform: none;
 }
 
 .nav-opt {
@@ -274,9 +290,19 @@ input[type="search"]::-webkit-search-cancel-button {
 }
 
 .theme-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   font-size: 1.05rem;
   line-height: 1;
   padding: 6px 10px;
+}
+
+.theme-btn-txt {
+  display: none;
+  font-size: 0.84rem;
+  font-weight: 600;
 }
 
 .topbar {
@@ -1343,7 +1369,7 @@ details.panel summary {
   justify-content: space-between;
   gap: 10px;
   flex-wrap: wrap;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
 }
 
 .map-head h2 {
@@ -1386,7 +1412,7 @@ details.panel summary {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 16px;
-  margin-top: 8px;
+  margin: 0 0 8px;
   font-size: 0.8rem;
   color: var(--muted);
   align-items: center;
@@ -1717,7 +1743,11 @@ details.panel summary {
 }
 
 .refresh[disabled] {
-  opacity: 0.55;
+  opacity: 1;
+  color: var(--muted);
+  background: var(--chip);
+  border-color: var(--line);
+  border-style: dashed;
   cursor: wait;
 }
 
@@ -2395,6 +2425,10 @@ details.panel summary {
   margin-top: 14px;
 }
 
+.plan-placeholder {
+  display: none;
+}
+
 /* ---------- Modales ---------- */
 dialog#refuel-modal,
 dialog#history-modal {
@@ -2530,6 +2564,35 @@ footer a {
 
   .go:hover {
     opacity: 0.92;
+  }
+}
+
+/* ---------- Objetivos táctiles cómodos en puntero grueso ---------- */
+@media (pointer: coarse) {
+  button,
+  .btn,
+  .seg button,
+  .unit-seg button,
+  .preset,
+  .tabs button,
+  .nav-opt,
+  .go,
+  .map-btn,
+  .refresh,
+  .filter-clear,
+  .check,
+  input[type="text"],
+  input[type="number"],
+  input[type="search"],
+  input[type="password"],
+  select {
+    min-height: 44px;
+  }
+
+  .leaflet-bar a {
+    width: 44px !important;
+    height: 44px !important;
+    line-height: 44px !important;
   }
 }
 
