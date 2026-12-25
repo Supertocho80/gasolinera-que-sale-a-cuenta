@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="src/fonts.css">
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="layout.css">
+<link rel="stylesheet" href="escritorio.css">
 </head>
 <body>
 <main>
@@ -22,7 +23,7 @@
       <div class="top-actions">
         <button type="button" class="btn ghost" id="session-btn">Iniciar sesión</button>
         <button type="button" class="btn ghost" id="lang-toggle" aria-label="Switch to English">EN</button>
-        <button type="button" class="btn ghost theme-btn" id="theme-toggle" aria-label="Cambiar a modo oscuro">🌙</button>
+        <button type="button" class="btn ghost theme-btn" id="theme-toggle" data-no-i18n aria-label="Cambiar a modo Oscuro (OLED)"><span aria-hidden="true">🌙</span><span class="theme-btn-txt">Oscuro (OLED)</span></button>
       </div>
     </div>
     <div class="topbar">
@@ -85,13 +86,13 @@
         <h2 id="h-mapa">Mapa de gasolineras</h2>
         <span class="map-meta" id="map-meta">Ordenadas por ahorro neto</span>
       </div>
-      <div id="ranking-map" class="ranking-map" role="region" aria-label="Mapa de gasolineras ordenadas por ahorro neto">
-        <div class="map-fallback">Cargando mapa…</div>
-      </div>
       <div class="overview-legend" aria-label="Leyenda del mapa">
         <span class="legend-item"><span class="legend-pin" aria-hidden="true">1</span><span>Clasificación (1 = mayor ahorro neto)</span></span>
         <span class="legend-item"><span class="legend-dot legend-dot--origin" aria-hidden="true"></span><span>Tu origen</span></span>
         <span class="legend-item" id="legend-dest" hidden><span class="legend-dot legend-dot--dest" aria-hidden="true"></span><span>Tu destino</span></span>
+      </div>
+      <div id="ranking-map" class="ranking-map" role="region" aria-label="Mapa de gasolineras ordenadas por ahorro neto">
+        <div class="map-fallback">Cargando mapa…</div>
       </div>
     </div>
   </section>
@@ -258,6 +259,7 @@
   <div data-view="viaje" hidden>
   <section class="panel" id="planner-panel">
     <h2>Planificar viaje largo</h2>
+    <div class="plan-form">
     <div class="plan-summary"><span id="plan-summary-text"></span>
       <button type="button" class="btn ghost" data-go-view="ranking" data-open-controls="true">Cambiar coche o ruta</button></div>
     <p class="hint">Di cómo va tu depósito. Te calcula dónde parar y cuánto echar en cada parada: poco en las caras para llegar a la barata, y llenar en la barata.</p>
@@ -292,7 +294,11 @@
     </div>
     <label class="check"><input type="checkbox" id="plan-24h"> Solo gasolineras 24 h</label>
     <div class="counter-actions"><button type="button" class="go" id="plan-run">Calcular paradas</button></div>
+    </div>
+    <div class="plan-result">
     <div id="plan-out"></div>
+    <p class="hint plan-placeholder">Aquí verás el resumen del viaje y las paradas.</p>
+    </div>
   </section>
   </div>
 

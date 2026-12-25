@@ -305,40 +305,53 @@
   }
 }
 
-/* Escritorio (>=1000px): izquierda (resumen, respuesta, liga) | derecha (mapa siempre visible y sticky) */
+/* Escritorio (>=1000px): izquierda (respuesta, resumen, liga) | derecha (mapa siempre visible y sticky) */
 @media (min-width: 1000px) {
   main {
     max-width: 1340px;
     padding:
-      max(20px, env(safe-area-inset-top, 0px))
+      max(12px, env(safe-area-inset-top, 0px))
       max(28px, env(safe-area-inset-right, 0px))
       max(52px, env(safe-area-inset-bottom, 0px))
       max(28px, env(safe-area-inset-left, 0px));
+  }
+
+  .masthead {
+    margin-bottom: 8px;
+  }
+
+  .masthead-bar {
+    padding-bottom: 6px;
+  }
+
+  .theme-btn-txt {
+    display: inline;
   }
 
   .topbar {
     flex-direction: row;
     align-items: flex-end;
     justify-content: space-between;
-    gap: 28px;
+    gap: 24px;
   }
 
   .masthead-title {
-    font-size: clamp(2.85rem, 4.2vw, 4.1rem);
-    margin: 12px 0 10px;
+    font-size: clamp(2rem, 2.8vw, 2.85rem);
+    margin: 6px 0 6px;
   }
 
   .sub {
-    max-width: 42ch;
-    margin: 0 0 12px;
-    font-size: 0.96rem;
+    max-width: 44ch;
+    margin: 0 0 6px;
+    font-size: 0.9rem;
+    line-height: 1.32;
     border-left: 1px solid var(--line);
     padding-left: 16px;
   }
 
   .tabs {
     max-width: 520px;
-    margin-bottom: 16px;
+    margin-bottom: 12px;
   }
 
   .ranking-layout {
@@ -349,12 +362,12 @@
     align-items: start;
   }
 
-  .summary-block {
+  .answer-section {
     grid-column: 1;
     grid-row: 1;
   }
 
-  .answer-section {
+  .summary-block {
     grid-column: 1;
     grid-row: 2;
   }
@@ -381,7 +394,7 @@
   }
 
   .ranking-map {
-    height: clamp(460px, calc(100vh - 120px), 680px);
+    height: clamp(420px, calc(100vh - 140px), 680px);
   }
 
   .map-pin-badge--desktop {
@@ -415,9 +428,45 @@
   }
 
   #planner-panel,
-  #counter-panel {
+  #counter-panel,
+  #suggestions-panel {
     max-width: 980px;
     width: 100%;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  #suggestions-panel {
+    max-width: 760px;
+  }
+
+  #planner-panel input[type="range"] {
+    max-width: 420px;
+  }
+
+  #planner-panel input[type="number"],
+  #planner-panel select,
+  #counter-panel input[type="text"],
+  #counter-panel input[type="number"],
+  #counter-panel input[type="password"],
+  #counter-panel select {
+    max-width: 340px;
+  }
+
+  #planner-panel .seg,
+  #planner-panel .plan-summary,
+  #planner-panel .counter-actions,
+  #counter-panel .counter-actions,
+  #suggestions-panel .counter-actions {
+    max-width: 520px;
+  }
+
+  #suggestions-panel textarea {
+    max-width: 640px;
+  }
+
+  #suggestions-panel input[type="text"] {
+    max-width: 420px;
   }
 
   .counter-grid {
@@ -436,5 +485,179 @@
 
   footer {
     max-width: 960px;
+  }
+}
+
+/* Escritorio con altura reducida (<=900px): cabecera aún más compacta para ver la ganadora sin scroll */
+@media (min-width: 1000px) and (max-height: 900px) {
+  main {
+    padding-top: max(8px, env(safe-area-inset-top, 0px));
+  }
+
+  .masthead {
+    margin-bottom: 6px;
+  }
+
+  .masthead-bar {
+    padding-bottom: 5px;
+  }
+
+  .masthead-title {
+    font-size: clamp(1.75rem, 2.3vw, 2.35rem);
+    margin: 4px 0 4px;
+  }
+
+  .sub {
+    font-size: 0.86rem;
+    line-height: 1.28;
+    margin: 0 0 4px;
+  }
+
+  .tabs {
+    margin-bottom: 10px;
+  }
+
+  .tabs button {
+    min-height: 44px;
+    padding: 6px 6px;
+  }
+
+  .ranking-map {
+    height: clamp(380px, calc(100vh - 155px), 640px);
+  }
+}
+
+/* Viaje largo en 2 columnas (>=1200px) */
+@media (min-width: 1200px) {
+  #planner-panel {
+    max-width: 1320px;
+    display: grid;
+    grid-template-columns: minmax(420px, 480px) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    gap: 0 32px;
+    align-items: start;
+  }
+
+  #planner-panel > h2 {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+
+  #planner-panel .plan-form {
+    grid-column: 1;
+    grid-row: 2;
+    min-width: 0;
+  }
+
+  #planner-panel .plan-form .counter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  #planner-panel .plan-result {
+    grid-column: 2;
+    grid-row: 2;
+    position: sticky;
+    top: 16px;
+    min-width: 0;
+  }
+
+  #plan-out:empty + .plan-placeholder {
+    display: block;
+    margin-top: 0;
+    padding: 24px 20px;
+    border: 1px dashed var(--line);
+    background: var(--surface);
+    text-align: center;
+  }
+}
+
+/* Escritorio grande (>=1600px): 3 columnas (formulario sticky | ganadora + liga | mapa sticky) */
+@media (min-width: 1600px) {
+  main {
+    max-width: 1760px;
+  }
+
+  .ranking-layout {
+    grid-template-columns: 350px minmax(520px, 1.05fr) minmax(460px, 1fr);
+    grid-template-rows: auto 1fr;
+    gap: 16px 24px;
+    align-items: start;
+  }
+
+  .summary-block {
+    grid-column: 1;
+    grid-row: 1 / 3;
+    position: sticky;
+    top: 16px;
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    align-self: start;
+  }
+
+  .summary-block .controls-col {
+    grid-template-columns: 1fr;
+  }
+
+  .summary-block .controls-col .panel:nth-child(2) {
+    border-top: 1px solid var(--line);
+    padding-top: 16px;
+  }
+
+  .summary-block .grid2 {
+    grid-template-columns: 1fr;
+  }
+
+  .summary-block .quick-origin-row .placewrap,
+  .summary-block .quick-dest-row .placewrap,
+  .summary-block .quick-locate,
+  .summary-block .quick-clear-dest {
+    flex: 1 1 100%;
+  }
+
+  .summary-block .preset {
+    font-size: 0.84rem;
+    padding: 8px 2px;
+  }
+
+  .summary-block .preset.reset {
+    font-size: 0.78rem;
+  }
+
+  .summary-block .summary-bar {
+    flex-wrap: wrap;
+  }
+
+  .answer-section {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .results-col {
+    grid-column: 2;
+    grid-row: 2;
+  }
+
+  .map-col {
+    grid-column: 3;
+    grid-row: 1 / 3;
+    position: sticky;
+    top: 16px;
+    align-self: start;
+  }
+
+  .ranking-map {
+    height: clamp(480px, calc(100vh - 140px), 860px);
+  }
+}
+
+/* Pantallas ultrapanorámicas (>=2200px) */
+@media (min-width: 2200px) {
+  main {
+    max-width: 2320px;
+  }
+
+  .ranking-layout {
+    grid-template-columns: 370px minmax(520px, 820px) minmax(560px, 1fr);
   }
 }
