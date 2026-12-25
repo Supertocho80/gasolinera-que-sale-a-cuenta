@@ -1,5 +1,14 @@
 import './selector-coche.css';
-import { marcas, modelos, anios, motores } from './coches.js';
+import { marcas, modelos, anios, motores, huecosMarca } from './coches.js';
+
+function formatearRangosHuecos(rangos) {
+  const partes = rangos.map(([desde, hasta]) =>
+    desde === hasta ? `de ${desde}` : `de ${desde} a ${hasta}`
+  );
+  if (partes.length <= 1) return partes[0] || '';
+  if (partes.length === 2) return `${partes[0]} y ${partes[1]}`;
+  return `${partes.slice(0, -1).join(', ')} y ${partes[partes.length - 1]}`;
+}
 
 let contadorId = 0;
 
@@ -65,6 +74,12 @@ export function initSelectorCoche(contenedor, alElegir) {
   cuerpo.className = 'sc-body';
   details.appendChild(cuerpo);
 
+  const aviso = document.createElement('p');
+  aviso.className = 'sc-aviso';
+  aviso.textContent =
+    'Hay datos de 2000 a 2026, pero no de todas las marcas todos los años: faltan sobre todo Audi, BMW, Škoda y Mini de 2019 a 2024, Volkswagen de 2020 a 2024 y Opel de 2019 a 2023. No hay nada anterior a 2000. Si no está el tuyo, escribe tus consumos a mano.';
+  cuerpo.appendChild(aviso);
+
   const avisoCarga = document.createElement('div');
   avisoCarga.className = 'sc-loader';
   avisoCarga.hidden = true;
@@ -74,6 +89,12 @@ export function initSelectorCoche(contenedor, alElegir) {
   form.className = 'sc-grid';
   form.hidden = true;
   cuerpo.appendChild(form);
+
+  const avisoMarca = document.createElement('p');
+  avisoMarca.className = 'sc-aviso-marca';
+  avisoMarca.setAttribute('role', 'status');
+  avisoMarca.hidden = true;
+  cuerpo.appendChild(avisoMarca);
 
   function crearCampo(sufijo, etiqueta, placeholder) {
     const wrap = document.createElement('div');
@@ -162,7 +183,7 @@ export function initSelectorCoche(contenedor, alElegir) {
       'https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/'
     ),
     document.createTextNode(
-      '). En la calle se suele gastar más: si conoces tu consumo real, corrígelo. Hay datos de 2000 a 2026; si falta tu año, elige el más cercano.'
+      '). En la calle se suele gastar más: si conoces tu consumo real, corrígelo.'
     )
   );
   cuerpo.appendChild(nota);
@@ -209,7 +230,14 @@ export function initSelectorCoche(contenedor, alElegir) {
 
   selMarca.addEventListener('change', () => {
     resetModelo();
+    avisoMarca.textContent = '';
+    avisoMarca.hidden = true;
     if (!datos || !selMarca.value) return;
+    const rangos = huecosMarca(datos, selMarca.value);
+    if (rangos.length > 0) {
+      avisoMarca.textContent = `De ${selMarca.value} no hay datos ${formatearRangosHuecos(rangos)}.`;
+      avisoMarca.hidden = false;
+    }
     poblarSelect(selModelo, 'Elige modelo…', modelos(datos, selMarca.value));
     selModelo.disabled = false;
   });

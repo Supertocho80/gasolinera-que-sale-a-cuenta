@@ -24,10 +24,8 @@ USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/1
 
 EDITIONS = [
     "july2000",
-    "jan2001",
-    "july2001",
-    *(f"may{y}" for y in range(2002, 2011)),
-    *(f"aug{y}" for y in range(2011, 2018)),
+    "aug2016",
+    "aug2017",
     "sept2018",
     *(str(y) for y in range(2019, 2027)),
 ]
@@ -37,11 +35,29 @@ HREF_RE = re.compile(
     re.IGNORECASE,
 )
 
+EXCLUDED_HREF_RE = re.compile(r"manual_text|erratum", re.IGNORECASE)
+
+
+def extract_download_hrefs(html: str) -> list[str]:
+    """Extrae todos los enlaces /additional/... (.zip/.csv) de datos de la edición, sin duplicados."""
+    seen: set[str] = set()
+    hrefs: list[str] = []
+    for m in HREF_RE.finditer(html):
+        href = m.group(1)
+        if EXCLUDED_HREF_RE.search(href):
+            continue
+        key = href.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        hrefs.append(href)
+    return hrefs
+
 
 def extract_download_href(html: str) -> str | None:
-    """Extrae el enlace /additional/... (zip o csv) de la página de descarga VCA."""
-    m = HREF_RE.search(html)
-    return m.group(1) if m else None
+    """Extrae el primer enlace /additional/... (zip o csv) de la página de descarga VCA."""
+    hrefs = extract_download_hrefs(html)
+    return hrefs[0] if hrefs else None
 
 
 def safe_extract_zip(zip_path: str, dest_dir: str) -> list[str]:
@@ -86,22 +102,28 @@ def download_edition(opener: urllib.request.OpenerDirector, edition: str, dest_r
     with opener.open(page_url, timeout=60) as resp:
         html = resp.read().decode("utf-8", errors="replace")
 
-    href = extract_download_href(html)
-    if not href:
+    hrefs = extract_download_hrefs(html)
+    if not hrefs:
         raise RuntimeError(f"No se encontró enlace /additional/... para la edición {edition!r}")
 
-    file_url = urllib.parse.urljoin(BASE_URL, href)
-    filename = os.path.basename(urllib.parse.urlparse(file_url).path) or f"{edition}.bin"
     ed_dir = os.path.join(dest_root, edition)
     os.makedirs(ed_dir, exist_ok=True)
-    local_path = os.path.join(ed_dir, filename)
+    result_files: list[str] = []
 
-    with opener.open(file_url, timeout=120) as resp, open(local_path, "wb") as out:
-        shutil.copyfileobj(resp, out)
+    for idx, href in enumerate(hrefs, start=1):
+        file_url = urllib.parse.urljoin(BASE_URL, href)
+        filename = os.path.basename(urllib.parse.urlparse(file_url).path) or f"{edition}_{idx}.bin"
+        local_path = os.path.join(ed_dir, filename)
 
-    if local_path.lower().endswith(".zip"):
-        return safe_extract_zip(local_path, ed_dir)
-    return [local_path]
+        with opener.open(file_url, timeout=120) as resp, open(local_path, "wb") as out:
+            shutil.copyfileobj(resp, out)
+
+        if local_path.lower().endswith(".zip"):
+            result_files.extend(safe_extract_zip(local_path, ed_dir))
+        else:
+            result_files.append(local_path)
+
+    return result_files
 
 
 def main(argv: list[str]) -> int:

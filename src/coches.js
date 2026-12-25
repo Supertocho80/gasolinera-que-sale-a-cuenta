@@ -23,6 +23,38 @@ export function anios(datos, marca, modelo) {
   return [...set].sort((a, b) => b - a);
 }
 
+export function huecosMarca(datos, marca) {
+  const mods = datos?.marcas?.[marca];
+  if (!mods || typeof mods !== 'object') return [];
+  const presentes = new Set();
+  let min = Infinity;
+  let max = -Infinity;
+  for (const entradas of Object.values(mods)) {
+    if (!Array.isArray(entradas)) continue;
+    for (const [, , desde, hasta] of entradas) {
+      if (!Number.isInteger(desde) || !Number.isInteger(hasta)) continue;
+      for (let y = desde; y <= hasta; y++) {
+        presentes.add(y);
+        if (y < min) min = y;
+        if (y > max) max = y;
+      }
+    }
+  }
+  if (!presentes.size || min >= max) return [];
+  const rangos = [];
+  let inicio = null;
+  for (let y = min; y <= max; y++) {
+    if (!presentes.has(y)) {
+      if (inicio === null) inicio = y;
+    } else if (inicio !== null) {
+      rangos.push([inicio, y - 1]);
+      inicio = null;
+    }
+  }
+  if (inicio !== null) rangos.push([inicio, max]);
+  return rangos;
+}
+
 export function motores(datos, marca, modelo, anio) {
   const y = Number(anio);
   if (!Number.isInteger(y)) return [];

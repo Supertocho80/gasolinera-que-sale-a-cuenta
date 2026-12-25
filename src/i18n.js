@@ -46,8 +46,10 @@ var I18N_PHRASES = {
   "Consumos oficiales de homologación:": "Official test figures:",
   "(Francia, Licence Ouverte 2.0) y": "(France, Licence Ouverte 2.0) and",
   "(Reino Unido, © Crown copyright,": "(United Kingdom, © Crown copyright,",
-  "). En la calle se suele gastar más: si conoces tu consumo real, corrígelo. Hay datos de 2000 a 2026; si falta tu año, elige el más cercano.":
-    "). Real use is usually higher: if you know your real consumption, adjust it. Data covers 2000 to 2026; if your year is missing, choose the closest.",
+  "). En la calle se suele gastar más: si conoces tu consumo real, corrígelo.":
+    "). Real use is usually higher: if you know your real consumption, adjust it.",
+  "Hay datos de 2000 a 2026, pero no de todas las marcas todos los años: faltan sobre todo Audi, BMW, Škoda y Mini de 2019 a 2024, Volkswagen de 2020 a 2024 y Opel de 2019 a 2023. No hay nada anterior a 2000. Si no está el tuyo, escribe tus consumos a mano.":
+    "Data covers 2000 to 2026, but not every make for every year: notably Audi, BMW, Škoda and Mini are missing from 2019 to 2024, Volkswagen from 2020 to 2024 and Opel from 2019 to 2023. There is nothing before 2000. If yours is missing, enter your consumption manually.",
   "Diésel": "Diesel",
   "Gasolina 95": "Petrol 95",
   "Consumo urbano (l/100 km)": "City consumption (l/100 km)",
@@ -265,6 +267,13 @@ var I18N_PATTERNS = [
   [/^(\d+) gasolineras comparadas/, "$1 stations compared"],
   [/en un radio de ([\d.,]+) km/, "within $1 km"],
   [/^(\S+) ciudad · (\S+) autovía l\/100 km \((WLTP|NEDC)\)$/, "$1 city · $2 motorway l/100 km ($3)"],
+  [/^De (.+) no hay datos (.+)\.$/, function (_, marca, rangos) {
+    var enRangos = rangos
+      .replace(/\bde (\d{4}) a (\d{4})\b/g, "from $1 to $2")
+      .replace(/\bde (\d{4})\b/g, "in $1")
+      .replace(/ y /g, " and ");
+    return "No data for " + marca + " " + enRangos + ".";
+  }],
   [/^Añadido y seleccionado: (.+) · (\S+) ciudad · (\S+) autovía l\/100 km \((WLTP|NEDC)\) · depósito (\S+) l\. Puedes corregirlo en «Editar coche»\.$/,
    "Added and selected: $1 · $2 city · $3 motorway l/100 km ($4) · tank $5 l. You can adjust it in “Edit car”."],
   [/litros netos/, "net litres"],

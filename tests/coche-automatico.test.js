@@ -359,11 +359,125 @@ test('selector-coche: depósito obligatorio sin valor por defecto, preview con c
       assert.equal(a.target, '_blank');
       assert.equal(a.rel, 'noopener');
     }
+    // Aviso de huecos (.sc-aviso) visible encima de los desplegables (fuera del form)
+    const aviso = findAll(details, (el) => el.className === 'sc-aviso')[0];
+    assert.ok(aviso, 'debe existir el párrafo .sc-aviso');
+    assert.equal(aviso.hidden, false);
+    const cuerpo = findAll(details, (el) => el.className === 'sc-body')[0];
+    const form = findAll(details, (el) => el.className === 'sc-grid')[0];
+    assert.ok(cuerpo.children.indexOf(aviso) >= 0, '.sc-aviso debe ser hijo directo de .sc-body');
+    assert.ok(
+      cuerpo.children.indexOf(aviso) < cuerpo.children.indexOf(form),
+      '.sc-aviso debe aparecer antes de los desplegables (.sc-grid)'
+    );
+    assert.equal(
+      aviso.textContent,
+      'Hay datos de 2000 a 2026, pero no de todas las marcas todos los años: faltan sobre todo Audi, BMW, Škoda y Mini de 2019 a 2024, Volkswagen de 2020 a 2024 y Opel de 2019 a 2023. No hay nada anterior a 2000. Si no está el tuyo, escribe tus consumos a mano.'
+    );
+    assert.doesNotMatch(aviso.textContent, /elige el más cercano/i);
+
     const note = findAll(details, (el) => el.className === 'sc-note')[0];
     assert.equal(
       note.textContent,
-      'Consumos oficiales de homologación: ADEME (Francia, Licence Ouverte 2.0) y VCA (Reino Unido, © Crown copyright, Open Government Licence v3.0). En la calle se suele gastar más: si conoces tu consumo real, corrígelo. Hay datos de 2000 a 2026; si falta tu año, elige el más cercano.'
+      'Consumos oficiales de homologación: ADEME (Francia, Licence Ouverte 2.0) y VCA (Reino Unido, © Crown copyright, Open Government Licence v3.0). En la calle se suele gastar más: si conoces tu consumo real, corrígelo.'
     );
+    assert.doesNotMatch(note.textContent, /elige el más cercano/i);
+  } finally {
+    globalThis.document = prevDoc;
+    globalThis.Option = prevOpt;
+    globalThis.fetch = prevFetch;
+  }
+});
+
+test('selector-coche: aviso contextual .sc-aviso-marca según huecos de la marca elegida', async () => {
+  const { fakeDoc, FakeOption, makeEl, findAll } = crearFakeDom();
+  const prevDoc = globalThis.document;
+  const prevOpt = globalThis.Option;
+  const prevFetch = globalThis.fetch;
+
+  const datosMock = {
+    marcas: {
+      Audi: {
+        A3: [
+          ['2.0 TDI', 'd', 2015, 2018, 5.1, 3.9],
+          ['2.0 TDI', 'd', 2025, 2026, 5.4, 4.2],
+        ],
+      },
+      DS: {
+        'DS 3': [
+          ['PureTech 130', 'g', 2021, 2021, 6.2, 4.8],
+          ['PureTech 130', 'g', 2023, 2024, 6.1, 4.7],
+        ],
+      },
+      Chevrolet: {
+        Spark: [
+          ['1.0', 'g', 2015, 2015, 6.5, 4.4],
+          ['1.0', 'g', 2017, 2018, 6.5, 4.4],
+          ['1.0', 'g', 2021, 2021, 6.5, 4.4],
+        ],
+      },
+      Ford: {
+        Focus: [['1.0 EcoBoost', 'g', 2018, 2020, 6.0, 4.5]],
+      },
+    },
+  };
+
+  globalThis.document = fakeDoc;
+  globalThis.Option = FakeOption;
+  globalThis.fetch = async () => ({ ok: true, json: async () => datosMock });
+
+  try {
+    const contenedor = makeEl('div');
+    initSelectorCoche(contenedor, () => true);
+
+    const details = contenedor.children[0];
+    // .sc-aviso ya existe y está visible incluso antes de abrir/cargar
+    const aviso = findAll(details, (el) => el.className === 'sc-aviso')[0];
+    assert.ok(aviso && aviso.hidden === false);
+
+    details.open = true;
+    details.dispatch('toggle');
+    await new Promise((r) => setTimeout(r, 0));
+
+    const cuerpo = findAll(details, (el) => el.className === 'sc-body')[0];
+    const form = findAll(details, (el) => el.className === 'sc-grid')[0];
+    const avisoMarca = findAll(details, (el) => el.className === 'sc-aviso-marca')[0];
+    assert.ok(avisoMarca, 'debe existir .sc-aviso-marca');
+    assert.equal(avisoMarca.getAttribute('role'), 'status');
+    assert.equal(avisoMarca.hidden, true);
+    assert.ok(
+      cuerpo.children.indexOf(avisoMarca) > cuerpo.children.indexOf(form),
+      '.sc-aviso-marca debe ir debajo de los desplegables (.sc-grid)'
+    );
+
+    const selMarca = findAll(details, (el) => el.tagName === 'SELECT')[0];
+
+    // Rango único
+    selMarca.value = 'Audi'; selMarca.dispatch('change');
+    assert.equal(avisoMarca.hidden, false);
+    assert.equal(avisoMarca.textContent, 'De Audi no hay datos de 2019 a 2024.');
+
+    // Año suelto
+    selMarca.value = 'DS'; selMarca.dispatch('change');
+    assert.equal(avisoMarca.hidden, false);
+    assert.equal(avisoMarca.textContent, 'De DS no hay datos de 2022.');
+
+    // Varios rangos unidos con 'y'
+    selMarca.value = 'Chevrolet'; selMarca.dispatch('change');
+    assert.equal(avisoMarca.hidden, false);
+    assert.equal(avisoMarca.textContent, 'De Chevrolet no hay datos de 2016 y de 2019 a 2020.');
+
+    // Sin huecos -> oculto y limpio
+    selMarca.value = 'Ford'; selMarca.dispatch('change');
+    assert.equal(avisoMarca.hidden, true);
+    assert.equal(avisoMarca.textContent, '');
+
+    // Volver a vacío -> oculto y limpio
+    selMarca.value = 'Audi'; selMarca.dispatch('change');
+    assert.equal(avisoMarca.hidden, false);
+    selMarca.value = ''; selMarca.dispatch('change');
+    assert.equal(avisoMarca.hidden, true);
+    assert.equal(avisoMarca.textContent, '');
   } finally {
     globalThis.document = prevDoc;
     globalThis.Option = prevOpt;
@@ -395,6 +509,28 @@ test('i18n traduce las cadenas nuevas del selector al inglés', () => {
   assert.equal(
     translateText('Consumos oficiales de homologación: '),
     'Official test figures: '
+  );
+  const avisoEn = translateText(
+    'Hay datos de 2000 a 2026, pero no de todas las marcas todos los años: faltan sobre todo Audi, BMW, Škoda y Mini de 2019 a 2024, Volkswagen de 2020 a 2024 y Opel de 2019 a 2023. No hay nada anterior a 2000. Si no está el tuyo, escribe tus consumos a mano.'
+  );
+  assert.match(avisoEn, /not every make for every year/i);
+  assert.match(avisoEn, /enter your consumption manually/i);
+  assert.doesNotMatch(avisoEn, /choose the closest/i);
+  assert.equal(
+    translateText('). En la calle se suele gastar más: si conoces tu consumo real, corrígelo.'),
+    '). Real use is usually higher: if you know your real consumption, adjust it.'
+  );
+  assert.equal(
+    translateText('De Audi no hay datos de 2019 a 2024.'),
+    'No data for Audi from 2019 to 2024.'
+  );
+  assert.equal(
+    translateText('De DS no hay datos de 2022.'),
+    'No data for DS in 2022.'
+  );
+  assert.equal(
+    translateText('De Chevrolet no hay datos de 2016 y de 2019 a 2020.'),
+    'No data for Chevrolet in 2016 and from 2019 to 2020.'
   );
   assert.equal(
     translateText('Añadido y seleccionado: SEAT Ibiza 1.4 TDI (2018) · 6,9 ciudad · 4,2 autovía l/100 km (NEDC) · depósito 45 l. Puedes corregirlo en «Editar coche».'),

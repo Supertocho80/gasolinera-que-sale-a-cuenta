@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { marcas, modelos, anios, motores } from '../src/coches.js';
+import { marcas, modelos, anios, motores, huecosMarca } from '../src/coches.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const JSON_PATH = path.resolve(__dirname, '../public/datos/coches.json');
@@ -75,6 +75,22 @@ test('motores() filtra por año, normaliza fuel y ciclo, y ordena', () => {
 
   assert.deepEqual(motores(MUESTRA, 'Opel', 'Astra', 2019), []);
   assert.deepEqual(motores(MUESTRA, 'Opel', 'Astra', '2002').length, 2);
+});
+
+test('huecosMarca() calcula rangos sin datos entre primer y último año con datos de la marca', () => {
+  assert.deepEqual(huecosMarca(null, 'Opel'), []);
+  assert.deepEqual(huecosMarca(MUESTRA, 'Inexistente'), []);
+  // En MUESTRA Opel tiene 2001..2003 y 2026 -> hueco 2004..2025
+  assert.deepEqual(huecosMarca(MUESTRA, 'Opel'), [[2004, 2025]]);
+  // Citroën tiene 2008..2010 -> sin huecos internos
+  assert.deepEqual(huecosMarca(MUESTRA, 'Citroën'), []);
+
+  // Casos reales en coches.json: Audi, DS, Ford, Opel
+  const datos = JSON.parse(fs.readFileSync(JSON_PATH, 'utf8'));
+  assert.deepEqual(huecosMarca(datos, 'Audi'), [[2019, 2024]]);
+  assert.deepEqual(huecosMarca(datos, 'DS'), [[2022, 2022]]);
+  assert.deepEqual(huecosMarca(datos, 'Ford'), []);
+  assert.deepEqual(huecosMarca(datos, 'Opel'), [[2019, 2023]]);
 });
 
 function normalizarClave(texto) {
@@ -226,6 +242,37 @@ test('public/datos/coches.json cumple tamaño, esquema, rangos, VCA y casos real
     `Seat Ibiza 2000 1.9 TDI 90 bhp 6.4/4.1 no encontrado. Encontrados: ${JSON.stringify(ibiza2000)}`,
   );
 
+  // Caso real 5 (ADEME 2015): Seat León 1.6 TDI Ecomotive 110 cv manual 3.9 / 3.1
+  const leon2015 = motores(datos, 'Seat', 'León', 2015);
+  assert.ok(
+    leon2015.some(
+      (m) =>
+        m.fuel === 'diesel' &&
+        m.motor === '1.6 TDI Ecomotive 110 cv manual' &&
+        m.city === 3.9 &&
+        m.hw === 3.1 &&
+        m.ciclo === 'NEDC',
+    ),
+    `Seat León 2015 1.6 TDI Ecomotive 110 cv manual 3.9/3.1 no encontrado. Encontrados: ${JSON.stringify(leon2015)}`,
+  );
+
+  // Caso real 6 (VCA 2023): Dacia Sandero Expression TCe 90 gasolina manual 6.8 / 5.7
+  // Fuente oficial VCA 2023 (data for guide 2023.csv, fila 351):
+  // Manufacturer='DACIA', Model='Sandero', Description='Expression TCe 90 MY23',
+  // Transmission='M5', Fuel Type='Petrol', WLTP Metric Low='6.8', WLTP Metric Extra High='5.7'
+  const sandero2023 = motores(datos, 'Dacia', 'Sandero', 2023);
+  assert.ok(
+    sandero2023.some(
+      (m) =>
+        m.fuel === 'gasolina' &&
+        m.motor === 'Expression TCe 90 manual' &&
+        m.city === 6.8 &&
+        m.hw === 5.7 &&
+        m.ciclo === 'WLTP',
+    ),
+    `Dacia Sandero 2023 Expression TCe 90 manual 6.8/5.7 no encontrado. Encontrados: ${JSON.stringify(sandero2023)}`,
+  );
+
   // Cobertura 2016-2025 para las 9 marcas principales en todos los años presentes en VCA
   // Nota: las ediciones CSV oficiales de VCA no publicaron combustión para VW (2020-2024),
   // Vauxhall/Opel (2019-2023), Renault (2019 solo Zoe eléctrico, 2020 ausente) ni Dacia (2019-2020).
@@ -310,13 +357,71 @@ test('public/datos/coches.json cumple tamaño, esquema, rangos, VCA y casos real
   }
 });
 
-test('filas ADEME no contradictorias coinciden con HEAD:public/datos/coches.json', () => {
-  const headRaw = execFileSync(
-    'git',
-    ['show', 'HEAD:public/datos/coches.json'],
-    { cwd: path.resolve(__dirname, '..'), encoding: 'utf8', maxBuffer: 20 * 1024 * 1024 },
+test('marcas y años citados como huecos en la nota de selector-coche.js faltan de verdad en coches.json', () => {
+  const datos = JSON.parse(fs.readFileSync(JSON_PATH, 'utf8'));
+  const selectorSrc = fs.readFileSync(
+    path.resolve(__dirname, '../src/selector-coche.js'),
+    'utf8',
   );
-  const head = JSON.parse(headRaw);
+  assert.match(
+    selectorSrc,
+    /Audi, BMW, Škoda y Mini de 2019 a 2024, Volkswagen de 2020 a 2024 y Opel de 2019 a 2023/,
+  );
+  assert.doesNotMatch(selectorSrc, /elige el más cercano/i);
+
+  const aniosDeMarca = (marca) => {
+    const ys = new Set();
+    for (const rows of Object.values(datos.marcas[marca] || {})) {
+      for (const [, , desde, hasta] of rows) {
+        for (let y = desde; y <= hasta; y++) ys.add(y);
+      }
+    }
+    return ys;
+  };
+
+  const huecosCitados = [
+    ['Audi', [2019, 2020, 2021, 2022, 2023, 2024]],
+    ['BMW', [2019, 2020, 2021, 2022, 2023, 2024]],
+    ['Skoda', [2019, 2020, 2021, 2022, 2023, 2024]],
+    ['Mini', [2019, 2020, 2021, 2022, 2023, 2024]],
+    ['Volkswagen', [2020, 2021, 2022, 2023, 2024]],
+    ['Opel', [2019, 2020, 2021, 2022, 2023]],
+  ];
+
+  for (const [marca, years] of huecosCitados) {
+    const ys = aniosDeMarca(marca);
+    for (const y of years) {
+      assert.ok(!ys.has(y), `La nota dice que falta ${marca} en ${y}, pero sí hay datos`);
+    }
+  }
+});
+
+test('filas ADEME no contradictorias coinciden con la base ADEME en git', () => {
+  const repoRoot = path.resolve(__dirname, '..');
+  const commits = execFileSync(
+    'git',
+    ['log', '--format=%H', '--', 'public/datos/coches.json'],
+    { cwd: repoRoot, encoding: 'utf8' },
+  )
+    .trim()
+    .split('\n')
+    .filter(Boolean);
+
+  // Usar el commit más reciente de coches.json que solo contenía ADEME (sin VCA)
+  let head = null;
+  for (const sha of commits) {
+    const raw = execFileSync('git', ['show', `${sha}:public/datos/coches.json`], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      maxBuffer: 20 * 1024 * 1024,
+    });
+    const parsed = JSON.parse(raw);
+    if (!parsed.fuente.includes('VCA')) {
+      head = parsed;
+      break;
+    }
+  }
+  assert.ok(head, 'No se encontró commit base ADEME de public/datos/coches.json');
   const curr = JSON.parse(fs.readFileSync(JSON_PATH, 'utf8'));
 
   // Expandir tuplas (marca, modelo, anio, motor, fuel, city, hw) para comparar

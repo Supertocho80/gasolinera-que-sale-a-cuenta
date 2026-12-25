@@ -29,12 +29,14 @@ FUENTE = (
     "ADEME — Car Labelling (2001-2015 NEDC y 2026 WLTP): "
     "https://www.data.gouv.fr/datasets/emissions-de-co2-et-de-polluants-des-vehicules-commercialises-en-france ; "
     "https://data.ademe.fr/datasets/ademe-car-labelling . "
-    "Vehicle Certification Agency (VCA), Crown copyright, Open Government Licence v3.0, "
+    "Vehicle Certification Agency (VCA), Crown copyright, Open Government Licence v3.0 "
+    "(Creative Commons Attribution en data.gov.uk), "
     "https://carfueldata.vehicle-certification-agency.gov.uk/"
 )
 LICENCIA = (
     "ADEME: Licence Ouverte / Etalab 2.0 ; "
-    "Vehicle Certification Agency (VCA), Crown copyright, Open Government Licence v3.0, "
+    "Vehicle Certification Agency (VCA), Crown copyright, Open Government Licence v3.0 "
+    "(Creative Commons Attribution en data.gov.uk), "
     "https://carfueldata.vehicle-certification-agency.gov.uk/"
 )
 
@@ -300,12 +302,12 @@ UPPER_TOKENS = {
     "X1", "X2", "X3", "X4", "X5", "X6", "X7", "XM", "Z3", "Z4", "Z8", "M2", "M3", "M4", "M5", "M6", "M8",
     "C30", "C40", "C70", "S40", "S60", "S80", "S90", "V40", "V50", "V60", "V70", "V90",
     "XC40", "XC60", "XC70", "XC90",
-    "GL", "GLA", "GLB", "GLC", "GLE", "GLK", "GLS", "ML", "SL", "SLC", "SLK", "SLS", "SLR", "CL", "CLA", "CLC", "CLK", "CLS",
+    "GL", "GLA", "GLB", "GLC", "GLE", "GLK", "GLS", "ML", "SL", "SLC", "SLK", "SLS", "SLR", "CL", "CLA", "CLC", "CLE", "CLK", "CLS",
     "RAV4", "C-HR", "GT86", "GR86", "MR2", "IQ",
     "IS", "GS", "LS", "CT", "ES", "NX", "RX", "UX", "RC", "LC", "SC", "LBX", "LM", "LFA",
-    "ASX", "L200", "NSX", "S2000", "LT",
+    "ASX", "L200", "3000GT", "NSX", "S2000", "LT",
     "MGF", "TF", "ZR", "ZS", "ZT", "MG3", "MG4", "MG5", "HS",
-    "RCZ", "4C", "8C", "GTV", "500L", "500X", "350Z", "370Z", "GT-R", "SX4", "MPV",
+    "RCZ", "4C", "8C", "GTV", "500L", "500X", "200SX", "350Z", "370Z", "GT-R", "SX4", "MPV",
 }
 
 SPECIAL_MODEL_NAMES = {
@@ -491,6 +493,24 @@ def is_vca_plugin(
     return False
 
 
+VCA_MHEV_RE = re.compile(r"mild\s*hybrid|\bmhev\b", re.IGNORECASE)
+VCA_HEV_RE = re.compile(r"\bhev\b|hybrid", re.IGNORECASE)
+VCA_HYBRID_FUEL_RE = re.compile(r"electric|hybrid", re.IGNORECASE)
+
+
+def is_vca_hybrid_no_power(powertrain: str | None, raw_fuel: str | None) -> bool:
+    """Devuelve True si es híbrido HEV (no MHEV) donde el dato de potencia térmica no debe añadirse como cv."""
+    pt = (powertrain or "").strip()
+    rf = (raw_fuel or "").strip()
+    if pt and VCA_MHEV_RE.search(pt):
+        return False
+    if pt and VCA_HEV_RE.search(pt):
+        return True
+    if rf and VCA_HYBRID_FUEL_RE.search(rf):
+        return True
+    return False
+
+
 def map_vca_gearbox(raw_tr: str) -> str:
     s = re.sub(r"\s+", " ", (raw_tr or "").strip().upper())
     if not s:
@@ -630,10 +650,10 @@ def clean_model_family(brand: str, raw_model: str) -> str:
         if m:
             cls = m.group(1)
             return f"Clase {cls}" if cls in ("A", "B", "C", "E", "G", "M", "R", "S", "T", "V", "X") else cls
-        m = re.match(r"^(GLA|GLB|GLC|GLE|GLK|GLS|CLA|CLC|CLK|CLS|SLK|SLC|SLS|SLR|SL|CL|ML|GL)\b", su)
+        m = re.match(r"^(GLA|GLB|GLC|GLE|GLK|GLS|CLA|CLC|CLE|CLK|CLS|SLK|SLC|SLS|SLR|SL|CL|ML|GL)\b", su)
         if m:
             return m.group(1)
-        m = re.match(r"^(GLA|GLB|GLC|GLE|GLK|GLS|CLA|CLC|CLK|CLS|SLK|SLC|SLS|SLR|SL|CL|ML|GL)\d", su)
+        m = re.match(r"^(GLA|GLB|GLC|GLE|GLK|GLS|CLA|CLC|CLE|CLK|CLS|SLK|SLC|SLS|SLR|SL|CL|ML|GL)\d", su)
         if m:
             return m.group(1)
         if su.startswith("AMG GT") or su == "GT":
@@ -672,6 +692,8 @@ def clean_model_family(brand: str, raw_model: str) -> str:
     elif brand == "Peugeot":
         m = re.match(r"^(\d{3,4})", su)
         if m:
+            if m.group(1) in ("509", "510"):
+                return ""
             return m.group(1)
         for fam in ("PARTNER", "RIFTER", "EXPERT", "TRAVELLER", "BOXER", "BIPPER", "RCZ"):
             if su.startswith(fam):
@@ -723,6 +745,9 @@ def clean_model_family(brand: str, raw_model: str) -> str:
 
     elif brand == "Renault":
         for prefix, clean in [
+            ("SCENIC XMOD", "Scénic XMOD"),
+            ("X MOD", "Scénic XMOD"),
+            ("XMOD", "Scénic XMOD"),
             ("GRAND SCENIC", "Grand Scénic"),
             ("SCENIC", "Scénic"),
             ("MEGANE", "Mégane"),
@@ -776,6 +801,8 @@ def clean_model_family(brand: str, raw_model: str) -> str:
             ("TRANSPORT", "Transporter"),
             ("KOMBI", "Transporter"),
             ("MULTIVAN", "Multivan"),
+            ("MULTI-VAN", "Multivan"),
+            ("MULTI VAN", "Multivan"),
             ("CARAVELLE", "Caravelle"),
             ("CALIFORNIA", "California"),
             ("SCIROCCO", "Scirocco"),
@@ -907,6 +934,7 @@ def clean_model_family(brand: str, raw_model: str) -> str:
             ("VERSO", "Verso"),
             ("URBAN CRUISER", "Urban Cruiser"),
             ("LAND CRUISER", "Land Cruiser"),
+            ("LANDCRUISER", "Land Cruiser"),
             ("RAV4", "RAV4"),
             ("RAV 4", "RAV4"),
             ("C-HR", "C-HR"),
@@ -918,6 +946,7 @@ def clean_model_family(brand: str, raw_model: str) -> str:
             ("PREVIA", "Previa"),
             ("CAMRY", "Camry"),
             ("CELICA", "Celica"),
+            ("GR SUPRA", "Supra"),
             ("SUPRA", "Supra"),
             ("GT86", "GT86"),
             ("86", "GT86"),
@@ -951,9 +980,9 @@ def clean_model_family(brand: str, raw_model: str) -> str:
         m = re.match(r"^(121|323|626)", su)
         if m:
             return m.group(1)
-        m = re.match(r"^(CX-?\d+|MX-?\d+|RX-?\d+|BT-?50)\b", su)
+        m = re.match(r"^(CX\s*-?\s*\d+|MX\s*-?\s*\d+|RX\s*-?\s*\d+|BT\s*-?\s*50)\b", su)
         if m:
-            code = m.group(1)
+            code = re.sub(r"\s+", "", m.group(1))
             if "-" not in code:
                 code = re.sub(r"^([A-Z]+)(\d+)", r"\1-\2", code)
             return code
@@ -992,7 +1021,7 @@ def clean_model_family(brand: str, raw_model: str) -> str:
                 return clean
 
     elif brand == "Hyundai":
-        m = re.match(r"^I\s*(10|20|30|40)\b", su)
+        m = re.match(r"^I\s*(10|20|30|40|800)\b", su)
         if m:
             return f"i{m.group(1)}"
         m = re.match(r"^IX\s*(20|35|55)\b", su)
@@ -1003,6 +1032,7 @@ def clean_model_family(brand: str, raw_model: str) -> str:
         for prefix, clean in [
             ("SANTA FE", "Santa Fe"),
             ("ATOS", "Atos"),
+            ("ATOZ", "Atos"),
             ("ACCENT", "Accent"),
             ("AZERA", "Azera"),
             ("ELANTRA", "Elantra"),
@@ -1061,6 +1091,10 @@ def clean_model_family(brand: str, raw_model: str) -> str:
             return "500X"
         if re.match(r"^500", su):
             return "500"
+        if re.match(r"^600\b", su):
+            return "600"
+        if re.match(r"^124\s+SPIDER\b", su):
+            return "124 Spider"
         if su in ("4X4 CROSS", "CROSS") or su.startswith("PANDA"):
             return "Panda"
         for prefix, clean in [
@@ -1098,6 +1132,7 @@ def clean_model_family(brand: str, raw_model: str) -> str:
             ("EVOQUE", "Range Rover Evoque"),
             ("RANGE ROVER SPORT", "Range Rover Sport"),
             ("RANGE ROVER VELAR", "Range Rover Velar"),
+            ("VELAR", "Range Rover Velar"),
             ("RANGE ROVER", "Range Rover"),
             ("DISCOVERY SPORT", "Discovery Sport"),
             ("DISCOVERY", "Discovery"),
@@ -1120,6 +1155,9 @@ def clean_model_family(brand: str, raw_model: str) -> str:
             ("QASHQAI", "Qashqai"),
             ("X-TRAIL", "X-Trail"),
             ("X TRAIL", "X-Trail"),
+            ("XTRAIL", "X-Trail"),
+            ("200SX", "200SX"),
+            ("SERENA", "Serena"),
             ("GT-R", "GT-R"),
             ("GTR", "GT-R"),
             ("350Z", "350Z"),
@@ -1236,6 +1274,8 @@ def clean_model_family(brand: str, raw_model: str) -> str:
             ("COLT", "Colt"),
             ("CARISMA", "Carisma"),
             ("SPACE STAR", "Space Star"),
+            ("SPACE WAGON", "Space Wagon"),
+            ("3000GT", "3000GT"),
             ("ASX", "ASX"),
             ("ECLIPSE CROSS", "Eclipse Cross"),
             ("L200", "L200"),
@@ -1683,7 +1723,7 @@ VCA_NOISE_PATTERNS = [
     r",?\s*\d{4}\s+onwards?\b",
     r",?\s*\bonwards?\b",
     r"\b(?:HT\d+\s*major)\b",
-    r"\bRange\b",
+    r"\bRange\b(?!\s+Rover\b)",
     r"\(\s*\d{4}\s*(?:-\s*\d{4})?\s*\)",
     r",\s*\d{4}\b",
     r"\s+(?:20[0-2]\d)\s*$",
@@ -1692,7 +1732,7 @@ VCA_NOISE_RE = re.compile("|".join(VCA_NOISE_PATTERNS), re.IGNORECASE)
 
 
 def clean_vca_model(
-    brand: str, raw_model: str, vocab: list[str] | None = None
+    brand: str, raw_model: str, vocab: list[str] | None = None, raw_desc: str = ""
 ) -> tuple[str, str]:
     """Normaliza el campo Model de VCA a familia comercial y devuelve (modelo, variante)."""
     s = fix_mojibake(raw_model or "").strip()
@@ -1724,6 +1764,40 @@ def clean_vca_model(
     # Quitar ruido de año/edición/Euro/paréntesis
     s = VCA_NOISE_RE.sub(" ", s)
     s = re.sub(r"^(?:All[\s-]+New|New)\s+", "", s, flags=re.IGNORECASE)
+    s = re.sub(r"\s+", " ", s).strip(" ,/-")
+
+    # Casos genéricos o descartes / modelos cuyo nombre contiene una palabra de carrocería
+    if re.fullmatch(r"all\s+models", s, flags=re.IGNORECASE):
+        if raw_desc:
+            fam = clean_model_family(brand, raw_desc)
+            if fam:
+                return (fam, "")
+        return ("", "")
+
+    if brand == "Audi" and re.match(r"^cabriolet\b", s, flags=re.IGNORECASE):
+        return ("Cabriolet", variant_hint)
+    if brand == "Volkswagen" and re.match(r"^window\s+van\b", s, flags=re.IGNORECASE):
+        return ("", "")
+    if brand == "Volkswagen" and re.match(r"^multi[\s-]+van\b", s, flags=re.IGNORECASE):
+        return ("Multivan", variant_hint)
+    if brand == "Renault" and re.match(r"^alpine\b", s, flags=re.IGNORECASE):
+        return ("", "")
+    if brand == "Land Rover" and re.match(r"^(?:e-?pace|f-?pace|i-?pace|f-?type|x[efj])\b", s, flags=re.IGNORECASE):
+        return ("", "")
+    if brand == "Hyundai" and re.match(r"^grenadier\b", s, flags=re.IGNORECASE):
+        return ("", "")
+    if brand == "MG" and re.match(r"^(?:rover\b|cityrover\b|streetwise\b)", s, flags=re.IGNORECASE):
+        return ("", "")
+    if brand == "Volvo" and re.match(r"^s/v40\b", s, flags=re.IGNORECASE):
+        return ("", "")
+    if brand == "Skoda" and re.match(r"^fun\b", s, flags=re.IGNORECASE):
+        return ("", "")
+    if brand == "Peugeot" and re.match(r"^(?:509|510)\b", s, flags=re.IGNORECASE):
+        return ("", "")
+    if brand == "Fiat" and re.match(r"^124\s+spider\b", s, flags=re.IGNORECASE):
+        return ("124 Spider", variant_hint)
+    if brand == "Mitsubishi" and re.match(r"^space\s+wagon\b", s, flags=re.IGNORECASE):
+        return ("Space Wagon", variant_hint)
 
     # Reglas VCA específicas para BMW Series y Mercedes Class
     if brand == "BMW":
@@ -1735,7 +1809,7 @@ def clean_vca_model(
         if m:
             return (f"Clase {m.group(1).upper()}", variant_hint)
         m = re.match(
-            r"^(GLA|GLB|GLC|GLE|GLK|GLS|CLA|CLC|CLK|CLS|SLK|SLC|SLS|SLR|SL|CL|ML|GL)(?:[\s-]+Class)?\b",
+            r"^(GLA|GLB|GLC|GLE|GLK|GLS|CLA|CLC|CLE|CLK|CLS|SLK|SLC|SLS|SLR|SL|CL|ML|GL)(?:[\s-]+Class)?\b",
             s,
             flags=re.IGNORECASE,
         )
@@ -1745,8 +1819,8 @@ def clean_vca_model(
     # Quitar carrocería y puntuación sobrante
     s_clean = VCA_VARIANT_RE.sub(" ", s)
     s_clean = re.sub(r"\(\s*\)", " ", s_clean)
-    s_clean = re.sub(r"[,\s/\-]+$", "", s_clean)
-    s_clean = re.sub(r"^[,\s/\-]+", "", s_clean)
+    s_clean = re.sub(r"[,\s/\-&]+$", "", s_clean)
+    s_clean = re.sub(r"^[,\s/\-&]+", "", s_clean)
     s_clean = re.sub(r"\s+", " ", s_clean).strip()
 
     if not s_clean:
@@ -1766,6 +1840,33 @@ def clean_vca_model(
 
 
 VCA_HAS_POWER_RE = re.compile(r"\b\d{2,3}\s*(?:bhp|ps|hp|cv|ch)\b", re.IGNORECASE)
+VCA_VL_VH_RE = re.compile(r"\(\s*(V[LH])\s*\)", re.IGNORECASE)
+VCA_STRIP_CODE_RE = re.compile(
+    r"\(\s*V[LH](?:\s+only)?\s*\)"
+    r"|\b[A-Z]{5,}-[A-Z0-9]*\d[A-Z0-9]{3,}\b"
+    r"|[\[\(\^]*\bMY\s*\d{2,4}(?:\.\d+)?\b[\]\)]*"
+    r"|\b\d{2,4}(?:\.\d+)?\s*MY\b",
+    re.IGNORECASE,
+)
+VCA_COMMERCIAL_NUM_BRANDS = {"Mercedes", "BMW", "Audi", "Volvo"}
+VCA_STANDALONE_POWER_RE = re.compile(
+    r"(?<![.\d/-])\b(\d{2,3})\b(?![.\d/-]|(?:\s*(?:cc|cm|mm|kg|km|l|v|wd|dr|door|speed|sp|g/km)\b))",
+    re.IGNORECASE,
+)
+
+
+def extract_vca_vl_vh(raw_desc: str) -> str:
+    """Extrae 'VL' o 'VH' si aparece como '(VL)' o '(VH)'; devuelve '' en otro caso (incluido '(VH only)')."""
+    m = VCA_VL_VH_RE.search(raw_desc or "")
+    return m.group(1).upper() if m else ""
+
+
+def _has_standalone_power(s: str) -> bool:
+    for m in VCA_STANDALONE_POWER_RE.finditer(s):
+        val = int(m.group(1))
+        if 40 <= val <= 800:
+            return True
+    return False
 
 
 def format_vca_motor(
@@ -1774,10 +1875,14 @@ def format_vca_motor(
     raw_desc: str,
     gearbox: str,
     power_cv: int | None,
+    powertrain: str = "",
+    raw_fuel: str = "",
 ) -> str:
     """Construye la descripción de motor desde VCA sin repetir potencia ni marca/modelo."""
     s = fix_mojibake(raw_desc or "").strip()
-    s = re.sub(r"\s+", " ", s)
+    s = VCA_STRIP_CODE_RE.sub(" ", s)
+    s = re.sub(r"\(\s*\)|\[\s*\]", " ", s)
+    s = re.sub(r"\s+", " ", s).strip()
 
     # Quitar prefijo de marca si se repite
     for pref in (brand, strip_accents(brand), "Vauxhall", "Mercedes-Benz", "VW", "Cupra"):
@@ -1802,7 +1907,7 @@ def format_vca_motor(
     # Comas decimales en cilindrada y normalización de siglas
     s = re.sub(r"\b(\d),(\d)\b", r"\1.\2", s)
     s = re.sub(r"\b(\d\.\d)\s*L\b", r"\1", s, flags=re.IGNORECASE)
-    s = re.sub(r"\s+", " ", s).strip(" -/,")
+    s = re.sub(r"\s+", " ", s).strip(" -/,^[]")
 
     if s:
         s = normalize_motor_tokens(s)
@@ -1811,39 +1916,65 @@ def format_vca_motor(
     if s:
         chunks.append(s)
 
-    if (
+    add_power = (
         power_cv is not None
         and 20 <= power_cv <= 1000
+        and not is_vca_hybrid_no_power(powertrain, raw_fuel)
         and not VCA_HAS_POWER_RE.search(s)
-    ):
+        and (brand in VCA_COMMERCIAL_NUM_BRANDS or not _has_standalone_power(s))
+    )
+    if add_power:
         chunks.append(f"{power_cv} cv")
 
     if gearbox:
         chunks.append(gearbox)
 
     res = re.sub(r"\s+", " ", " ".join(chunks)).strip()
-    return res or (f"{power_cv} cv {gearbox}".strip() if power_cv else gearbox or "Estándar")
+    return res or (f"{power_cv} cv {gearbox}".strip() if add_power else gearbox or "Estándar")
 
 
 def aggregate_vca_group(
-    items: list[tuple[str, str, float, float]],
+    items: list[tuple],
 ) -> list[tuple[str, float, float]]:
     """Agrupa filas VCA del mismo (motor, año, fuel).
 
-    Si difieren en consumo <= 0.3 l, promedia; si difieren > 0.3 l, separa por variante/carrocería.
+    Promedia pares VL/VH de la misma variante antes de aplicar el umbral de 0.3 l;
+    si tras ello difieren <= 0.3 l, promedia; si difieren > 0.3 l, separa por variante/carrocería.
     """
     if not items:
         return []
-    cities = [x[2] for x in items]
-    hws = [x[3] for x in items]
+
+    norm_items: list[tuple[str, str, float, float, str]] = [
+        (x[0], x[1], x[2], x[3], x[4] if len(x) > 4 else "") for x in items
+    ]
+
+    # Agrupar por variante para colapsar pares VL/VH
+    by_var_raw: dict[str, list[tuple[str, str, float, float, str]]] = defaultdict(list)
+    for item in norm_items:
+        by_var_raw[norm_key(item[1])].append(item)
+
+    effective: list[tuple[str, str, float, float]] = []
+    for vk in sorted(by_var_raw.keys()):
+        sub = by_var_raw[vk]
+        tags = {x[4] for x in sub}
+        if "VL" in tags and "VH" in tags:
+            avg_c = sum(x[2] for x in sub) / len(sub)
+            avg_h = sum(x[3] for x in sub) / len(sub)
+            effective.append((sub[0][0], sub[0][1], avg_c, avg_h))
+        else:
+            for x in sub:
+                effective.append((x[0], x[1], x[2], x[3]))
+
+    cities = [x[2] for x in effective]
+    hws = [x[3] for x in effective]
     if (max(cities) - min(cities)) <= 0.3001 and (max(hws) - min(hws)) <= 0.3001:
         avg_c = round(sum(cities) / len(cities), 1)
         avg_h = round(sum(hws) / len(hws), 1)
-        return [(items[0][0], avg_c, avg_h)]
+        return [(effective[0][0], avg_c, avg_h)]
 
     # Separar por variante/carrocería
     by_var: dict[str, list[tuple[str, str, float, float]]] = defaultdict(list)
-    for item in items:
+    for item in effective:
         vk = norm_key(item[1])
         by_var[vk].append(item)
 
@@ -1878,7 +2009,16 @@ def iter_vca_rows(vca_dir: str):
         if not (1995 <= year <= 2035):
             continue
 
-        csv_files = sorted(glob.glob(os.path.join(ed_path, "*.csv")))
+        csv_files: list[str] = []
+        for root_dir, _dirs, files in os.walk(ed_path):
+            for fname in files:
+                fl = fname.lower()
+                if not fl.endswith(".csv"):
+                    continue
+                if "manual_text" in fl or "erratum" in fl:
+                    continue
+                csv_files.append(os.path.join(root_dir, fname))
+        csv_files.sort()
         for fpath in csv_files:
             with open(fpath, "r", encoding="cp1252", errors="replace", newline="") as fp:
                 reader = csv.reader(fp)
@@ -2092,7 +2232,7 @@ def generate(input_dir: str, output_path: str, vca_dir: str | None = None) -> di
             if not valid_consumption(city, hw):
                 continue
 
-            mod, variant_hint = clean_vca_model(brand, raw_m, sorted_vocab.get(brand, []))
+            mod, variant_hint = clean_vca_model(brand, raw_m, sorted_vocab.get(brand, []), raw_desc=raw_d)
             if brand == "Audi" and norm_key(mod) in ("rs series", "'s' quattro series"):
                 mod_from_desc = clean_model_family("Audi", raw_d)
                 if mod_from_desc:
@@ -2103,13 +2243,16 @@ def generate(input_dir: str, output_path: str, vca_dir: str | None = None) -> di
 
             gearbox = map_vca_gearbox(raw_tr)
             power_cv = extract_vca_power_cv(kw, ps) if year >= 2019 else None
-            motor = format_vca_motor(brand, mod, raw_d, gearbox, power_cv)
+            vl_vh = extract_vca_vl_vh(raw_d)
+            motor = format_vca_motor(
+                brand, mod, raw_d, gearbox, power_cv, powertrain=raw_pt, raw_fuel=raw_f
+            )
             if is_contradictory_fuel(raw_d, fuel) or is_contradictory_fuel(motor, fuel):
                 continue
 
             mkey = norm_key(motor)
             vca_grouped[(brand, mod, year, mkey, fuel)].append(
-                (motor, variant_hint, city, hw)
+                (motor, variant_hint, city, hw, vl_vh)
             )
 
         for (brand, mod, year, _mkey, fuel), items in vca_grouped.items():

@@ -348,6 +348,93 @@ class TestDescargarVca(unittest.TestCase):
             "/additional/files/fuel-consumption-data/july2000.zip",
         )
 
+    def test_extract_download_hrefs_multi_part_and_filters(self):
+        dl = load_module("descargar_vca", "scripts/descargar-vca.py")
+        # july2000: DataPartA/B/C zip + vca_manual_text + duplicado
+        html_2000 = """
+        <html><body>
+          <a href="/additional/files/fuel-consumption-data/vca_manual_text.zip">Manual</a>
+          <a href="/additional/files/fuel-consumption-data/DataPartA.zip">Part A</a>
+          <a href="/additional/files/fuel-consumption-data/DataPartB.zip">Part B</a>
+          <a href="/additional/files/fuel-consumption-data/DataPartC.zip">Part C</a>
+          <a href="/additional/files/fuel-consumption-data/DataPartA.zip">Part A dup</a>
+        </body></html>
+        """
+        self.assertEqual(
+            dl.extract_download_hrefs(html_2000),
+            [
+                "/additional/files/fuel-consumption-data/DataPartA.zip",
+                "/additional/files/fuel-consumption-data/DataPartB.zip",
+                "/additional/files/fuel-consumption-data/DataPartC.zip",
+            ],
+        )
+
+        # aug2012: Euro-4/5/6 zip + PDF + Erratum
+        html_2012 = """
+        <html><body>
+          <a href="/additional/files/fuel-consumption-data/Euro-4.zip">Euro 4</a>
+          <a href="/additional/files/fuel-consumption-data/Euro-5.zip">Euro 5</a>
+          <a href="/additional/files/fuel-consumption-data/Euro-6.zip">Euro 6</a>
+          <a href="/additional/files/fuel-consumption-data/Erratum_2012.zip">Erratum</a>
+          <a href="/additional/files/fuel-consumption-data/notes.pdf">PDF</a>
+        </body></html>
+        """
+        self.assertEqual(
+            dl.extract_download_hrefs(html_2012),
+            [
+                "/additional/files/fuel-consumption-data/Euro-4.zip",
+                "/additional/files/fuel-consumption-data/Euro-5.zip",
+                "/additional/files/fuel-consumption-data/Euro-6.zip",
+            ],
+        )
+
+        # 2023: PDF + zip/csv
+        html_2023 = """
+        <html><body>
+          <a href="/additional/files/fuel-consumption-data/guide2023.pdf">PDF</a>
+          <a href="/additional/files/fuel-consumption-data/Latest_2023.csv">CSV</a>
+        </body></html>
+        """
+        self.assertEqual(
+            dl.extract_download_hrefs(html_2023),
+            ["/additional/files/fuel-consumption-data/Latest_2023.csv"],
+        )
+
+    def test_default_editions_match_generator(self):
+        dl = load_module("descargar_vca", "scripts/descargar-vca.py")
+        expected = [
+            "july2000",
+            "aug2016",
+            "aug2017",
+            "sept2018",
+            "2019",
+            "2020",
+            "2021",
+            "2022",
+            "2023",
+            "2024",
+            "2025",
+            "2026",
+        ]
+        self.assertEqual(dl.EDITIONS, expected)
+
+    def test_iter_vca_rows_reads_all_parts_in_edition(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ed_dir = os.path.join(tmp, "july2000")
+            sub_dir = os.path.join(ed_dir, "part_b")
+            os.makedirs(sub_dir)
+            header = "Manufacturer,Model,Description,Transmission,Engine Capacity,Fuel Type,Metric Urban (Cold),Metric Extra-Urban\n"
+            with open(os.path.join(ed_dir, "partA.csv"), "w", encoding="cp1252") as fh:
+                fh.write(header)
+                fh.write("SEAT,Ibiza 3/5 Door,1.9 TDI 90 bhp,M5,1896,Diesel,6.4,4.1\n")
+            with open(os.path.join(sub_dir, "partB.CSV"), "w", encoding="cp1252") as fh:
+                fh.write(header)
+                fh.write("VAUXHALL,Corsa,1.7 D,M5,1686,Diesel,6.9,4.2\n")
+            rows = list(gen.iter_vca_rows(tmp))
+            self.assertEqual(len(rows), 2)
+            brands = {r[1] for r in rows}
+            self.assertEqual(brands, {"SEAT", "VAUXHALL"})
+
 
 if __name__ == "__main__":
     unittest.main()
