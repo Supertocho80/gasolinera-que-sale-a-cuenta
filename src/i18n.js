@@ -34,6 +34,7 @@ var I18N_PHRASES = {
   "Ejemplo desde Las Fuentes (Zaragoza). Pon tu origen para ver tu resultado.":
     "Example from Las Fuentes (Zaragoza). Set your origin to see your result.",
   "Poner mi origen": "Set my origin",
+  "Las sugerencias no responden ahora. Pulsa la lupa o Intro para buscar.": "Suggestions are not responding right now. Press the search button or Enter to search.",
   "No se han podido buscar lugares. Comprueba tu conexión.":
     "Couldn't search places. Check your connection.",
   "Otro coche": "Another car",

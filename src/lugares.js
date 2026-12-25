@@ -117,6 +117,80 @@ export function urlBusqueda(q, { lat, lon } = {}) {
   return url;
 }
 
+const POBLACIONES = ['city', 'town', 'village', 'municipality'];
+
+/* Solo ciudades y pueblos, sin preferir lo cercano. */
+export function urlPoblaciones(q) {
+  return urlBusqueda(q) + POBLACIONES.map((v) => `&osm_tag=place:${v}`).join('');
+}
+
+const sinArticulo = (s) => normalizar(s).replace(/^(?:a|o|la|el|las|los|les|l')\s+/, '');
+
+function esPoblacionBuscada(feature, q) {
+  const p = feature?.properties;
+  if (p?.osm_key !== 'place' || !POBLACIONES.includes(p.osm_value)) return false;
+  if (String(p.countrycode ?? '').toUpperCase() !== 'ES') return false;
+  const buscado = sinArticulo(q);
+  return String(p.name ?? '').split('/').some((n) => sinArticulo(n) === buscado);
+}
+
+function esCiudadQueEmpiezaPor(feature, q) {
+  const p = feature?.properties;
+  return p?.osm_key === 'place' && p.osm_value === 'city' && String(p.countrycode).toUpperCase() === 'ES'
+    && sinArticulo(p.name) !== sinArticulo(q) && sinArticulo(p.name).startsWith(sinArticulo(q));
+}
+
+/* Reserva si Photon no responde. Solo para búsquedas pedidas a mano (lupa o
+   Intro): las normas de Nominatim prohíben usarlo para autocompletar. */
+export function urlReserva(q) {
+  return 'https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&countrycodes=es&limit=8&q=' +
+    encodeURIComponent(String(q ?? '').trim());
+}
+
+const TIPO_RESERVA = { city: 'city', town: 'city', village: 'city', municipality: 'city', province: 'county', county: 'county', state: 'state' };
+
+export function deReserva(lista) {
+  return {
+    features: (Array.isArray(lista) ? lista : []).map((r) => {
+      const a = r.address || {};
+      return {
+        geometry: { coordinates: [parseFloat(r.lon), parseFloat(r.lat)] },
+        properties: {
+          osm_key: r.category,
+          osm_value: r.type,
+          type: TIPO_RESERVA[r.addresstype] || (a.house_number ? 'house' : a.road ? 'street' : 'locality'),
+          name: r.name,
+          countrycode: a.country_code,
+          street: a.road,
+          housenumber: a.house_number,
+          postcode: a.postcode,
+          city: a.city || a.town || a.village || a.municipality,
+          county: a.province || a.county,
+          state: a.state,
+        },
+      };
+    }),
+  };
+}
+
+/* Photon prefiere lo cercano al origen: desde Madrid, «valencia» daba un paraje
+   de Toledo. Delante va la población que se llama así; si ninguna coincide
+   (Lérida → Lleida) y se buscó una sola palabra, la primera ciudad. */
+export function combinarPoblaciones(q, cerca, poblaciones) {
+  const a = Array.isArray(cerca?.features) ? cerca.features : [];
+  const b = Array.isArray(poblaciones?.features) ? poblaciones.features : [];
+  const orden = { city: 0, municipality: 1, town: 1, village: 2 };
+  let delante = [...a, ...b]
+    .filter((x) => esPoblacionBuscada(x, q))
+    .sort((x, y) => orden[x.properties.osm_value] - orden[y.properties.osm_value]);
+  if (!delante.length && !/\s/.test(q.trim())) {
+    const ciudad = b.find((x) => x?.properties?.osm_value === 'city' && x.properties.countrycode === 'ES');
+    if (ciudad) delante = [ciudad];
+  }
+  const resto = [...a, ...b].filter((x) => !delante.includes(x));
+  return { features: [...delante, ...resto] };
+}
+
 export function interpretar(geojson, max = 6) {
   if (!geojson || !Array.isArray(geojson.features)) return [];
   const limite = Number.isFinite(max) && max > 0 ? Math.floor(max) : 6;
@@ -274,6 +348,7 @@ export function crearBuscador({
   alBuscar,
   alLimpiar,
   sesgo,
+  reserva = false,
 } = {}) {
   let timerId = null;
   let controladorActual = null;
@@ -308,7 +383,7 @@ export function crearBuscador({
     abortarEnCurso();
   }
 
-  function ejecutar(q) {
+  function ejecutar(q, aMano = false) {
     limpiarTimer();
     abortarEnCurso();
 
@@ -323,9 +398,23 @@ export function crearBuscador({
 
     let promesa;
     try {
-      promesa = Promise.resolve(fetchJson(url, controlador.signal));
+      promesa = Promise.resolve(fetchJson(url, controlador.signal)).then((cerca) => {
+        const completa = /\d/.test(q) || !cerca?.features?.length
+          || cerca.features.some((x) => esPoblacionBuscada(x, q) || esCiudadQueEmpiezaPor(x, q));
+        if (completa || controlador.signal.aborted) return combinarPoblaciones(q, cerca, null);
+        return Promise.resolve(fetchJson(urlPoblaciones(q), controlador.signal))
+          .catch(() => null)
+          .then((pobl) => combinarPoblaciones(q, cerca, pobl));
+      });
     } catch (err) {
       promesa = Promise.reject(err);
+    }
+
+    if (aMano && reserva) {
+      promesa = promesa.catch((err) => {
+        if (controlador.signal.aborted || err?.name === 'AbortError') throw err;
+        return Promise.resolve(fetchJson(urlReserva(q), controlador.signal)).then(deReserva);
+      });
     }
 
     promesa.then(
@@ -345,7 +434,7 @@ export function crearBuscador({
         controladorActual = null;
         ultimaConsulta = null;
         tieneResultado = false;
-        alError?.(q, err);
+        alError?.(q, err, aMano);
       }
     );
   }
@@ -392,7 +481,7 @@ export function crearBuscador({
       return;
     }
 
-    ejecutar(q);
+    ejecutar(q, true);
   }
 
   return { escribir, buscarYa, cancelar };

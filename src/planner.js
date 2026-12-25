@@ -294,7 +294,8 @@ export function syncPlannerSummary() {
   syncPlanner();
   var origInp = $("plan-origin-input");
   if (origInp && document.activeElement !== origInp) {
-    origInp.value = oLbl;
+    // El origen de ejemplo no lo ha elegido nadie: campo vacío y aviso aparte.
+    origInp.value = state.origin.reserva ? "" : oLbl;
   }
   var destInp = $("plan-dest-input");
   if (destInp && document.activeElement !== destInp) {

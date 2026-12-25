@@ -1,6 +1,7 @@
 import { crearBuscador } from './lugares.js';
 
 export const ERROR_BUSQUEDA = 'No se han podido buscar lugares. Comprueba tu conexión.';
+export const ERROR_SUGERENCIAS = 'Las sugerencias no responden ahora. Pulsa la lupa o Intro para buscar.';
 
 export function avisoZona(lugar, rol = 'origen') {
   if (!lugar || !lugar.esZona || !lugar.label) return '';
@@ -106,6 +107,7 @@ export function conectarBuscador({
     setTimeout: setT,
     clearTimeout: clearT,
     sesgo,
+    reserva: true,
     alBuscar() {
       if (btn) btn.setAttribute('aria-busy', 'true');
     },
@@ -113,9 +115,9 @@ export function conectarBuscador({
       if (btn) btn.removeAttribute('aria-busy');
       renderLista(lista);
     },
-    alError() {
+    alError(_q, _err, aMano) {
       if (btn) btn.removeAttribute('aria-busy');
-      mostrarMensaje(ERROR_BUSQUEDA, 'suggest-error');
+      mostrarMensaje(aMano ? ERROR_BUSQUEDA : ERROR_SUGERENCIAS, 'suggest-error');
     },
     alLimpiar() {
       if (btn) btn.removeAttribute('aria-busy');
@@ -128,6 +130,18 @@ export function conectarBuscador({
     if (btn) btn.removeAttribute('aria-busy');
     cerrar();
   }
+
+  // Al entrar se selecciona lo que hubiera, para que teclear lo sustituya.
+  // El primer clic colocaría el cursor y quitaría la selección: se repite.
+  let recienEnfocado = false;
+  input.addEventListener('focus', () => {
+    recienEnfocado = true;
+    input.select?.();
+  });
+  input.addEventListener('click', () => {
+    if (recienEnfocado) input.select?.();
+    recienEnfocado = false;
+  });
 
   input.addEventListener('input', () => {
     buscador.escribir(input.value);
