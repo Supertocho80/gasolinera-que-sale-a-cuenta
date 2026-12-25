@@ -197,6 +197,8 @@ function reconstruir(dest, opts) {
   }
   stops.reverse();
 
+  var endL = ajustarCompras({ stops: stops, endL: dest.a }, opts).endL;
+
   // Motivo de cada parada (primera coincidencia)
   for (var i = 0; i < stops.length; i++) {
     var s = stops[i];
@@ -235,7 +237,69 @@ function reconstruir(dest, opts) {
     }
   }
 
-  return { ok: true, stops: stops, endL: dest.a };
+  return { ok: true, stops: stops, endL: endL };
+}
+
+/* Con las paradas ya elegidas, reparte los litros al menor coste: cada una
+   compra el mínimo y lo que falte para cada tramo sale de la más barata
+   anterior que aún admita (máximo por parada y hueco en el depósito). */
+function ajustarCompras(plan, opts) {
+  var stops = plan.stops;
+  if (!stops.length) return plan;
+  var minBuyL = opts.minBuyL || 0;
+  var maxBuyL = opts.maxBuyL || Infinity;
+  var gastado = [], acumulado = 0, pos = 0, hd = 0;
+  stops.forEach(function (s) {
+    acumulado += hd + (s.cand.routeFuel - pos) + (s.cand.halfDetour || 0);
+    gastado.push(acumulado);
+    pos = s.cand.routeFuel;
+    hd = s.cand.halfDetour || 0;
+  });
+  gastado.push(acumulado + hd + (opts.totalFuel - pos));
+
+  var compra = stops.map(function () { return minBuyL; });
+  function salida(m) {
+    var l = opts.startL - gastado[m];
+    for (var i = 0; i <= m; i++) l += compra[i];
+    return l;
+  }
+  function tope(i) {
+    return Math.min(maxBuyL, opts.maxBuyEur > 0 ? opts.maxBuyEur / stops[i].cand.eff : Infinity);
+  }
+  for (var k = 0; k < stops.length; k++) {
+    if (salida(k) > opts.tank + EPS) return plan;
+    var falta = opts.reserveL - (salida(k) - (gastado[k + 1] - gastado[k]));
+    while (falta > EPS) {
+      var mejor = -1, hueco = 0, libre = Infinity;
+      for (var i = k; i >= 0; i--) {
+        libre = Math.min(libre, opts.tank - salida(i));
+        var cabe = Math.min(libre, tope(i) - compra[i]);
+        if (cabe > EPS && (mejor < 0 || stops[i].cand.eff < stops[mejor].cand.eff)) {
+          mejor = i;
+          hueco = cabe;
+        }
+      }
+      if (mejor < 0) return plan;
+      var mas = Math.min(hueco, falta);
+      compra[mejor] += mas;
+      falta -= mas;
+    }
+  }
+
+  var antes = 0, despues = 0;
+  for (var j = 0; j < stops.length; j++) {
+    if (compra[j] <= EPS) return plan;
+    antes += stops[j].buy * stops[j].cand.eff;
+    despues += compra[j] * stops[j].cand.eff;
+  }
+  if (despues >= antes - EPS) return plan;
+  stops.forEach(function (s, m) {
+    s.buy = compra[m];
+    s.leaveL = salida(m);
+    s.arriveL = s.leaveL - compra[m];
+  });
+  plan.endL = salida(stops.length - 1) - (gastado[stops.length] - gastado[stops.length - 1]);
+  return plan;
 }
 
 /* Kilómetro más lejano alcanzable llenando el depósito en cada parada. */

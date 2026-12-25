@@ -197,3 +197,16 @@ describe("paradas pegadas", () => {
     assert.ok(!p.stops[0].cercaPorMaximo);
   });
 });
+
+describe("reparto de compras entre tres paradas", () => {
+  const e = (km, routeFuel, halfDetour, eff) => ({ km, routeFuel, halfDetour, eff });
+  const cands = [e(25, 5, 1, 1.6), e(40, 8, 0, 1.2), e(65, 13, 1, 1.2)];
+  for (const strategy of ["barato", "paradas"]) {
+    it(`carga en las baratas lo máximo y en la cara lo justo (${strategy})`, () => {
+      const p = planificar({ cands, tank: 33, reserveL: 4, startL: 11, totalFuel: 23, strategy, minBuyL: 0, maxBuyL: 8, maxBuyEur: 0 });
+      const coste = p.stops.reduce((s, x) => s + x.buy * x.cand.eff, 0);
+      assert.ok(Math.abs(coste - 25.6) < 1e-6, "coste " + coste);
+      assert.ok(p.endL >= 4 - 1e-6);
+    });
+  }
+});

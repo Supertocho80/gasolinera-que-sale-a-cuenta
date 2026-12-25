@@ -151,7 +151,13 @@ export function conectarSesionPlanificador(doc, storage) {
   if (!doc || !storage) return;
   const guardar = () => {
     const plan = leerPreferenciasPlan(doc);
-    if (plan) actualizarSesion(storage, { plan });
+    if (!plan) return;
+    // Un campo vaciado no puede conservar el valor anterior al fusionar.
+    const min = doc.getElementById('plan-min');
+    const max = doc.getElementById('plan-max');
+    if (min && min.value === '') plan.min = 0;
+    if (max && max.value === '') plan.max = undefined;
+    actualizarSesion(storage, { plan });
   };
 
   const gauge = doc.getElementById('plan-gauge');
