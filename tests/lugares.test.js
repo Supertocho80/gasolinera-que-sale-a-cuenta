@@ -355,3 +355,11 @@ it('crearBuscador: repetir la consulta vuelve a mostrar la lista y descarta la p
   assert.deepEqual(vistos, ['abc', 'abc', 'abc']);
   assert.equal(llamadas, 2);
 });
+
+describe('interpretar: municipio repetido', () => {
+  it('une el mismo nombre y tipo a pocos km aunque cambien el CP o los datos', () => {
+    const f = (lon, lat, extra) => ({ geometry: { coordinates: [lon, lat] }, properties: { countrycode: 'ES', name: 'Zaragoza', osm_key: 'place', osm_value: 'city', ...extra } });
+    const out = interpretar({ features: [f(-0.877, 41.652, { postcode: '50001', county: 'Zaragoza' }), f(-0.95, 41.66, {})] });
+    assert.equal(out.length, 1);
+  });
+});

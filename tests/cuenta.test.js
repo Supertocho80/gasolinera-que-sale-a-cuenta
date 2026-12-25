@@ -196,7 +196,7 @@ test("i18n traduce al inglés los textos nuevos de contador, login y descuentos 
   assert.match(translateText(" · con descuento del 8 %"), /8\s*% discount/i);
 });
 
-import { descuentoRepostaje, indiceInicial } from "../src/cuenta.js";
+import { descuentoRepostaje, indiceInicial, indiceTrasBorrar } from "../src/cuenta.js";
 
 test("descuentoRepostaje sigue solo los descuentos activos", () => {
   assert.equal(descuentoRepostaje(null), "none:0");
@@ -215,4 +215,11 @@ test("indiceInicial: sin coche guardado se usa el coche medio diésel", () => {
   assert.equal(indiceInicial(cars, 0, { guardado: true }), 0);
   assert.equal(indiceInicial(cars, 3, { guardado: true }), 3);
   assert.equal(indiceInicial([{ cuenta: true }], 0, { guardado: false }), 0);
+});
+
+test("indiceTrasBorrar: un invitado no acaba con un coche de cuenta", () => {
+  const cars = [{ cuenta: true }, { custom: true }, { medio: "diesel" }];
+  assert.equal(indiceTrasBorrar(cars, { conSesion: false }), 2);
+  assert.equal(indiceTrasBorrar(cars, { conSesion: true }), 0);
+  assert.equal(indiceTrasBorrar([{ cuenta: true }, { custom: true }], { conSesion: false }), 1);
 });

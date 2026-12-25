@@ -97,3 +97,11 @@ export function indiceInicial(cars, carIdx, { guardado = false } = {}) {
   const medio = cars.findIndex((c) => c && c.medio === "diesel");
   return medio >= 0 ? medio : carIdx;
 }
+
+// Coche que queda seleccionado al borrar o si el guardado no vale.
+export function indiceTrasBorrar(cars, { conSesion = false } = {}) {
+  if (conSesion) return 0;
+  const medio = cars.findIndex((c) => c && c.medio === "diesel");
+  if (medio >= 0) return medio;
+  return Math.max(0, cars.findIndex((c) => c && !c.cuenta));
+}

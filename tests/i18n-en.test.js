@@ -1,3 +1,4 @@
+import { test } from "node:test";
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { translateText } from '../src/i18n.js';
@@ -94,4 +95,9 @@ describe('i18n EN completo', () => {
       );
     }
   });
+});
+
+test("EN: resumen y marcador de Viaje largo", () => {
+  assert.equal(translateText("Aquí verás el resumen del viaje y las paradas."), "Your trip summary and stops will appear here.");
+  assert.equal(translateText("Mi coche · desde Zaragoza hasta Huesca"), "My car · from Zaragoza to Huesca");
 });

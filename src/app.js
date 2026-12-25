@@ -6,7 +6,7 @@ import { COCHES_MEDIOS, esPrimeraVisita, prepararCoches } from "./coche-medio.js
 import { crearOSeleccionar } from "./coches.js";
 import { collectWithinDetour, distanceToRouteKm, fijarNetoEquivalente, polylineFromSteps, radiusLabel, routeNotice } from "./corridor.js";
 import { initCounter, prefillRefuel } from "./counter.js";
-import { PRESETS_CUENTA, cocheVisible, etiquetaRegistrar, haySesion, indiceInicial, migrarCochesCuenta } from "./cuenta.js";
+import { PRESETS_CUENTA, cocheVisible, etiquetaRegistrar, haySesion, indiceInicial, indiceTrasBorrar, migrarCochesCuenta } from "./cuenta.js";
 import { numero } from "./formato.js";
 import { DESCUENTOS_KEY, cargarDescuentos, resumenDescuentos, serializarDescuentos } from "./descuentos.js";
 import { initEditarCoche } from "./editar-coche.js";
@@ -167,7 +167,7 @@ function loadSavedCars() {
     if (typeof idx === "number" && Number.isInteger(idx) && idx >= 0 && idx < state.cars.length) {
       state.carIdx = idx;
     } else if (carsEdited) {
-      state.carIdx = 0;
+      state.carIdx = indiceTrasBorrar(state.cars, { conSesion: haySesion() });
     }
     if (migrado) saveCars(true);
   } catch (e) {}

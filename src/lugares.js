@@ -172,6 +172,12 @@ export function interpretar(geojson, max = 6) {
       (prev) => prev._normLabel === normLabel && distanciaKm(lat, lon, prev.lat, prev.lon) < 1
     );
     if (duplicadoCerca) continue;
+    // La misma población llega varias veces (nodo y límite), con datos distintos.
+    const zonaRepetida = esZonaFeature(p) && candidatos.some(
+      (prev) => prev.esZona && prev._normLabel === normLabel && prev._tipo === tipoLegible(p)
+        && distanciaKm(lat, lon, prev.lat, prev.lon) < 15
+    );
+    if (zonaRepetida) continue;
 
     clavesVistas.add(clave);
 
@@ -201,6 +207,7 @@ export function interpretar(geojson, max = 6) {
       detalle: partesDetalle.join(', '),
       esZona: esZonaFeature(p),
       _normLabel: normLabel,
+      _tipo: tipo,
       _extras: [calle, distrito, cp, provincia, estado],
     });
 

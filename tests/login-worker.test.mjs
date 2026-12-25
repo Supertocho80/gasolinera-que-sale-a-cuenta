@@ -103,3 +103,18 @@ describe("POST /login antienumeración y límite de intentos", () => {
     assert.equal(after.status, 401);
   });
 });
+
+describe("POST /login límite por IP", () => {
+  it("corta a una IP que rota nombres y purga intentos viejos", async () => {
+    const env = makeEnv();
+    await env.DB.prepare(
+      "INSERT INTO login_attempts (username, ip, success, created_at) VALUES ('viejo', '1.1.1.1', 0, datetime('now', '-2 days'))",
+    ).run();
+    let ultimo;
+    for (let i = 0; i < 21; i++) ultimo = await postLogin(env, "rotado" + i, "9999", { ip: "198.51.100.77" });
+    assert.equal(ultimo.status, 429);
+    const total = await env.DB.prepare("SELECT COUNT(*) AS n FROM login_attempts").first();
+    assert.equal(total.n, 20, "no crece más allá del tope y lo viejo se borra");
+    assert.equal((await postLogin(env, "aleix", "1111", { ip: "198.51.100.78" })).status, 200);
+  });
+});

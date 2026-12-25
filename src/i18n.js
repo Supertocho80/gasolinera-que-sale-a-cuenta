@@ -5,6 +5,7 @@
    ranking, planificador y contador. Los nombres de gasolineras y
    direcciones no se tocan. La elección se guarda en el navegador. */
 var I18N_PHRASES = {
+  "Aquí verás el resumen del viaje y las paradas.": "Your trip summary and stops will appear here.",
   "¿Qué gasolinera te sale a cuenta?": "Which petrol station is actually worth it?",
   "que sale a cuenta": "that pays off",
   "Zaragoza · Comparador por ahorro neto": "Zaragoza · Net saving comparator",
@@ -379,6 +380,7 @@ var I18N_PHRASES = {
 };
 /* Patrones para textos con números o nombres dentro */
 var I18N_PATTERNS = [
+  [/^(.+) · desde (.+) hasta (.+)$/, function (_, c, a, b) { return translateText(c) + " · from " + a + " to " + b; }],
   [/^Tu descuento: /, "Your discount: "],
   [/Has elegido una zona entera \(([^)]+)\) como destino: se calcula hasta un punto de su centro, no hasta la puerta\. Para afinar, escribe calle y número\./g,
    "You chose a whole area ($1) as destination: calculated to a central point, not to the door. To refine, enter a street and number."],

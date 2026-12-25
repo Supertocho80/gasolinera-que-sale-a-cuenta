@@ -150,12 +150,20 @@ async function login(request, env) {
     return json(request, { error: "Usuario o PIN no válidos" }, 401);
   }
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  // Purga y tope por IP: sin él, rotando nombres se llena la tabla sin límite.
+  await env.DB.prepare(
+    "DELETE FROM login_attempts WHERE created_at <= datetime('now', '-1 day')",
+  ).run();
+  const byIp = await env.DB.prepare(
+    `SELECT COUNT(*) AS fails FROM login_attempts
+     WHERE ip = ? AND success = 0 AND created_at > datetime('now', '-15 minutes')`,
+  ).bind(ip).first();
   const recent = await env.DB.prepare(
     `SELECT COUNT(*) AS fails FROM login_attempts
      WHERE username = ? AND ip = ? AND success = 0
        AND created_at > datetime('now', '-15 minutes')`,
   ).bind(username, ip).first();
-  if (recent && recent.fails >= 5) {
+  if ((recent && recent.fails >= 5) || (byIp && byIp.fails >= 20)) {
     return json(request, { error: "Demasiados intentos. Espera 15 minutos." }, 429);
   }
   const isKnown = USERS.has(username);
