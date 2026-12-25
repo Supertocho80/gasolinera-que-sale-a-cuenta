@@ -1,11 +1,17 @@
 import { $, car, discountFor, esc, fetchJson, fmt, state, titleCase } from "./app.js";
+import { currentLang } from "./i18n.js";
 import { classifyStep, routeSteps } from "./osrm.js";
+import { firmaPlan, planificar } from "./plan-viaje.js";
 
 /* ---------- Planificador de viaje largo + histórico de precios ---------- */
-var planner = { gauge: 50, reserve: 25, strategy: "barato", lastPlan: null };
+var planner = { gauge: 50, reserve: 25, strategy: "barato", lastPlan: null, lastSig: null, seq: 0 };
 
-function effPrice(s) {
-  var pump = s[car().fuel];
+function t(es, en) {
+  return currentLang() === "en" ? en : es;
+}
+
+function effPrice(s, c) {
+  var pump = s[(c || car()).fuel];
   if (!pump) return null;
   var disc = discountFor(s.rotulo);
   var eff = pump;
@@ -16,14 +22,109 @@ function effPrice(s) {
 }
 function is24h(s) { return /24\s*H/i.test(s.horario || ""); }
 
+function currentPlanSignature() {
+  var c = car();
+  var o = state.origin;
+  var d = state.destination;
+  var s0 = state.stations && state.stations.length ? state.stations[0] : null;
+  var activeDiscounts = (state.discounts || [])
+    .filter(function (disc) { return disc.on && disc.value; })
+    .map(function (disc) { return { label: disc.label, type: disc.type, value: disc.value }; });
+  return firmaPlan({
+    oLat: o ? o.lat : null,
+    oLon: o ? o.lon : null,
+    dLat: d ? d.lat : null,
+    dLon: d ? d.lon : null,
+    carName: c ? c.name : "",
+    carFuel: c ? c.fuel : "",
+    carTank: c ? c.tank : 0,
+    carCity: c ? c.city : 0,
+    carHw: c ? c.hw : 0,
+    carMixed: c ? c.mixed : 0,
+    gauge: Math.round(planner.gauge * 1000) / 1000,
+    reserve: planner.reserve,
+    strategy: planner.strategy,
+    detour: $("plan-detour") ? $("plan-detour").value : "",
+    maxMode: $("plan-max-mode") ? $("plan-max-mode").value : "",
+    max: $("plan-max") ? $("plan-max").value : "",
+    min: $("plan-min") ? $("plan-min").value : "",
+    only24: $("plan-24h") ? $("plan-24h").checked : false,
+    discounts: activeDiscounts,
+    stationsLen: state.stations ? state.stations.length : 0,
+    stationsFirst: s0 ? (s0.diesel || s0.gasolina || null) : null,
+    pricesFecha: state.pricesFecha || ""
+  });
+}
+
+function ensureStaleEl() {
+  var el = $("plan-stale");
+  if (!el) {
+    var out = $("plan-out");
+    if (!out || !out.parentNode) return null;
+    el = document.createElement("div");
+    el.id = "plan-stale";
+    el.className = "warn";
+    el.setAttribute("role", "status");
+    el.setAttribute("aria-live", "polite");
+    el.setAttribute("data-no-i18n", "");
+    el.hidden = true;
+    out.parentNode.insertBefore(el, out);
+  }
+  return el;
+}
+
+function checkStale() {
+  var out = $("plan-out");
+  var staleEl = ensureStaleEl();
+  if (!out) return;
+  if (!planner.lastSig) {
+    out.classList.remove("stale");
+    if (staleEl) staleEl.hidden = true;
+    return;
+  }
+  var isStale = currentPlanSignature() !== planner.lastSig;
+  out.classList.toggle("stale", isStale);
+  if (staleEl) {
+    if (isStale) {
+      staleEl.textContent = t(
+        "Resultado caducado: has cambiado algo. Pulsa «Calcular paradas».",
+        "Outdated result: something changed. Tap “Work out stops”."
+      );
+      staleEl.hidden = false;
+    } else {
+      staleEl.hidden = true;
+    }
+  }
+}
+
 function syncPlanner() {
+  var gaugeEl = $("plan-gauge");
+  if (!gaugeEl || !state || !car()) return;
   var c = car();
   var litres = c.tank * planner.gauge / 100;
-  $("plan-gauge").value = planner.gauge;
-  $("plan-litres").value = Math.round(litres * 10) / 10;
-  $("plan-gauge-out").textContent = planner.gauge + " % · " + fmt(litres, 2) + " l de " + c.tank + " l";
-  $("plan-reserve-out").textContent = planner.reserve === 0 ? "apurar hasta casi vacío"
-    : planner.reserve + " % (" + fmt(c.tank * planner.reserve / 100, 2) + " l de reserva)";
+  var pctRounded = Math.round(planner.gauge);
+  gaugeEl.value = pctRounded;
+  var litresEl = $("plan-litres");
+  if (litresEl && document.activeElement !== litresEl) {
+    litresEl.value = Math.round(litres * 100) / 100;
+  }
+  var gaugeOut = $("plan-gauge-out");
+  if (gaugeOut) {
+    gaugeOut.textContent = t(
+      pctRounded + " % · " + fmt(litres, 2) + " l de " + c.tank + " l",
+      pctRounded + " % · " + fmt(litres, 2) + " l of " + c.tank + " l"
+    );
+  }
+  var resOut = $("plan-reserve-out");
+  if (resOut) {
+    var resL = c.tank * planner.reserve / 100;
+    resOut.textContent = planner.reserve === 0
+      ? t("apurar hasta casi vacío", "run almost empty")
+      : t(
+          planner.reserve + " % (" + fmt(resL, 2) + " l de reserva)",
+          planner.reserve + " % (" + fmt(resL, 2) + " l reserve)"
+        );
+  }
   Array.prototype.forEach.call(document.querySelectorAll("[data-reserve]"), function (b) {
     b.setAttribute("aria-pressed", String(Number(b.getAttribute("data-reserve")) === planner.reserve));
   });
@@ -32,12 +133,13 @@ function syncPlanner() {
   });
 }
 
-function fetchRouteGeometry(o, d) {
+function fetchRouteGeometry(o, d, c) {
+  var carData = c || car();
   return routeSteps([o, d]).then(function (steps) {
-    var points = [], cumKm = 0, cumFuel = 0, c = car();
+    var points = [], cumKm = 0, cumFuel = 0;
     steps.forEach(function (step) {
       var kind = classifyStep(step.distance, step.duration, step.ref || "");
-      var cons = kind === "city" ? c.city : c.hw;
+      var cons = kind === "city" ? carData.city : carData.hw;
       var coords = step.coords || [];
       var stepKm = step.distance / 1000;
       coords.forEach(function (xy, i) {
@@ -66,122 +168,262 @@ function projectOnRoute(route, lat, lon) {
     var bx = (b.lon - lon) * kx, by = (b.lat - lat) * ky;
     var dx = bx - ax, dy = by - ay;
     var len2 = dx * dx + dy * dy;
-    var t = len2 === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2));
-    var px = ax + dx * t, py = ay + dy * t;
+    var frac = len2 === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2));
+    var px = ax + dx * frac, py = ay + dy * frac;
     var dist = Math.hypot(px, py);
     if (!best || dist < best.dist) {
       best = {
         dist: dist,
-        km: a.km + (b.km - a.km) * t,
-        fuel: a.fuel + (b.fuel - a.fuel) * t
+        km: a.km + (b.km - a.km) * frac,
+        fuel: a.fuel + (b.fuel - a.fuel) * frac
       };
     }
   }
   return best;
 }
 
-function planStops(cands, totalFuel, opts) {
-  // Algoritmo clásico de gasolinera: en cada parada mira si hay una más
-  // barata alcanzable; si la hay, echa solo lo justo para llegar a ella
-  // (con la reserva intacta). Si no, llena. Así echas poco en las caras
-  // y llenas en las baratas.
-  var usable = opts.tank - opts.reserveL;
-  var fuel = Math.max(0, opts.startL - opts.reserveL); // por encima de la reserva
-  var stops = [], posFuel = 0, idx = -1, guard = 0;
-  var maxPerStop = opts.maxPerStopL > 0 ? opts.maxPerStopL : Infinity;
-  while (guard++ < 200) {
-    var remaining = totalFuel - posFuel;
-    if (fuel >= remaining) break; // llegas sin parar más
-    // Siguiente gasolinera alcanzable con lo que llevas; si no llegas a
-    // ninguna, la primera que haya (plan imposible, se avisa fuera).
-    var next = -1;
-    for (var i = idx + 1; i < cands.length; i++) {
-      if (cands[i].fuelAt - posFuel <= fuel + 1e-9) next = i;
-      else break;
-    }
-    if (next === -1) {
-      if (idx + 1 >= cands.length) break;
-      next = idx + 1;
-      stops.push({ cand: cands[next], unreachable: true, buy: 0, arriveL: 0 });
-      break;
-    }
-    // Entre las alcanzables, para en la última posible si es estrategia
-    // de pocas paradas; si es barata, para en la alcanzable más barata
-    // que además te deje seguir (la última alcanzable siempre vale).
-    var stopIdx = next;
-    if (opts.strategy === "barato") {
-      var bestPrice = Infinity;
-      for (var j = idx + 1; j <= next; j++) {
-        if (cands[j].eff < bestPrice) { bestPrice = cands[j].eff; stopIdx = j; }
-      }
-      // Pero no pares antes de tiempo si puedes llegar a una igual de
-      // barata más adelante: quédate con la última de las baratas.
-      for (var k = stopIdx; k <= next; k++) {
-        if (cands[k].eff <= bestPrice + 0.001) stopIdx = k;
-      }
-    }
-    var cand = cands[stopIdx];
-    fuel -= cand.fuelAt - posFuel;
-    posFuel = cand.fuelAt;
-    idx = stopIdx;
-    var arriveL = fuel + opts.reserveL;
-    var want;
-    if (opts.strategy === "paradas") {
-      want = usable;
-    } else {
-      // Objetivo: llegar a la próxima más barata (o al destino).
-      var targetFuel = totalFuel;
-      for (var m = idx + 1; m < cands.length; m++) {
-        if (cands[m].eff < cand.eff - 1e-9) { targetFuel = cands[m].fuelAt; break; }
-        if (cands[m].fuelAt - posFuel > usable) break;
-      }
-      want = Math.min(usable, Math.max(0, targetFuel - posFuel));
-      if (want <= fuel + 0.01) want = Math.min(usable, fuel + 1); // evita paradas de 0 l
-    }
-    var buy = Math.max(0, Math.min(Math.max(want - fuel, opts.minPerStopL || 0), maxPerStop, usable - fuel));
-    fuel += buy;
-    stops.push({ cand: cand, buy: buy, arriveL: arriveL, leaveL: fuel + opts.reserveL });
-    if (buy <= 0.001) break;
+function whyText(why) {
+  switch (why) {
+    case "llena":
+      return t("llenas el depósito aquí", "you fill the tank here");
+    case "maximo":
+      return t("el máximo que has puesto por parada", "the maximum you set per stop");
+    case "minimo":
+      return t("es el mínimo que has puesto por parada", "the minimum you set per stop");
+    case "siguiente_mas_barata":
+      return t("lo justo: la siguiente parada es más barata", "just enough: the next stop is cheaper");
+    case "hasta_siguiente":
+      return t("lo justo para llegar a la siguiente parada con tu reserva", "just enough to reach the next stop with your reserve");
+    case "hasta_destino":
+      return t("lo justo para llegar al destino con tu reserva", "just enough to reach your destination with your reserve");
+    default:
+      return "";
   }
-  return { stops: stops, endL: fuel + opts.reserveL - Math.max(0, totalFuel - posFuel) };
+}
+
+function infeasibleReasonText(plan, ctx) {
+  var r = plan.reason;
+  var detail = plan.detail || {};
+  var startTxt = fmt(ctx.startL, 2) + " l";
+  var reserveTxt = fmt(ctx.reserveL, 2) + " l";
+  if (r === "min_mayor_que_max") {
+    var maxTxt = ctx.maxBuyEur > 0 ? fmt(ctx.maxBuyEur, 2) + " €" : fmt(ctx.maxBuyL, 2) + " l";
+    return t(
+      "El mínimo por parada (" + fmt(ctx.minBuyL, 2) + " l) supera el máximo que has fijado (" + maxTxt + "). Baja el mínimo por parada o sube el máximo.",
+      "The minimum per stop (" + fmt(ctx.minBuyL, 2) + " l) exceeds the maximum you set (" + maxTxt + "). Lower the minimum per stop or raise the maximum."
+    );
+  }
+  if (r === "bajo_reserva") {
+    return t(
+      "Sales con " + startTxt + " y tu reserva es de " + reserveTxt + ": ya estás en el límite o por debajo de la reserva. Echa antes de salir, sube los litros iniciales o baja la reserva.",
+      "You start with " + startTxt + " and your reserve is " + reserveTxt + ": you are already at or below your reserve. Refuel before setting off, increase your starting fuel, or lower the reserve."
+    );
+  }
+  if (r === "sin_gasolineras") {
+    return t(
+      "No hay gasolineras compatibles en la ruta con un desvío máximo de " + fmt(ctx.maxDetour, 1) + " km (ida y vuelta)" +
+        (ctx.only24 ? " y abiertas 24 h" : "") + ". Amplía el desvío máximo" +
+        (ctx.only24 ? " o desmarca «Solo gasolineras 24 h»" : "") + ".",
+      "No compatible stations were found along the route within a " + fmt(ctx.maxDetour, 1) + " km round-trip detour" +
+        (ctx.only24 ? " and open 24h" : "") + ". Increase the maximum detour" +
+        (ctx.only24 ? " or untick “24-hour stations only”" : "") + "."
+    );
+  }
+  if (r === "minimo_no_cabe") {
+    var usable = Math.max(0, ctx.tank - ctx.reserveL);
+    return t(
+      "El mínimo por parada (" + fmt(ctx.minBuyL, 2) + " l) no cabe en el tramo libre del depósito (" + fmt(usable, 2) +
+        " l disponibles sobre tu reserva de " + reserveTxt + " en un depósito de " + ctx.tank + " l). Baja el mínimo por parada o reduce la reserva.",
+      "The minimum per stop (" + fmt(ctx.minBuyL, 2) + " l) does not fit in the usable part of your tank (" + fmt(usable, 2) +
+        " l above your " + reserveTxt + " reserve in a " + ctx.tank + " l tank). Lower the minimum per stop or reduce the reserve."
+    );
+  }
+  if (r === "limites") {
+    return t(
+      "Hay gasolineras suficientes en la ruta, pero los límites de mínimo o máximo por parada impiden completar el viaje sin bajar de tu reserva (" +
+        reserveTxt + "). Relaja el mínimo o el máximo por parada (o elige «La que convenga»).",
+      "There are enough stations on the route, but your per-stop minimum or maximum limits prevent completing the trip without dropping below your reserve (" +
+        reserveTxt + "). Relax the minimum or maximum per stop (or choose “Whatever pays off”)."
+    );
+  }
+  if (r === "hueco") {
+    if (detail.km > 0) {
+      return t(
+        "Con tu salida (" + startTxt + ") y tu reserva (" + reserveTxt + "), solo llegas hasta el km " + fmt(detail.km, 0) +
+          " de la ruta; después hay un tramo sin gasolineras alcanzables. Amplía el desvío máximo, baja la reserva" +
+          (ctx.only24 ? " o desmarca «Solo gasolineras 24 h»" : "") + ".",
+        "With your starting fuel (" + startTxt + ") and reserve (" + reserveTxt + "), you can only reach km " + fmt(detail.km, 0) +
+          " of the route; beyond that there is a gap with no reachable stations. Increase the maximum detour, lower the reserve" +
+          (ctx.only24 ? " or untick “24-hour stations only”" : "") + "."
+      );
+    }
+    return t(
+      "Con tu salida (" + startTxt + ") y tu reserva (" + reserveTxt + ") no llegas a ninguna gasolinera de la ruta. Echa algo antes de salir, amplía el desvío máximo, baja la reserva" +
+        (ctx.only24 ? " o desmarca «Solo gasolineras 24 h»" : "") + ".",
+      "With your starting fuel (" + startTxt + ") and reserve (" + reserveTxt + "), you cannot reach any station on the route. Add fuel before setting off, increase the maximum detour, lower the reserve" +
+        (ctx.only24 ? " or untick “24-hour stations only”" : "") + "."
+    );
+  }
+  return t(
+    "No se ha encontrado un plan de paradas válido con estos ajustes. Prueba a ampliar el desvío, bajar la reserva o relajar los límites.",
+    "No valid stop plan could be found with these settings. Try increasing the detour, lowering the reserve, or relaxing the limits."
+  );
 }
 
 export function syncPlannerSummary() {
   var el = $("plan-summary-text");
-  if (!el) return;
-  el.textContent = car().name + " · desde " + state.origin.label +
-    (state.destination ? " hasta " + state.destination.label
-      : " · sin destino: ponlo en la pestaña Ranking");
+  if (!el || !state || !car()) return;
+  var c = car();
+  var oLbl = state.origin ? state.origin.label : "";
+  var dLbl = state.destination ? state.destination.label : "";
+  el.textContent = dLbl
+    ? t(
+        c.name + " · desde " + oLbl + " hasta " + dLbl,
+        c.name + " · from " + oLbl + " to " + dLbl
+      )
+    : t(
+        c.name + " · desde " + oLbl + " · sin destino",
+        c.name + " · from " + oLbl + " · no destination"
+      );
+  syncPlanner();
+  var origInp = $("plan-origin-input");
+  if (origInp && document.activeElement !== origInp) {
+    origInp.value = oLbl;
+  }
+  var destInp = $("plan-dest-input");
+  if (destInp && document.activeElement !== destInp) {
+    destInp.value = dLbl;
+  }
+  if (state.destination) {
+    var out = $("plan-out");
+    if (out && out.querySelector('[data-plan-error="no-dest"]')) {
+      out.innerHTML = "";
+    }
+  }
+  checkStale();
 }
+
+function showPlanError(cls, msg, errCode) {
+  planner.lastSig = null;
+  planner.lastPlan = null;
+  checkStale();
+  var attr = errCode ? ' data-plan-error="' + errCode + '"' : "";
+  $("plan-out").innerHTML = '<div class="' + cls + '"' + attr + ">" + esc(msg) + "</div>";
+}
+
 function runPlanner() {
   var out = $("plan-out");
+  var seq = ++planner.seq;
   if (!state.destination) {
-    out.innerHTML = '<div class="empty">Pon primero un destino en la pestaña Ranking, en «Desde dónde (y hacia dónde)».</div>';
+    showPlanError(
+      "empty",
+      t(
+        "Pon primero un destino en el campo «Destino» de arriba.",
+        "Enter a destination first in the “Destination” field above."
+      ),
+      "no-dest"
+    );
     return;
   }
   if (!state.stations) {
-    out.innerHTML = '<div class="empty">Espera a que carguen los precios y vuelve a intentarlo.</div>';
+    showPlanError(
+      "empty",
+      t(
+        "Espera a que carguen los precios y vuelve a intentarlo.",
+        "Wait for prices to load and try again."
+      )
+    );
     return;
   }
-  out.innerHTML = '<div class="loading"><span class="spin"></span>Calculando la ruta y las paradas…</div>';
-  var c = car(), o = state.origin, d = state.destination;
+
+  var rawLitres = $("plan-litres") ? $("plan-litres").value.trim() : "";
+  var rawDetour = $("plan-detour") ? $("plan-detour").value.trim() : "";
+  var rawMin = $("plan-min") ? $("plan-min").value.trim() : "";
+  var maxMode = $("plan-max-mode") ? $("plan-max-mode").value : "llenar";
+  var rawMax = $("plan-max") ? $("plan-max").value.trim() : "";
+
+  var litresVal = rawLitres === "" ? 0 : parseFloat(rawLitres);
+  var detourVal = rawDetour === "" ? 0 : parseFloat(rawDetour);
+  var minVal = rawMin === "" ? 0 : parseFloat(rawMin);
+  var maxVal = rawMax === "" ? NaN : parseFloat(rawMax);
+
+  if ((rawLitres !== "" && (!isFinite(litresVal) || litresVal < 0)) ||
+      (rawDetour !== "" && (!isFinite(detourVal) || detourVal < 0)) ||
+      (rawMin !== "" && (!isFinite(minVal) || minVal < 0)) ||
+      (rawMax !== "" && (!isFinite(maxVal) || maxVal < 0))) {
+    showPlanError(
+      "warn",
+      t(
+        "No puede haber valores negativos en los campos del viaje. Revisa los litros, el desvío y los límites por parada.",
+        "Trip fields cannot have negative values. Check litres, detour and per-stop limits."
+      )
+    );
+    return;
+  }
+
+  if (maxMode === "litros" || maxMode === "euros") {
+    if (rawMax === "" || !isFinite(maxVal) || maxVal <= 0) {
+      showPlanError(
+        "warn",
+        t(
+          "Has elegido un máximo por parada, pero falta una cantidad mayor que 0. Escribe un valor o cambia a «La que convenga».",
+          "You chose a maximum per stop, but the amount must be greater than 0. Enter a value or switch to “Whatever pays off”."
+        )
+      );
+      return;
+    }
+  }
+
+  var minBuyL = minVal > 0 ? minVal : 0;
+  var maxBuyL = maxMode === "litros" ? maxVal : 0;
+  var maxBuyEur = maxMode === "euros" ? maxVal : 0;
+
+  if (maxBuyL > 0 && minBuyL > maxBuyL) {
+    showPlanError(
+      "warn",
+      t(
+        "La cantidad mínima por parada (" + fmt(minBuyL, 2) + " l) es mayor que el máximo (" + fmt(maxBuyL, 2) + " l). Baja el mínimo o sube el máximo.",
+        "The minimum per stop (" + fmt(minBuyL, 2) + " l) is greater than the maximum (" + fmt(maxBuyL, 2) + " l). Lower the minimum or raise the maximum."
+      )
+    );
+    return;
+  }
+
+  var sig = currentPlanSignature();
+  var c = Object.assign({}, car());
+  var o = Object.assign({}, state.origin);
+  var d = Object.assign({}, state.destination);
   var only24 = $("plan-24h").checked;
-  var maxDetour = Math.min(Math.max(Number($("plan-detour").value) || 0, 0), 300);
-  fetchRouteGeometry(o, d).then(function (route) {
+  var maxDetour = Math.min(Math.max(detourVal, 0), 300);
+  var startL = c.tank * planner.gauge / 100;
+  var reserveL = c.tank * planner.reserve / 100;
+  var strategy = planner.strategy;
+
+  var staleEl = ensureStaleEl();
+  if (staleEl) staleEl.hidden = true;
+  out.classList.remove("stale");
+  out.innerHTML = '<div class="loading"><span class="spin"></span>' +
+    esc(t("Calculando la ruta y las paradas…", "Working out the route and stops…")) + "</div>";
+
+  fetchRouteGeometry(o, d, c).then(function (route) {
+    if (seq !== planner.seq) return;
     var cands = [];
     state.stations.forEach(function (s) {
-      var eff = effPrice(s);
+      var eff = effPrice(s, c);
       if (!eff) return;
       if (only24 && !is24h(s)) return;
       // Prefiltro barato por caja antes de proyectar.
       if (Math.abs(s.lat - o.lat) > 12 || Math.abs(s.lon - o.lon) > 12) return;
       var p = projectOnRoute(route, s.lat, s.lon);
-      if (!p || p.dist > maxDetour) return;
+      if (!p || 2 * p.dist > maxDetour) return;
       if (p.km < 1 || p.km > route.totalKm - 1) return;
-      var detourFuel = 2 * p.dist * c.mixed / 100;
       cands.push({
-        s: s, eff: eff, km: p.km, detourKm: 2 * p.dist,
-        fuelAt: p.fuel + detourFuel / 2, detourFuel: detourFuel
+        s: s,
+        eff: eff,
+        km: p.km,
+        routeFuel: p.fuel,
+        halfDetour: p.dist * c.mixed / 100,
+        detourKm: 2 * p.dist
       });
     });
     cands.sort(function (a, b) { return a.km - b.km; });
@@ -197,80 +439,131 @@ function runPlanner() {
     });
     if (bestInBucket) slim.push(bestInBucket);
 
-    var maxMode = $("plan-max-mode").value;
-    var maxVal = parseFloat($("plan-max").value);
-    var plan = planStops(slim, route.totalFuel, {
+    var plan = planificar({
+      cands: slim,
+      totalFuel: route.totalFuel,
       tank: c.tank,
-      startL: c.tank * planner.gauge / 100,
-      reserveL: c.tank * planner.reserve / 100,
-      strategy: planner.strategy,
-      maxPerStopL: maxMode === "litros" && maxVal > 0 ? maxVal : 0,
-      minPerStopL: parseFloat($("plan-min").value) || 0
+      startL: startL,
+      reserveL: reserveL,
+      strategy: strategy,
+      minBuyL: minBuyL,
+      maxBuyL: maxBuyL,
+      maxBuyEur: maxBuyEur
     });
-    if (maxMode === "euros" && maxVal > 0) {
-      plan = planStops(slim, route.totalFuel, {
-        tank: c.tank,
-        startL: c.tank * planner.gauge / 100,
-        reserveL: c.tank * planner.reserve / 100,
-        strategy: planner.strategy,
-        maxPerStopL: 0,
-        minPerStopL: parseFloat($("plan-min").value) || 0
-      });
-      plan.stops.forEach(function (st) {
-        var capL = maxVal / st.cand.eff;
-        if (st.buy > capL) st.buy = capL;
-      });
-    }
+
+    var ctx = {
+      origin: o,
+      destination: d,
+      tank: c.tank,
+      startL: startL,
+      reserveL: reserveL,
+      minBuyL: minBuyL,
+      maxBuyL: maxBuyL,
+      maxBuyEur: maxBuyEur,
+      maxDetour: maxDetour,
+      only24: only24
+    };
     planner.lastPlan = { plan: plan, route: route };
-    renderPlan(plan, route);
+    planner.lastSig = sig;
+    renderPlan(plan, route, ctx);
+    checkStale();
   }).catch(function () {
-    out.innerHTML = '<div class="empty">No se ha podido calcular la ruta por carretera. Revisa el destino e inténtalo otra vez.</div>';
+    if (seq !== planner.seq) return;
+    showPlanError(
+      "empty",
+      t(
+        "No se ha podido calcular la ruta por carretera. Revisa el destino e inténtalo otra vez.",
+        "Couldn't work out the road route. Check the destination and try again."
+      )
+    );
   });
 }
 
-function renderPlan(plan, route) {
-  var c = car(), o = state.origin, d = state.destination;
+function renderPlan(plan, route, ctx) {
+  var o = ctx.origin, d = ctx.destination;
+  var headerRoute = t(
+    "Ruta " + esc(o.label) + " → " + esc(d.label) + ": <b>" + fmt(route.totalKm, 2) + " km</b>, gasto estimado <b>" + fmt(route.totalFuel, 2) + " l</b>.",
+    "Route " + esc(o.label) + " → " + esc(d.label) + ": <b>" + fmt(route.totalKm, 2) + " km</b>, estimated fuel <b>" + fmt(route.totalFuel, 2) + " l</b>."
+  );
+
+  if (!plan.ok) {
+    $("plan-out").innerHTML =
+      '<p class="hint">' + headerRoute + "</p>" +
+      '<div class="warn"><b>' + esc(t("Plan no viable", "Plan not feasible")) + "</b><br>" +
+      esc(infeasibleReasonText(plan, ctx)) + "</div>";
+    return;
+  }
+
   var totalBuy = 0, totalCost = 0;
   var rows = plan.stops.map(function (st, i) {
-    if (st.unreachable) {
-      return '<div class="plan-stop warn-stop"><b>No llegas a la siguiente gasolinera</b> con la reserva que has puesto. ' +
-        "Echa más antes de salir o baja la reserva.</div>";
-    }
-    totalBuy += st.buy;
-    totalCost += st.buy * st.cand.eff;
-    var why = st.buy >= (c.tank - c.tank * planner.reserve / 100) - st.arriveL - 0.6
-      ? "llena aquí, es de las baratas del tramo"
-      : "echa solo esto: más adelante hay más barata";
-    return '<div class="plan-stop"><b>Parada ' + (i + 1) + " · km " + fmt(st.cand.km, 0) + " · " +
+    var arriveR = Math.round(st.arriveL * 100) / 100;
+    var buyR = Math.round(st.buy * 100) / 100;
+    var leaveR = Math.round((arriveR + buyR) * 100) / 100;
+    var stopCost = buyR * st.cand.eff;
+    totalBuy += buyR;
+    totalCost += stopCost;
+    var reason = whyText(st.why);
+    var detourTxt = t(
+      "desvío aprox. " + fmt(st.cand.detourKm, 2) + " km (ida y vuelta)",
+      "approx. " + fmt(st.cand.detourKm, 2) + " km detour (round trip)"
+    );
+    var details = reason ? reason + " · " + detourTxt : detourTxt;
+    return '<div class="plan-stop"><b>' +
+      esc(t("Parada ", "Stop ")) + (i + 1) + " · km " + fmt(st.cand.km, 0) + " · " +
       esc(titleCase(st.cand.s.rotulo)) + "</b> (" + esc(titleCase(st.cand.s.municipio)) + ")<br>" +
-      "Llegas con " + fmt(st.arriveL, 2) + " l · echa <b>" + fmt(st.buy, 2) + " l</b> a " +
-      fmt(st.cand.eff, 3) + " €/l = <b>" + fmt(st.buy * st.cand.eff, 2) + " €</b> · sales con " +
-      fmt(st.leaveL, 2) + " l<br><small>" + why + " · desvío " + fmt(st.cand.detourKm, 2) + " km</small></div>";
+      t(
+        "Llegas con " + fmt(arriveR, 2) + " l · echa <b>" + fmt(buyR, 2) + " l</b> a " +
+          fmt(st.cand.eff, 3) + " €/l = <b>" + fmt(stopCost, 2) + " €</b> · sales con " + fmt(leaveR, 2) + " l",
+        "Arrive with " + fmt(arriveR, 2) + " l · fill <b>" + fmt(buyR, 2) + " l</b> at " +
+          fmt(st.cand.eff, 3) + " €/l = <b>" + fmt(stopCost, 2) + " €</b> · leave with " + fmt(leaveR, 2) + " l"
+      ) +
+      "<br><small>" + esc(details) + "</small></div>";
   }).join("");
-  var waypoints = plan.stops.filter(function (st) { return !st.unreachable; })
-    .map(function (st) { return st.cand.s.lat + "," + st.cand.s.lon; });
+
+  var endL = Math.max(0, plan.endL);
+  var summaryTail;
+  if (plan.stops.length) {
+    summaryTail = t(
+      " Plan: <b>" + plan.stops.length + (plan.stops.length === 1 ? " parada" : " paradas") +
+        "</b>, echas " + fmt(totalBuy, 2) + " l por " + fmt(totalCost, 2) + " € y llegas con unos " +
+        fmt(endL, 2) + " l.",
+      " Plan: <b>" + plan.stops.length + (plan.stops.length === 1 ? " stop" : " stops") +
+        "</b>, you fill " + fmt(totalBuy, 2) + " l for " + fmt(totalCost, 2) + " € and arrive with about " +
+        fmt(endL, 2) + " l."
+    );
+  } else {
+    summaryTail = t(
+      " No necesitas parar: llegas con lo que llevas y te sobran unos " + fmt(endL, 2) + " l.",
+      " No need to stop: you arrive with what you have and about " + fmt(endL, 2) + " l left."
+    );
+  }
+
+  var waypoints = plan.stops.map(function (st) { return st.cand.s.lat + "," + st.cand.s.lon; });
   var gmaps = "https://www.google.com/maps/dir/?api=1&origin=" + o.lat + "," + o.lon +
     "&destination=" + d.lat + "," + d.lon +
     (waypoints.length ? "&waypoints=" + waypoints.slice(0, 9).join("|") : "") +
     "&travelmode=driving";
-  var firstStop = plan.stops.filter(function (st) { return !st.unreachable; })[0];
+  var firstStop = plan.stops[0];
   var waze = firstStop
     ? "https://waze.com/ul?ll=" + firstStop.cand.s.lat + "," + firstStop.cand.s.lon + "&navigate=yes"
     : "https://waze.com/ul?ll=" + d.lat + "," + d.lon + "&navigate=yes";
+  var gmapsLabel = waypoints.length
+    ? t("Google Maps con paradas", "Google Maps with stops")
+    : "Google Maps";
+  var wazeLabel = firstStop
+    ? t("Waze a la 1ª parada", "Waze to the 1st stop")
+    : t("Waze al destino", "Waze to destination");
+
   $("plan-out").innerHTML =
-    '<p class="hint">Ruta de <b>' + fmt(route.totalKm, 0) + " km</b>, gasto estimado <b>" +
-    fmt(route.totalFuel, 2) + " l</b>. " +
-    (plan.stops.length
-      ? "Plan: <b>" + plan.stops.length + (plan.stops.length === 1 ? " parada" : " paradas") +
-        "</b>, echas " + fmt(totalBuy, 2) + " l por " + fmt(totalCost, 2) + " € y llegas con unos " +
-        fmt(Math.max(0, plan.endL), 2) + " l."
-      : "No necesitas parar: llegas con lo que llevas y te sobran unos " + fmt(Math.max(0, plan.endL), 2) + " l.") +
-    "</p>" + rows +
+    '<p class="hint">' + headerRoute + summaryTail + "</p>" + rows +
     '<div class="nav-options plan-nav">' +
-    '<a class="nav-opt" href="' + gmaps + '" target="_blank" rel="noopener">Google Maps con paradas</a>' +
-    '<a class="nav-opt" href="' + waze + '" target="_blank" rel="noopener">Waze a la 1ª parada</a>' +
+    '<a class="nav-opt" href="' + gmaps + '" target="_blank" rel="noopener">' + esc(gmapsLabel) + "</a>" +
+    '<a class="nav-opt" href="' + waze + '" target="_blank" rel="noopener">' + esc(wazeLabel) + "</a>" +
     "</div>" +
-    '<p class="hint">Google Maps admite todas las paradas como waypoints. Waze solo admite un destino, así que te manda a la primera parada; al llegar, vuelve aquí y pulsa el siguiente tramo.</p>';
+    '<p class="hint">' + esc(t(
+      "Google Maps admite todas las paradas como waypoints. Waze solo admite un destino, así que te manda a la primera parada; al llegar, vuelve aquí y pulsa el siguiente tramo.",
+      "Google Maps supports all stops as waypoints. Waze only supports one destination, so it sends you to the first stop; once there, come back here for the next leg."
+    )) + "</p>";
 }
 
 /* ---------- Histórico de precios ---------- */
@@ -315,7 +608,7 @@ function drawHistory(data) {
   var pad = Math.max(0.005, (max - min) * 0.15);
   min -= pad; max += pad;
   var W = 640, H = 240, L = 52, R = 10, T = 12, B = 26;
-  function x(t) { return L + (W - L - R) * Math.max(0, Math.min(1, (t - start) / (now - start))); }
+  function x(tVal) { return L + (W - L - R) * Math.max(0, Math.min(1, (tVal - start) / (now - start))); }
   function y(v) { return T + (H - T - B) * (1 - (v - min) / (max - min)); }
   var path = pts.map(function (p, i) {
     return (i === 0 ? "M" : "L") + x(p.t).toFixed(1) + "," + y(p.v).toFixed(1);
@@ -324,8 +617,8 @@ function drawHistory(data) {
   var change = (last - first) * 100;
   var up = change > 0.05, down = change < -0.05;
   var color = up ? "var(--danger)" : down ? "var(--accent)" : "var(--muted)";
-  function dateLabel(t) {
-    var d = new Date(t);
+  function dateLabel(tVal) {
+    var d = new Date(tVal);
     return historyState.days <= 1
       ? d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })
       : d.toLocaleDateString("es-ES", { day: "numeric", month: "short" });
@@ -357,26 +650,43 @@ export function initPlanner() {
   $("plan-detour").addEventListener("input", function (e) {
     try { localStorage.setItem("planDetourKm", e.target.value); } catch (err) {}
   });
-  syncPlanner();
+  syncPlannerSummary();
   $("plan-gauge").addEventListener("input", function (e) {
-    planner.gauge = Number(e.target.value); syncPlanner();
+    planner.gauge = Number(e.target.value);
+    syncPlanner();
+    checkStale();
   });
   $("plan-litres").addEventListener("input", function (e) {
     var v = parseFloat(e.target.value);
     if (!isFinite(v)) return;
-    planner.gauge = Math.max(0, Math.min(100, Math.round(v / car().tank * 100)));
+    var tank = car().tank;
+    planner.gauge = tank > 0 ? Math.max(0, Math.min(100, (v / tank) * 100)) : 0;
     syncPlanner();
+    checkStale();
   });
   Array.prototype.forEach.call(document.querySelectorAll("[data-reserve]"), function (b) {
     b.addEventListener("click", function () {
-      planner.reserve = Number(b.getAttribute("data-reserve")); syncPlanner();
+      planner.reserve = Number(b.getAttribute("data-reserve"));
+      syncPlanner();
+      checkStale();
     });
   });
   Array.prototype.forEach.call(document.querySelectorAll("[data-strategy]"), function (b) {
     b.addEventListener("click", function () {
-      planner.strategy = b.getAttribute("data-strategy"); syncPlanner();
+      planner.strategy = b.getAttribute("data-strategy");
+      syncPlanner();
+      checkStale();
     });
   });
+  var panel = $("planner-panel");
+  if (panel) {
+    panel.addEventListener("input", checkStale);
+    panel.addEventListener("change", checkStale);
+    panel.addEventListener("click", function (e) {
+      if (e.target && e.target.closest && e.target.closest("#plan-run")) return;
+      checkStale();
+    });
+  }
   $("plan-run").addEventListener("click", runPlanner);
   Array.prototype.forEach.call(document.querySelectorAll("[data-days]"), function (b) {
     b.addEventListener("click", function () {

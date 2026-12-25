@@ -116,6 +116,10 @@ var I18N_PHRASES = {
   "Cargando precios oficiales…": "Loading official prices…",
   "Planificar viaje largo": "Plan a long trip",
   "Cambiar coche o ruta": "Change car or route",
+  "Cambiar coche": "Change car",
+  "Destino": "Destination",
+  "Busca una ciudad o destino": "Search a city or destination",
+  "Desvío máximo, ida y vuelta (km, aprox.)": "Maximum detour, round trip (km, approx.)",
   "Di cómo va tu depósito. Te calcula dónde parar y cuánto echar en cada parada: poco en las caras para llegar a la barata, y llenar en la barata.":
     "Tell it how full your tank is. It works out where to stop and how much to fill at each stop: little at expensive stations to reach the cheap one, then fill up there.",
   "O en litros": "Or in litres",

@@ -5,9 +5,10 @@ import { collectWithinDetour, distanceToRouteKm, fijarNetoEquivalente, polylineF
 import { initCounter, prefillRefuel } from "./counter.js";
 import { currentLang, initI18n, translateText } from "./i18n.js";
 import { loadLeaflet } from "./leaflet-loader.js";
+import { ordenarLugares } from "./lugares.js";
 import { classifyStep, routeMix, routeSegments, routeSteps } from "./osrm.js";
 import { decidirInicio, puedeLocalizarSolo } from "./permiso-ubicacion.js";
-import { initPlanner, openHistory } from "./planner.js";
+import { initPlanner, openHistory, syncPlannerSummary } from "./planner.js";
 import { initSelectorCoche } from "./selector-coche.js";
 import { initTabs } from "./tabs.js";
 import { initTheme } from "./theme.js";
@@ -478,6 +479,7 @@ function applyPrices(res) {
   $("prices-when").textContent = whenText;
   var ansWhen = $("answer-when");
   if (ansWhen) ansWhen.textContent = whenText;
+  if (typeof syncPlannerSummary === "function") syncPlannerSummary();
 }
 function refreshPrices(manual) {
   if (state.refreshing) return;
@@ -1505,6 +1507,7 @@ function updateSummaryLine() {
   if (sumCar) sumCar.textContent = c.name;
   if (sumFuel) sumFuel.textContent = c.fuel === "diesel" ? "Diésel" : "Gasolina 95";
   if (sumRadius) sumRadius.textContent = state.destination ? state.radiusKm + " km de desvío" : state.radiusKm + " km";
+  if (typeof syncPlannerSummary === "function") syncPlannerSummary();
 }
 
 function syncResponsiveMap() {
@@ -1781,6 +1784,7 @@ function updateMastheadCity() {
 /* Buscador de lugares (Nominatim: solo al pulsar Intro o el botón de buscar) */
 function wirePlace(inputId, searchBtnId, suggestId, onPick) {
   var input = $(inputId), btn = $(searchBtnId), box = $(suggestId);
+  if (!input || !box) return function () {};
   var searchAbort = null;
   var searchSeq = 0;
 
@@ -1812,20 +1816,25 @@ function wirePlace(inputId, searchBtnId, suggestId, onPick) {
     fetchJson(url, 12000, ctl ? ctl.signal : null).then(function (res) {
       if (seq !== searchSeq) return;
       if (btn) btn.removeAttribute("aria-busy");
-      if (!Array.isArray(res) || !res.length) {
+      var results = ordenarLugares(res);
+      if (!results.length) {
         box.innerHTML = '<div class="suggest-empty">' + esc(trText("Sin resultados")) + "</div>";
         box.hidden = false;
         return;
       }
-      box.innerHTML = res.map(function (r, i) {
-        return '<button type="button" data-i="' + i + '">' + esc(r.display_name) + "</button>";
+      var provSuffix = currentLang() === "en" ? " (province)" : " (provincia)";
+      box.innerHTML = results.map(function (r, i) {
+        var text = r.display_name + (r.esProvincia ? provSuffix : "");
+        return '<button type="button" data-i="' + i + '">' + esc(text) + "</button>";
       }).join("");
       box.hidden = false;
       Array.prototype.forEach.call(box.children, function (item) {
         item.addEventListener("click", function () {
-          var r = res[Number(item.getAttribute("data-i"))];
+          var r = results[Number(item.getAttribute("data-i"))];
           cancelSearch();
-          onPick({ lat: parseFloat(r.lat), lon: parseFloat(r.lon), label: shortLabel(r.display_name) });
+          var lbl = shortLabel(r.display_name);
+          if (r.esProvincia && !/\s*\((provincia|province)\)$/i.test(lbl)) lbl += provSuffix;
+          onPick({ lat: parseFloat(r.lat), lon: parseFloat(r.lon), label: lbl });
         });
       });
     }).catch(function () {
@@ -2467,12 +2476,13 @@ export function init() {
     }
   });
   $("locate").addEventListener("click", function () { locate(true); });
-  wirePlace("origin-input", "origin-search", "origin-suggest", function (p) {
+  function onPickOrigin(p) {
     manualOriginSeq++;
     clearAutoLocateRetry();
     state.origin = { lat: p.lat, lon: p.lon, label: p.label, manual: true, restored: false };
     saveLastOrigin(state.origin);
     $("origin-input").value = p.label;
+    if ($("plan-origin-input")) $("plan-origin-input").value = p.label;
     setLocationWarn("");
     routeHint();
     if (!startupOriginDone && resolveStartupOrigin) {
@@ -2481,15 +2491,23 @@ export function init() {
       updateMastheadCity();
       schedule();
     }
-  });
-  var cancelDestSearch = wirePlace("dest-input", "dest-search", "dest-suggest", function (p) {
+  }
+  function onPickDest(p) {
     state.destination = p;
     $("dest-input").value = p.label;
+    if ($("plan-dest-input")) $("plan-dest-input").value = p.label;
     routeHint(); schedule();
-  });
+  }
+  wirePlace("origin-input", "origin-search", "origin-suggest", onPickOrigin);
+  wirePlace("plan-origin-input", "plan-origin-search", "plan-origin-suggest", onPickOrigin);
+  var cancelDestSearch = wirePlace("dest-input", "dest-search", "dest-suggest", onPickDest);
+  var cancelPlanDestSearch = wirePlace("plan-dest-input", "plan-dest-search", "plan-dest-suggest", onPickDest);
   $("clear-dest").addEventListener("click", function () {
     cancelDestSearch();
-    state.destination = null; $("dest-input").value = ""; routeHint(); schedule();
+    cancelPlanDestSearch();
+    state.destination = null; $("dest-input").value = "";
+    if ($("plan-dest-input")) $("plan-dest-input").value = "";
+    routeHint(); schedule();
   });
 
   $("refresh-prices").addEventListener("click", function () { refreshPrices(true); });
