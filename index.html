@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="src/fonts.css">
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="layout.css">
+<link rel="stylesheet" href="escritorio.css">
 </head>
 <body>
 <main>
@@ -22,7 +23,7 @@
       <div class="top-actions">
         <button type="button" class="btn ghost" id="session-btn">Iniciar sesión</button>
         <button type="button" class="btn ghost" id="lang-toggle" aria-label="Switch to English">EN</button>
-        <button type="button" class="btn ghost theme-btn" id="theme-toggle" aria-label="Cambiar a modo oscuro">🌙</button>
+        <button type="button" class="btn ghost theme-btn" id="theme-toggle" data-no-i18n aria-label="Cambiar a modo Oscuro (OLED)"><span aria-hidden="true">🌙</span><span class="theme-btn-txt">Oscuro (OLED)</span></button>
       </div>
     </div>
     <div class="topbar">
@@ -41,6 +42,7 @@
   </nav>
 
   <div data-view="ranking">
+  <button type="button" class="filter-chip" id="filter-chip" hidden></button>
   <div class="ranking-layout">
 
   <section class="answer-section" id="featured-answer" aria-live="polite" aria-label="Hoy te sale a cuenta">
@@ -85,13 +87,13 @@
         <h2 id="h-mapa">Mapa de gasolineras</h2>
         <span class="map-meta" id="map-meta">Ordenadas por ahorro neto</span>
       </div>
-      <div id="ranking-map" class="ranking-map" role="region" aria-label="Mapa de gasolineras ordenadas por ahorro neto">
-        <div class="map-fallback">Cargando mapa…</div>
-      </div>
       <div class="overview-legend" aria-label="Leyenda del mapa">
         <span class="legend-item"><span class="legend-pin" aria-hidden="true">1</span><span>Clasificación (1 = mayor ahorro neto)</span></span>
         <span class="legend-item"><span class="legend-dot legend-dot--origin" aria-hidden="true"></span><span>Tu origen</span></span>
         <span class="legend-item" id="legend-dest" hidden><span class="legend-dot legend-dot--dest" aria-hidden="true"></span><span>Tu destino</span></span>
+      </div>
+      <div id="ranking-map" class="ranking-map" role="region" aria-label="Mapa de gasolineras ordenadas por ahorro neto">
+        <div class="map-fallback">Cargando mapa…</div>
       </div>
     </div>
   </section>
@@ -138,7 +140,7 @@
           <button type="button" class="preset" data-add="5">+5 €</button>
           <button type="button" class="preset" data-add="10">+10 €</button>
           <button type="button" class="preset" data-add="50">+50 €</button>
-          <button type="button" class="preset reset" id="amount-reset">Reiniciar</button>
+          <button type="button" class="preset reset" id="amount-reset">↺ Reiniciar</button>
         </div>
         <p class="hint" id="amount-hint"></p>
       </div>
@@ -149,6 +151,7 @@
         <span class="summary-item" id="sum-car"></span>
         <span class="summary-item" id="sum-fuel"></span>
         <span class="summary-item" id="sum-radius"></span>
+        <span class="summary-item" id="sum-disc"></span>
       </div>
       <button type="button" class="btn ghost summary-edit-btn" id="controls-toggle" aria-expanded="false" aria-controls="controls-drawer">Coche y ajustes</button>
     </div>
@@ -191,8 +194,13 @@
               <label class="fld"><span>Consumo mixto (media al editar urbano/autovía)</span><input type="number" id="ce-mixed" step="0.1" readonly aria-readonly="true"></label>
               <label class="fld"><span>Depósito (litros)</span><input type="number" id="ce-tank" step="1" min="5" max="200" inputmode="numeric"></label>
             </div>
-            <div class="row"><button class="btn ghost" id="delete-car" type="button">Quitar este coche</button></div>
+            <div class="row car-edit-actions">
+              <button class="btn" id="save-car" type="button">Guardar</button>
+              <button class="btn ghost" id="cancel-car" type="button">Cancelar</button>
+              <button class="btn ghost" id="delete-car" type="button">Quitar este coche</button>
+            </div>
           </div>
+          <p class="hint car-notice" id="car-notice" role="status" aria-live="polite" hidden></p>
         </section>
 
         <section class="panel" aria-labelledby="h-radio">
@@ -207,7 +215,7 @@
         <details class="panel" id="discounts-panel">
           <summary>Descuentos por marca: marca los programas que tienes</summary>
           <div id="discounts" style="margin-top:6px"></div>
-          <p class="hint">Se aplican antes de ordenar: el ranking ya cuenta con ellos. Desmarca los programas que no tengas y edita el valor si tu oferta es otra. Ojo: algunos son saldo o ChequeAhorro, no descuento directo en surtidor.</p>
+          <p class="hint">Se aplican antes de ordenar: el ranking ya cuenta con ellos. Vienen desactivados: marca los programas que tengas y edita el valor si tu oferta es otra. Ojo: algunos son saldo o ChequeAhorro, no descuento directo en surtidor.</p>
         </details>
       </div>
     </div>
@@ -258,6 +266,7 @@
   <div data-view="viaje" hidden>
   <section class="panel" id="planner-panel">
     <h2>Planificar viaje largo</h2>
+    <div class="plan-form">
     <div class="plan-summary"><span id="plan-summary-text" data-no-i18n></span>
       <button type="button" class="btn ghost" data-go-view="ranking" data-open-controls="true">Cambiar coche</button></div>
     <div class="plan-places">
@@ -310,8 +319,12 @@
     </div>
     <label class="check"><input type="checkbox" id="plan-24h"> Solo gasolineras 24 h</label>
     <div class="counter-actions"><button type="button" class="go" id="plan-run">Calcular paradas</button></div>
+    </div>
+    <div class="plan-result">
     <div class="warn" id="plan-stale" role="status" aria-live="polite" data-no-i18n hidden></div>
     <div id="plan-out" data-no-i18n></div>
+    <p class="hint plan-placeholder">Aquí verás el resumen del viaje y las paradas.</p>
+    </div>
   </section>
   </div>
 

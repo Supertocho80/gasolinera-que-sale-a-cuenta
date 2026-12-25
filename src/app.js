@@ -1,17 +1,24 @@
 import { ahorroEuros, netoEquivalente, repostaje } from "./ahorro.js";
+import { campoNumerico } from "./campo-numerico.js";
+import { convertirCantidad, estadoBotones, sumarCantidad, topeCantidad } from "./cantidad.js";
 import { COCHES_MEDIOS, esPrimeraVisita, prepararCoches } from "./coche-medio.js";
 import { crearOSeleccionar } from "./coches.js";
 import { collectWithinDetour, distanceToRouteKm, fijarNetoEquivalente, polylineFromSteps, radiusLabel, routeNotice } from "./corridor.js";
 import { initCounter, prefillRefuel } from "./counter.js";
+import { DESCUENTOS_KEY, cargarDescuentos, resumenDescuentos, serializarDescuentos } from "./descuentos.js";
+import { initEditarCoche } from "./editar-coche.js";
+import { columnasFila, ordenBloques, separarPines, textoProgreso } from "./escritorio.js";
 import { currentLang, initI18n, translateText } from "./i18n.js";
 import { loadLeaflet } from "./leaflet-loader.js";
 import { ordenarLugares } from "./lugares.js";
 import { classifyStep, routeMix, routeSegments, routeSteps } from "./osrm.js";
+import { renderPanelDescuentos } from "./panel-descuentos.js";
 import { decidirInicio, puedeLocalizarSolo } from "./permiso-ubicacion.js";
 import { initPlanner, openHistory, syncPlannerSummary } from "./planner.js";
 import { initSelectorCoche } from "./selector-coche.js";
 import { initTabs } from "./tabs.js";
 import { initTheme } from "./theme.js";
+import { sanear, sanearCoche } from "./validacion.js";
 
 export { classifyStep };
 
@@ -26,41 +33,43 @@ export var state = {
   ].concat(COCHES_MEDIOS.map(function (c) { return Object.assign({}, c); })),
   carIdx: 0,
   discounts: [
-    { label: "Repsol · Waylet", terms: ["REPSOL", "CAMPSA", "PETRONOR"], type: "cents", value: 10, on: true, note: "Saldo Waylet: 10 cént/l en campaña hasta el 10/01/2027 (base 5). Requiere pagar con Waylet." },
-    { label: "Moeve/Cepsa · gow", terms: ["MOEVE", "CEPSA"], type: "cents", value: 10, on: true, note: "Saldo gow: 10 cént/l en campaña hasta el 31/12/2026 (habitual 5). Requiere registro en Moeve gow." },
-    { label: "BP · miBP", terms: ["BP"], type: "cents", value: 10, on: true, note: "10 cént/l en Regular hasta el 10/01/2027 activando la oferta en miBP (15 en Ultimate)." },
-    { label: "Carrefour · Club", terms: ["CARREFOUR"], type: "percent", value: 8, on: true, note: "8 % en ChequeAhorro para socios del Club Carrefour. No es descuento en surtidor: se gasta en compras Carrefour." },
-    { label: "Shell/DISA · Mi Energía", terms: ["SHELL", "DISA"], type: "cents", value: 3, on: true, note: "3 cént/l en carburantes básicos (5 en V-Power/DISAmax) con Mi Energía DISA." },
-    { label: "Galp · Mundo Galp", terms: ["GALP"], type: "cents", value: 0, on: true, note: "Sin descuento general: solo campañas e invitaciones (hasta 15 cént/l en un repostaje). Ponlo si tienes una activa." },
-    { label: "Avia · Club Avia", terms: ["AVIA"], type: "percent", value: 2, on: true, note: "2 % en carburante en Eurovales con Club Avia gratuito." },
-    { label: "Alcampo", terms: ["ALCAMPO"], type: "cents", value: 0, on: true, note: "Sin descuento de socio verificado; su precio de surtidor ya es bajo." },
-    { label: "bonÀrea", terms: ["BONAREA"], type: "cents", value: 0, on: true, note: "Sin descuento de socio verificado; su surtidor ya es de los más bajos." },
-    { label: "Costco", terms: ["COSTCO"], type: "cents", value: 0, on: true, note: "El precio publicado es el de socio. Si no eres socio, pon un valor negativo como recargo." },
-    { label: "Family Cash", terms: ["FAMILY"], type: "cents", value: 0, on: true, note: "Sin descuento de socio verificado. Edítalo si te descuentan por ser socio." },
-    { label: "Ballenoil / Plenoil / Petroprix", terms: ["BALLENOIL", "PLENOIL", "PLENERGY", "PETROPRIX"], type: "cents", value: 0, on: true, note: "Low-cost sin descuento general: el precio bajo ya va en el surtidor." }
+    { label: "Repsol · Waylet", terms: ["REPSOL", "CAMPSA", "PETRONOR"], type: "cents", value: 10, on: false, note: "Saldo Waylet: 10 cént/l en campaña hasta el 10/01/2027 (base 5). Requiere pagar con Waylet." },
+    { label: "Moeve/Cepsa · gow", terms: ["MOEVE", "CEPSA"], type: "cents", value: 10, on: false, note: "Saldo gow: 10 cént/l en campaña hasta el 31/12/2026 (habitual 5). Requiere registro en Moeve gow." },
+    { label: "BP · miBP", terms: ["BP"], type: "cents", value: 10, on: false, note: "10 cént/l en Regular hasta el 10/01/2027 activando la oferta en miBP (15 en Ultimate)." },
+    { label: "Carrefour · Club", terms: ["CARREFOUR"], type: "percent", value: 8, on: false, note: "8 % en ChequeAhorro para socios del Club Carrefour. No es descuento en surtidor: se gasta en compras Carrefour." },
+    { label: "Shell/DISA · Mi Energía", terms: ["SHELL", "DISA"], type: "cents", value: 3, on: false, note: "3 cént/l en carburantes básicos (5 en V-Power/DISAmax) con Mi Energía DISA." },
+    { label: "Galp · Mundo Galp", terms: ["GALP"], type: "cents", value: 0, on: false, note: "Sin descuento general: solo campañas e invitaciones (hasta 15 cént/l en un repostaje). Ponlo si tienes una activa." },
+    { label: "Avia · Club Avia", terms: ["AVIA"], type: "percent", value: 2, on: false, note: "2 % en carburante en Eurovales con Club Avia gratuito." },
+    { label: "Alcampo", terms: ["ALCAMPO"], type: "cents", value: 0, on: false, note: "Sin descuento de socio verificado; su precio de surtidor ya es bajo." },
+    { label: "bonÀrea", terms: ["BONAREA"], type: "cents", value: 0, on: false, note: "Sin descuento de socio verificado; su surtidor ya es de los más bajos." },
+    { label: "Costco", terms: ["COSTCO"], type: "cents", value: 0, on: false, note: "El precio publicado es el de socio. Si no eres socio, pon un valor negativo como recargo." },
+    { label: "Family Cash", terms: ["FAMILY"], type: "cents", value: 0, on: false, note: "Sin descuento de socio verificado. Edítalo si te descuentan por ser socio." },
+    { label: "Ballenoil / Plenoil / Petroprix", terms: ["BALLENOIL", "PLENOIL", "PLENERGY", "PETROPRIX"], type: "cents", value: 0, on: false, note: "Low-cost sin descuento general: el precio bajo ya va en el surtidor." }
   ],
   mode: "euros", amount: 50, radiusKm: 15,
   origin: { lat: HOME.lat, lon: HOME.lon, label: HOME.label, manual: false },
   destination: null,
   stations: null, pricesFecha: "", pricesSource: "", refreshing: false, lastRefreshTry: 0,
-  lastList: [], seq: 0,
+  lastList: [], lastDirect: null, routeLine: null, routeLineEstimated: false, seq: 0,
   stationFilter: "", showOtherFuel: false
 };
 var LAST_ORIGIN_KEY = "gasolinera_last_origin_v1";
 var GEO_ASKED_KEY = "gasolinera_geo_preguntado_v1";
 var CARS_KEY = "gasolinera_cars_v1";
 var AMOUNT_KEY = "gasolinera_amount_v1";
-var DISCOUNTS_KEY = "gasolinera_discounts_v1";
+var DISCOUNTS_KEY_V1 = "gasolinera_discounts_v1";
 var CITY_CACHE_KEY = "gasolinera_city_cache_v2";
 var CITY_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 var CITY_MAX_ENTRIES = 200;
 var SAVED_ORIGIN_SUFFIX = " (última guardada)";
 
-var DEFAULT_DISCOUNTS = Object.create(null);
+var FACTORY_DISCOUNTS = Object.create(null);
 state.discounts.forEach(function (d) {
-  DEFAULT_DISCOUNTS[d.label] = { on: d.on, value: d.value };
+  FACTORY_DISCOUNTS[d.label] = d.value;
 });
-var discountOverrides = Object.create(null);
+var amountField = null;
+var mcFields = [];
+var carEditor = null;
 var carsEdited = false;
 var computeAbort = null;
 var startupOriginDone = false;
@@ -135,7 +144,7 @@ function loadSavedCars() {
         var mixed = (typeof c.mixed === "number" && isFinite(c.mixed) && c.mixed > 0)
           ? c.mixed
           : (c.city + c.hw) / 2;
-        var entry = { name: name, fuel: c.fuel, city: c.city, hw: c.hw, mixed: mixed, tank: c.tank };
+        var entry = sanearCoche({ name: name, fuel: c.fuel, city: c.city, hw: c.hw, mixed: mixed, tank: c.tank });
         if (c.custom === true) entry.custom = true;
         if (c.medio === "diesel" || c.medio === "gasolina") entry.medio = c.medio;
         valid.push(entry);
@@ -186,46 +195,8 @@ function saveAmount() {
   } catch (e) {}
 }
 
-function loadSavedDiscounts() {
-  var raw = safeStorage("localStorage", "get", DISCOUNTS_KEY);
-  if (!raw) return;
-  try {
-    var data = JSON.parse(raw);
-    if (!data || typeof data !== "object" || Array.isArray(data)) return;
-    state.discounts.forEach(function (d) {
-      if (!Object.prototype.hasOwnProperty.call(data, d.label)) return;
-      var saved = data[d.label];
-      if (!saved || typeof saved !== "object" || Array.isArray(saved)) return;
-      var def = DEFAULT_DISCOUNTS[d.label];
-      var ov = {};
-      if (typeof saved.on === "boolean") {
-        d.on = saved.on;
-        if (!def || saved.on !== def.on) ov.on = saved.on;
-      }
-      if (typeof saved.value === "number" && isFinite(saved.value)) {
-        d.value = saved.value;
-        if (!def || saved.value !== def.value) ov.value = saved.value;
-      }
-      if (Object.keys(ov).length > 0) discountOverrides[d.label] = ov;
-    });
-  } catch (e) {}
-}
-
-function saveDiscountChange(d, field) {
-  var def = DEFAULT_DISCOUNTS[d.label];
-  if (!def) return;
-  var ov = discountOverrides[d.label] ? Object.assign({}, discountOverrides[d.label]) : {};
-  if (d[field] === def[field]) delete ov[field];
-  else ov[field] = d[field];
-  if (Object.keys(ov).length > 0) discountOverrides[d.label] = ov;
-  else delete discountOverrides[d.label];
-  if (Object.keys(discountOverrides).length > 0) {
-    try {
-      safeStorage("localStorage", "set", DISCOUNTS_KEY, JSON.stringify(discountOverrides));
-    } catch (e) {}
-  } else {
-    safeStorage("localStorage", "remove", DISCOUNTS_KEY);
-  }
+function saveDiscounts() {
+  safeStorage("localStorage", "set", DESCUENTOS_KEY, serializarDescuentos(state.discounts));
 }
 function normText(s) {
   var str = String(s == null ? "" : s);
@@ -247,6 +218,11 @@ function applyStationFilter() {
   var raw = String(state.stationFilter || "").trim();
   var clearBtn = $("station-filter-clear");
   if (clearBtn) clearBtn.hidden = !state.stationFilter;
+  var chip = $("filter-chip");
+  if (chip) {
+    chip.hidden = !raw;
+    if (raw) chip.textContent = trText("Filtro activo: «" + raw + "» ✕");
+  }
   var emptyEl = $("filter-empty");
   var countEl = $("filter-count");
   var results = $("results");
@@ -278,7 +254,8 @@ function applyStationFilter() {
   updateOverviewMap(visibleIdxs);
   if (emptyEl) {
     if (terms.length && visible === 0) {
-      emptyEl.textContent = trText("No hay gasolineras que coincidan con «" + raw + "».");
+      emptyEl.innerHTML = '<span>' + esc(trText("No hay gasolineras que coincidan con «" + raw + "».")) + '</span> ' +
+        '<button type="button" class="btn ghost filter-empty-clear" id="filter-empty-clear">' + esc(trText("Limpiar filtro")) + '</button>';
       emptyEl.hidden = false;
     } else {
       emptyEl.hidden = true;
@@ -296,9 +273,7 @@ function applyStationFilter() {
 function syncOtherFuelVisibility() {
   var results = $("results");
   if (!results) return;
-  Array.prototype.forEach.call(results.querySelectorAll(".other-fuel"), function (el) {
-    el.hidden = !state.showOtherFuel;
-  });
+  results.classList.toggle("show-other", !!state.showOtherFuel);
 }
 function haversineKm(aLat, aLon, bLat, bLon) {
   var R = 6371, p1 = aLat * Math.PI / 180, p2 = bLat * Math.PI / 180;
@@ -524,12 +499,63 @@ function inBatches(items, size, fn, signal) {
   return next();
 }
 
+/* ---------- Estado de recálculo y progreso ---------- */
+function ensureCalcProgressEl() {
+  var el = $("calc-progress");
+  if (el) return el;
+  var results = $("results");
+  if (!results || !results.parentNode) return null;
+  el = document.createElement("div");
+  el.id = "calc-progress";
+  el.className = "calc-progress";
+  el.setAttribute("role", "status");
+  el.setAttribute("aria-live", "polite");
+  el.hidden = true;
+  el.innerHTML = '<div class="calc-progress-bar"><span class="calc-progress-fill"></span></div><span class="calc-progress-text"></span>';
+  results.parentNode.insertBefore(el, results);
+  return el;
+}
+
+function hasShownResults() {
+  var results = $("results");
+  return !!(results && results.querySelector(".station"));
+}
+
+function setRecalculando(active, hechas, total) {
+  var layout = document.querySelector(".ranking-layout");
+  var results = $("results");
+  var prog = ensureCalcProgressEl();
+  if (active) {
+    if (hasShownResults()) {
+      if (layout) layout.classList.add("is-recalculando");
+      if (results) results.setAttribute("aria-busy", "true");
+    }
+    if (prog) {
+      prog.hidden = false;
+      var txt = prog.querySelector(".calc-progress-text");
+      if (txt) txt.textContent = trText(textoProgreso(hechas || 0, total || 0));
+      var fill = prog.querySelector(".calc-progress-fill");
+      var hasTot = (total || 0) > 0;
+      prog.classList.toggle("is-indeterminate", !hasTot);
+      if (fill) {
+        fill.style.width = hasTot ? Math.min(100, Math.round(((hechas || 0) / total) * 100)) + "%" : "";
+      }
+    }
+  } else {
+    if (layout) layout.classList.remove("is-recalculando");
+    if (results) results.removeAttribute("aria-busy");
+    if (prog) prog.hidden = true;
+  }
+}
+
 /* ---------- Cálculo ---------- */
 function compute() {
   if (computeAbort) {
     try { computeAbort.abort(); } catch (e) {}
     computeAbort = null;
   }
+  hideBackToMapBtn();
+  state.routeLine = null;
   var noticeEl = $("route-notice");
   function setRouteNotice(msg) {
     if (!noticeEl) return;
@@ -543,9 +569,13 @@ function compute() {
   var signal = ctl ? ctl.signal : null;
   var c = car(), o = state.origin, dest = state.destination;
   var final = dest || o;
-  if (!state.stations) return;
+  if (!state.stations) {
+    setRecalculando(false);
+    return;
+  }
   if (!(state.amount > 0)) {
     if (computeAbort === ctl) computeAbort = null;
+    setRecalculando(false);
     $("status").textContent = "";
     var noAmountMsg = "Elige cuánto echas: pulsa +5, +10 o +50 como en el surtidor, o escribe la cantidad a mano.";
     $("results").innerHTML = '<div class="empty">' + noAmountMsg + "</div>";
@@ -554,6 +584,7 @@ function compute() {
     return;
   }
   $("status").innerHTML = '<span class="spin"></span>Calculando rutas por carretera…';
+  setRecalculando(true, 0, 0);
   var ansEl = $("featured-answer");
   var hasLoadedCard = !!(ansEl && ansEl.querySelector(".answer-card:not(.answer-card--state)"));
   if (!hasLoadedCard) renderFeaturedAnswer("loading");
@@ -561,6 +592,7 @@ function compute() {
 
   function showEmpty() {
     if (computeAbort === ctl) computeAbort = null;
+    setRecalculando(false);
     $("status").textContent = "";
     if (dest) setRouteNotice(routeNotice(lineFailed, anyEstimated, capped));
     var fuelLbl = c.fuel === "diesel" ? "diésel" : "gasolina 95";
@@ -627,6 +659,8 @@ function compute() {
 
   lineP.then(function (line) {
     if (seq !== state.seq || (signal && signal.aborted)) return;
+    state.routeLine = (dest && Array.isArray(line) && line.length >= 2) ? line : null;
+    state.routeLineEstimated = !!(dest && lineFailed);
     var cands = [];
     state.stations.forEach(function (s) {
       var pump = s[c.fuel];
@@ -663,6 +697,7 @@ function compute() {
     var directP = dest ? routeMix([o, dest], { signal: signal }).catch(function () { return null; }) : Promise.resolve(null);
     return directP.then(function (direct) {
       if (seq !== state.seq || (signal && signal.aborted)) return;
+      var evalDone = 0, evalTotal = 0;
       function evaluateCand(cand) {
         if (signal && signal.aborted) return Promise.resolve(cand);
         return routeMix([o, cand.s, final], { signal: signal }).then(function (mix) {
@@ -675,6 +710,10 @@ function compute() {
           scoreCand(cand, direct);
           if (dest && !(direct && direct.road)) cand.noDetourData = true;
           if (dest && !cand.mix.road) anyEstimated = true;
+          if (seq === state.seq) {
+            evalDone++;
+            setRecalculando(true, evalDone, evalTotal);
+          }
           return cand;
         });
       }
@@ -682,9 +721,12 @@ function compute() {
       var doneP, pool = [];
       if (dest) {
         pool = [nearest].concat(cands.filter(function (x) { return x !== nearest; }));
+        var wantCount = cands.indexOf(nearest) < 34 ? 34 : 35;
+        evalTotal = Math.min(pool.length, wantCount);
+        setRecalculando(true, 0, evalTotal);
         doneP = collectWithinDetour(pool, evaluateCand, {
           maxKm: state.radiusKm,
-          want: cands.indexOf(nearest) < 34 ? 34 : 35,
+          want: wantCount,
           maxTries: 49,
           batchSize: 7,
           signal: signal
@@ -692,6 +734,8 @@ function compute() {
       } else {
         var top = cands.slice(0, 34);
         if (top.indexOf(nearest) < 0) top.push(nearest);
+        evalTotal = top.length;
+        setRecalculando(true, 0, evalTotal);
         doneP = inBatches(top, 7, evaluateCand, signal);
       }
 
@@ -715,6 +759,16 @@ function compute() {
         render(done, nearest, direct);
       });
     });
+  }).catch(function (err) {
+    if (seq !== state.seq) return;
+    if (computeAbort === ctl) computeAbort = null;
+    setRecalculando(false);
+    console.error(err);
+    var failMsg = "No se ha podido recalcular. Vuelve a intentarlo.";
+    $("status").textContent = "";
+    $("results").innerHTML = '<div class="empty">' + failMsg + "</div>";
+    renderFeaturedAnswer("error", failMsg);
+    applyStationFilter();
   });
 }
 
@@ -832,7 +886,7 @@ function renderFeaturedAnswer(kind, payload) {
     '<div class="answer-metric">' +
     (hasDisc ? '<s class="answer-pump">' + fmt(cand.pump, 3) + " €/l</s>" : "") +
     '<b>' + fmt(cand.eff, 3) + ' <small>€/l</small></b>' +
-    '<span>' + (hasDisc ? (cand.disc.value > 0 ? "Con descuento" : "Con recargo") : "Precio surtidor") + "</span>" +
+    '<span>' + (hasDisc ? (cand.disc.value > 0 ? "Con descuento · tachado, sin él" : "Con recargo · tachado, sin él") : "Precio surtidor") + "</span>" +
     "</div>" +
     '<div class="answer-metric">' +
     "<b>" + secondVal + "</b>" +
@@ -858,6 +912,8 @@ function renderFeaturedAnswer(kind, payload) {
 }
 
 function render(list, nearest, direct) {
+  setRecalculando(false);
+  state.lastDirect = direct || null;
   var c = car(), o = state.origin, dest = state.destination;
   var ref = list.filter(function (x) { return x === nearest; })[0] || list[0];
   var cappedAny = state.mode === "euros" && list.some(function (x) { return x.capped; });
@@ -892,27 +948,29 @@ function render(list, nearest, direct) {
 
     var otherPump = s[otherFuel];
     var hasOther = typeof otherPump === "number" && isFinite(otherPump) && otherPump > 0;
-    var otherHtml;
+    var otherHtml, otherPrecioTexto = null;
     if (hasOther) {
       if (hasDisc) {
         var otherEff = cand.disc.type === "percent"
           ? otherPump * (1 - cand.disc.value / 100)
           : otherPump - cand.disc.value / 100;
         otherEff = Math.max(0.01, otherEff);
+        otherPrecioTexto = fmt(otherEff, 3) + " €/l";
         var otherLbl = otherFuelLabel + (cand.disc.value > 0 ? " (con descuento):" : " (con recargo):");
-        otherHtml = '<div class="other-fuel"' + (state.showOtherFuel ? "" : " hidden") + '>' +
+        otherHtml = '<div class="other-fuel">' +
           '<span class="of-lbl">' + otherLbl + '</span>' +
           '<span class="of-vals"><s class="of-pump">' + fmt(otherPump, 3) + ' €/l</s> ' +
           '<b class="of-price">' + fmt(otherEff, 3) + ' €/l</b></span></div>';
       } else {
-        otherHtml = '<div class="other-fuel"' + (state.showOtherFuel ? "" : " hidden") + '>' +
+        otherPrecioTexto = fmt(otherPump, 3) + " €/l";
+        otherHtml = '<div class="other-fuel">' +
           '<span class="of-lbl">' + otherFuelLabel + ' (sin descuento):</span>' +
           '<span class="of-vals"><b class="of-price">' + fmt(otherPump, 3) + ' €/l</b></span></div>';
       }
     } else {
-      otherHtml = '<div class="other-fuel is-missing"' + (state.showOtherFuel ? "" : " hidden") + '>' +
+      otherHtml = '<div class="other-fuel is-missing">' +
         '<span class="of-lbl">' + otherFuelLabel + ':</span>' +
-        '<span class="of-none">Sin dato</span></div>';
+        '<span class="of-none">Sin datos</span></div>';
     }
 
     var stats, saving = "", savingBadge = "", savingBadgeNeg = false, savingBadgeRef = false;
@@ -934,13 +992,11 @@ function render(list, nearest, direct) {
         if (cand.capped || ref.capped) {
           var fillTxt = cand.capped ? "Llenas el depósito: " : (dest ? "La más próxima a la ruta" : "La más cercana") + " llena el depósito: ";
           if (safeEur >= 0) {
-            var posEur = "+" + fmt(safeEur, 2) + " €";
-            saving = '<div class="saving">' + fillTxt + posEur + " frente a " + (dest ? "la más próxima a la ruta" : "la más cercana") + ", contando precio y desvío</div>";
-            savingBadge = posEur;
+            saving = '<div class="saving">' + fillTxt + "ahorras " + fmt(safeEur, 2) + " € frente a " + (dest ? "la más próxima a la ruta" : "la más cercana") + ", contando precio y desvío</div>";
+            savingBadge = "Ahorras " + fmt(safeEur, 2) + " €";
           } else {
-            var negEur = "−" + fmt(-safeEur, 2) + " €";
-            saving = '<div class="saving neg">' + fillTxt + negEur + " frente a " + (dest ? "la más próxima a la ruta" : "la más cercana") + ", contando precio y desvío</div>";
-            savingBadge = negEur;
+            saving = '<div class="saving neg">' + fillTxt + "pierdes " + fmt(-safeEur, 2) + " € frente a " + (dest ? "la más próxima a la ruta" : "la más cercana") + ", contando precio y desvío</div>";
+            savingBadge = "Pierdes " + fmt(-safeEur, 2) + " €";
             savingBadgeNeg = true;
           }
         } else {
@@ -948,10 +1004,10 @@ function render(list, nearest, direct) {
           var safeL = Math.abs(diffL) < 0.005 ? 0 : diffL;
           if (safeEur >= 0) {
             saving = '<div class="saving">+' + fmt(Math.max(0, safeL), 2) + " l netos (≈" + fmt(safeEur, 2) + " €) frente a " + (dest ? "la más próxima a la ruta" : "la más cercana") + "</div>";
-            savingBadge = "+" + fmt(safeEur, 2) + " €";
+            savingBadge = "Ahorras " + fmt(safeEur, 2) + " €";
           } else {
             saving = '<div class="saving neg">' + (safeL ? fmt(safeL, 2) : "Menos de 0,01") + " l netos (≈−" + fmt(-safeEur, 2) + " €) frente a " + (dest ? "la más próxima a la ruta" : "la más cercana") + "</div>";
-            savingBadge = "−" + fmt(-safeEur, 2) + " €";
+            savingBadge = "Pierdes " + fmt(-safeEur, 2) + " €";
             savingBadgeNeg = true;
           }
         }
@@ -973,10 +1029,10 @@ function render(list, nearest, direct) {
       if (cand !== ref) {
         if (diffE >= 0) {
           saving = '<div class="saving">Ahorras ' + fmt(diffE, 2) + " € frente a " + (dest ? "la más próxima a la ruta" : "la más cercana") + "</div>";
-          savingBadge = "+" + fmt(diffE, 2) + " €";
+          savingBadge = "Ahorras " + fmt(diffE, 2) + " €";
         } else {
           saving = '<div class="saving neg">Te cuesta ' + fmt(-diffE, 2) + " € más que " + (dest ? "la más próxima a la ruta" : "la más cercana") + "</div>";
-          savingBadge = "−" + fmt(-diffE, 2) + " €";
+          savingBadge = "Pierdes " + fmt(-diffE, 2) + " €";
           savingBadgeNeg = true;
         }
       } else if (!winner) {
@@ -995,8 +1051,9 @@ function render(list, nearest, direct) {
 
     var priceHtml = "";
     if (hasDisc) {
-      priceHtml = '<span class="pump">' + fmt(cand.pump, 3) + ' €/l</span>' +
-        '<span class="price">' + fmt(cand.eff, 3) + ' <small>€/l</small></span>';
+      priceHtml = '<span class="pump"><s>' + fmt(cand.pump, 3) + ' €/l</s> sin él</span>' +
+        '<span class="price">' + fmt(cand.eff, 3) + ' <small>€/l</small></span>' +
+        '<span class="price-disc-lbl">' + (cand.disc.value > 0 ? "con descuento" : "con recargo") + "</span>";
     } else {
       priceHtml = '<span class="price">' + fmt(cand.eff, 3) + ' <small>€/l</small></span>';
     }
@@ -1056,11 +1113,24 @@ function render(list, nearest, direct) {
     }
 
     var zoneLabel = titleCase(s.municipio || s.direccion);
+    var cols = columnasFila({
+      totalText: rm.totalText,
+      extraText: rm.extraText,
+      calle: titleCase(s.direccion),
+      otroLabel: otherFuelLabel + (hasDisc && hasOther ? " con dto." : ""),
+      otroPrecioTexto: otherPrecioTexto
+    });
+    var colsHtml = '<span class="st-cols">' + cols.map(function (col) {
+      return '<span class="st-col st-col--' + col.clave + (col.clave === "otro" && !hasOther ? " is-missing" : "") + '">' +
+        '<span class="st-col-lbl">' + esc(col.etiqueta) + "</span>" +
+        '<span class="st-col-val">' + esc(col.valor) + "</span></span>";
+    }).join("") + "</span>";
     return '<article class="station' + (winner ? " winner" : "") + '" data-idx="' + i + '" tabindex="-1">' +
       '<button type="button" class="st-row-btn" data-toggle-station="' + i + '" aria-expanded="false" aria-controls="st-detail-' + i + '">' +
       '<span class="rank">' + (i + 1) + "</span>" +
       '<span class="st-main"><span class="st-name">' + esc(titleCase(s.rotulo)) + "</span>" +
       '<span class="st-zone">' + esc(zoneLabel) + "</span></span>" +
+      colsHtml +
       '<span class="pricebox">' + priceHtml + "</span>" +
       '<span class="st-chevron" aria-hidden="true"></span>' +
       "</button>" +
@@ -1087,14 +1157,15 @@ function render(list, nearest, direct) {
       "</div>" +
       '<div class="mapwrap" hidden><div class="route-map"></div>' +
       '<div class="map-legend">' +
-      '<span><span class="sw city"></span>Ciudad · ' + fmt(cand.mix.cityKm, 2) + " km · " + fmt(c.city, 2) + " l/100 km</span>" +
-      '<span><span class="sw hw"></span>Autovía / carretera rápida · ' + fmt(cand.mix.hwKm, 2) + " km · " + fmt(c.hw, 2) + " l/100 km</span>" +
+      '<span><span class="sw city"></span>Ciudad · ' + fmt(c.city, 2) + " l/100 km</span>" +
+      '<span><span class="sw hw"></span>Autovía / carretera rápida · ' + fmt(c.hw, 2) + " l/100 km</span>" +
       "</div></div>" +
       "</div>" +
       "</article>";
   }).join("");
   state.lastList = list;
   $("results").innerHTML = html;
+  syncOtherFuelVisibility();
   renderFeaturedAnswer("ready", { list: list, nearest: nearest, direct: direct });
   applyStationFilter();
   function stat(b, span) { return '<div class="stat"><b>' + b + "</b><span>" + span + "</span></div>"; }
@@ -1186,7 +1257,11 @@ var overviewNeedsFit = false;
 var overviewLastIdxs = null;
 var overviewLeaflet = null;
 var overviewLoading = false;
+var overviewPinMarkers = Object.create(null);
+var overviewPinItems = [];
 var focusCardTimer = null;
+var backToMapBtn = null;
+var backToMapTimer = null;
 
 function isCoarsePointer() {
   return !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
@@ -1219,9 +1294,97 @@ function ensureOverviewMap(L) {
   }).addTo(overviewMap);
   overviewLayer = L.layerGroup().addTo(overviewMap);
   overviewMap.on("zoomend moveend", function () {
-    requestAnimationFrame(layoutOverviewBadges);
+    requestAnimationFrame(layoutOverviewPinsAndBadges);
   });
   return overviewMap;
+}
+
+function layoutOverviewPinsAndBadges() {
+  var box = $("ranking-map");
+  if (!overviewMap || !box || box.offsetWidth === 0 || box.offsetHeight === 0) return;
+  if (overviewPinItems.length) {
+    var pts = overviewPinItems.map(function (it) {
+      var p = overviewMap.latLngToContainerPoint([it.lat, it.lon]);
+      return { x: p.x, y: p.y };
+    });
+    var offsets = separarPines(pts, 30);
+    for (var i = 0; i < overviewPinItems.length; i++) {
+      var el = overviewPinItems[i].marker && overviewPinItems[i].marker.getElement
+        ? overviewPinItems[i].marker.getElement() : null;
+      var btn = el ? el.querySelector(".map-pin") : null;
+      if (btn) {
+        var off = offsets[i];
+        btn.style.translate = (off.dx || off.dy) ? (off.dx + "px " + off.dy + "px") : "";
+      }
+    }
+  }
+  layoutOverviewBadges();
+}
+
+function setHoverSync(idx, active, fromMap) {
+  if (!isFinite(idx)) return;
+  var marker = overviewPinMarkers[idx];
+  if (marker) {
+    var el = marker.getElement ? marker.getElement() : null;
+    var btn = el ? el.querySelector(".map-pin") : null;
+    if (btn) btn.classList.toggle("is-hover", !!active);
+    if (typeof marker.setZIndexOffset === "function") {
+      marker.setZIndexOffset(active ? 5000 : (marker._baseZ || 0));
+    }
+  }
+  if (fromMap) {
+    var results = $("results");
+    var card = results ? results.querySelector('.station[data-idx="' + idx + '"]') : null;
+    if (card) card.classList.toggle("is-hover", !!active);
+  }
+}
+
+function isMapOnScreen() {
+  var box = $("ranking-map");
+  if (!box || isOverviewBoxHidden(box)) return false;
+  var r = box.getBoundingClientRect();
+  if (r.width === 0 || r.height === 0) return false;
+  return r.bottom > 40 && r.top < (window.innerHeight || 0) - 40;
+}
+
+function hideBackToMapBtn() {
+  clearTimeout(backToMapTimer);
+  if (backToMapBtn) backToMapBtn.hidden = true;
+}
+
+function ensureBackToMapBtn() {
+  if (backToMapBtn) return backToMapBtn;
+  backToMapBtn = document.createElement("button");
+  backToMapBtn.type = "button";
+  backToMapBtn.id = "back-to-map-btn";
+  backToMapBtn.className = "back-to-map-btn";
+  backToMapBtn.hidden = true;
+  backToMapBtn.textContent = trText("Volver al mapa");
+  backToMapBtn.addEventListener("click", function () {
+    var target = document.querySelector(".map-col") || $("ranking-map-panel") || $("ranking-map");
+    if (target && target.scrollIntoView) {
+      var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "nearest" });
+    }
+    hideBackToMapBtn();
+  });
+  document.body.appendChild(backToMapBtn);
+  return backToMapBtn;
+}
+
+function maybeShowBackToMapBtn() {
+  clearTimeout(backToMapTimer);
+  function check() {
+    if (isMapOnScreen()) {
+      hideBackToMapBtn();
+    } else {
+      var btn = ensureBackToMapBtn();
+      btn.textContent = trText("Volver al mapa");
+      btn.hidden = false;
+    }
+  }
+  if (!isMapOnScreen()) check();
+  backToMapTimer = setTimeout(check, 420);
 }
 
 function layoutOverviewBadges() {
@@ -1325,13 +1488,24 @@ function renderOverviewMap(L) {
   }
   var idxs = Array.isArray(overviewLastIdxs) ? overviewLastIdxs : [];
   overviewLayer.clearLayers();
+  overviewPinMarkers = Object.create(null);
+  overviewPinItems = [];
   var fitBoundsPts = [];
+  if (state.destination && state.routeLine && state.routeLine.length >= 2) {
+    L.polyline(state.routeLine, {
+      color: "#2563eb",
+      weight: 4,
+      opacity: 0.72,
+      dashArray: state.routeLineEstimated ? "8 8" : null,
+      interactive: false
+    }).addTo(overviewLayer);
+  }
   var o = state.origin;
   if (o && isFinite(o.lat) && isFinite(o.lon)) {
     L.marker([o.lat, o.lon], {
       icon: L.divIcon({
         className: "map-point-wrap",
-        html: '<span class="map-origin-dot" aria-hidden="true"></span>',
+        html: '<span class="map-point-chip"><span class="map-origin-dot" aria-hidden="true"></span><span class="map-point-lbl">' + esc(trText("Origen")) + "</span></span>",
         iconSize: [20, 20],
         iconAnchor: [10, 10]
       }),
@@ -1345,7 +1519,7 @@ function renderOverviewMap(L) {
     L.marker([dest.lat, dest.lon], {
       icon: L.divIcon({
         className: "map-point-wrap",
-        html: '<span class="map-dest-dot" aria-hidden="true"></span>',
+        html: '<span class="map-point-chip"><span class="map-dest-dot" aria-hidden="true"></span><span class="map-point-lbl">' + esc(trText("Destino")) + "</span></span>",
         iconSize: [18, 18],
         iconAnchor: [9, 9]
       }),
@@ -1399,14 +1573,14 @@ function renderOverviewMap(L) {
       (rankNum === 1 ? " is-winner" : "") +
       (showBadge ? " has-badge" : "");
     var pinHtml =
-      '<button type="button" class="' + pinCls + '" data-pin-idx="' + idx +
+      '<button type="button" tabindex="-1" class="' + pinCls + '" data-pin-idx="' + idx +
       '"' + (isTop ? ' data-badge-pos="' + pos + '"' : "") +
-      ' aria-label="' + esc(ariaLbl) + '" title="' + esc(ariaLbl) + '">' +
+      ' aria-label="' + esc(ariaLbl) + '">' +
       '<span class="map-pin-head">' + rankNum + "</span>" +
       (showBadge ? '<span class="' + badgeCls + '" aria-hidden="true">' + esc(trText(badgeText)) + "</span>" : "") +
       "</button>";
     var zIndex = isTop ? (2500 - pos * 100) : (100 + Math.max(0, state.lastList.length - idx));
-    L.marker([s.lat, s.lon], {
+    var marker = L.marker([s.lat, s.lon], {
       icon: L.divIcon({
         className: "map-pin-wrap",
         html: pinHtml,
@@ -1416,12 +1590,38 @@ function renderOverviewMap(L) {
       keyboard: false,
       zIndexOffset: zIndex
     }).addTo(overviewLayer);
+    marker._baseZ = zIndex;
+    overviewPinMarkers[idx] = marker;
+    overviewPinItems.push({ marker: marker, idx: idx, lat: s.lat, lon: s.lon });
+    marker.bindTooltip(esc(titleCase(s.rotulo)) + " · " + esc(fmt(cand.eff, 3) + " €/l"), {
+      direction: "top",
+      offset: [0, -18],
+      className: "map-pin-tooltip"
+    });
+    var rm = routeDisplayMetrics(cand, state.lastDirect);
+    var popupHtml =
+      '<div class="map-popup">' +
+      '<div class="map-popup-head">' +
+      '<span class="map-popup-rank">#' + rankNum + "</span>" +
+      '<strong class="map-popup-name">' + esc(titleCase(s.rotulo)) + "</strong>" +
+      "</div>" +
+      '<div class="map-popup-price-row">' +
+      '<span class="map-popup-price">' + esc(fmt(cand.eff, 3) + " €/l") + "</span>" +
+      (badgeText ? '<span class="map-popup-badge' + (cand._savingBadgeNeg ? " is-neg" : cand._savingBadgeRef ? " is-ref" : "") + '">' + esc(trText(badgeText)) + "</span>" : "") +
+      "</div>" +
+      '<div class="map-popup-meta">' +
+      '<span>' + esc(trText("Ruta total")) + ": <b>" + esc(rm.totalText) + "</b></span>" +
+      '<span>' + esc(trText("Desvío extra")) + ": <b>" + esc(rm.extraText) + "</b></span>" +
+      "</div>" +
+      '<button type="button" class="map-popup-btn" data-popup-idx="' + idx + '">' + esc(trText("Ver en la lista")) + "</button>" +
+      "</div>";
+    marker.bindPopup(popupHtml, { className: "map-station-popup", maxWidth: 260, closeButton: true, autoPanPaddingTopLeft: [60, 12], autoPanPaddingBottomRight: [12, 12] });
   });
 
   if (meta) {
     meta.textContent = items.length > 0 ? trText(items.length + " en el mapa") : trText("Sin gasolineras que mostrar en el mapa.");
   }
-  requestAnimationFrame(layoutOverviewBadges);
+  requestAnimationFrame(layoutOverviewPinsAndBadges);
 }
 
 function updateOverviewMap(visibleIdxs) {
@@ -1460,7 +1660,7 @@ export function refreshAllMaps() {
       overviewNeedsFit = false;
       overviewMap.fitBounds(overviewBounds, { padding: [52, 52], maxZoom: 15, animate: false });
     }
-    requestAnimationFrame(layoutOverviewBadges);
+    requestAnimationFrame(layoutOverviewPinsAndBadges);
   }
   var results = $("results");
   if (results) {
@@ -1473,10 +1673,44 @@ export function refreshAllMaps() {
 /* ---------- Controles desplegables, línea resumen y mapa responsivo ---------- */
 var desktopMapMql = (typeof window !== "undefined" && window.matchMedia)
   ? window.matchMedia("(min-width: 1000px)") : null;
+var wideDesktopMql = (typeof window !== "undefined" && window.matchMedia)
+  ? window.matchMedia("(min-width: 1600px)") : null;
 var mobileMapOpen = false;
 
 function isDesktopViewport() {
   return desktopMapMql ? desktopMapMql.matches : (typeof window !== "undefined" && window.innerWidth >= 1000);
+}
+
+function isWideViewport() {
+  return wideDesktopMql ? wideDesktopMql.matches : (typeof window !== "undefined" && window.innerWidth >= 1600);
+}
+
+function syncRankingDomOrder() {
+  var layout = document.querySelector(".ranking-layout");
+  if (!layout) return false;
+  var map = {
+    answer: $("featured-answer"),
+    map: layout.querySelector(":scope > .map-col") || layout.querySelector(".map-col"),
+    summary: layout.querySelector(":scope > .summary-block") || layout.querySelector(".summary-block"),
+    results: layout.querySelector(":scope > .results-col") || layout.querySelector(".results-col")
+  };
+  var keys = ordenBloques(isDesktopViewport(), isWideViewport());
+  var desired = [];
+  for (var i = 0; i < keys.length; i++) {
+    if (map[keys[i]]) desired.push(map[keys[i]]);
+  }
+  var current = Array.prototype.filter.call(layout.children, function (el) {
+    return desired.indexOf(el) >= 0;
+  });
+  var differs = current.length !== desired.length;
+  for (var j = 0; !differs && j < desired.length; j++) {
+    if (current[j] !== desired[j]) differs = true;
+  }
+  if (!differs) return false;
+  for (var k = 0; k < desired.length; k++) {
+    layout.appendChild(desired[k]);
+  }
+  return true;
 }
 
 function setControlsOpen(open) {
@@ -1504,13 +1738,17 @@ function updateSummaryLine() {
   var sumCar = $("sum-car");
   var sumFuel = $("sum-fuel");
   var sumRadius = $("sum-radius");
+  var sumDisc = $("sum-disc");
   if (sumCar) sumCar.textContent = c.name;
   if (sumFuel) sumFuel.textContent = c.fuel === "diesel" ? "Diésel" : "Gasolina 95";
   if (sumRadius) sumRadius.textContent = state.destination ? state.radiusKm + " km de desvío" : state.radiusKm + " km";
   if (typeof syncPlannerSummary === "function") syncPlannerSummary();
+  if (sumDisc) sumDisc.textContent = resumenDescuentos(state.discounts);
 }
 
 function syncResponsiveMap() {
+  hideBackToMapBtn();
+  var reordered = syncRankingDomOrder();
   var panel = $("ranking-map-panel");
   var btn = $("map-toggle");
   var lbl = $("map-toggle-label");
@@ -1523,7 +1761,7 @@ function syncResponsiveMap() {
     panel.hidden = !mobileMapOpen;
     if (btn) btn.setAttribute("aria-expanded", String(mobileMapOpen));
     if (lbl) lbl.textContent = mobileMapOpen ? "Ocultar mapa" : "Ver mapa";
-    if (mobileMapOpen) refreshAllMaps();
+    if (mobileMapOpen || reordered) refreshAllMaps();
   }
 }
 
@@ -1550,6 +1788,9 @@ function copyStationCoords(copyBtn, idx) {
 var debounceT = null;
 function schedule() {
   if (!startupOriginDone) return;
+  if (state.stations && state.amount > 0 && hasShownResults()) {
+    setRecalculando(true, 0, 0);
+  }
   clearTimeout(debounceT);
   debounceT = setTimeout(compute, 250);
 }
@@ -1563,7 +1804,9 @@ function renderCars() {
   }).join("");
   Array.prototype.forEach.call($("cars").children, function (btn) {
     btn.addEventListener("click", function () {
-      state.carIdx = Number(btn.getAttribute("data-i"));
+      var idx = Number(btn.getAttribute("data-i"));
+      if (carEditor) carEditor.onSelectCar(idx);
+      else state.carIdx = idx;
       saveCars(false);
       syncCarEdit(); renderCars(); syncMyCar(); syncAmount(); schedule();
     });
@@ -1591,18 +1834,16 @@ function syncMyCar() {
   if (!mine) return;
   $("mc-fuel-diesel").setAttribute("aria-pressed", c.fuel === "diesel");
   $("mc-fuel-gasolina").setAttribute("aria-pressed", c.fuel === "gasolina");
-  if (document.activeElement !== $("mc-city")) $("mc-city").value = c.city;
-  if (document.activeElement !== $("mc-hw")) $("mc-hw").value = c.hw;
-  if (document.activeElement !== $("mc-tank")) $("mc-tank").value = c.tank;
+  if (document.activeElement !== $("mc-city")) { $("mc-city").value = c.city; if (mcFields[0]) mcFields[0].limpiar(); }
+  if (document.activeElement !== $("mc-hw")) { $("mc-hw").value = c.hw; if (mcFields[1]) mcFields[1].limpiar(); }
+  if (document.activeElement !== $("mc-tank")) { $("mc-tank").value = c.tank; if (mcFields[2]) mcFields[2].limpiar(); }
   $("mc-mixed").textContent = fmt(c.mixed, 1) + " l/100 km";
 }
 function syncCarEdit() {
-  var c = car();
-  $("ce-name").value = c.name; $("ce-fuel").value = c.fuel;
-  $("ce-city").value = c.city; $("ce-hw").value = c.hw;
-  $("ce-mixed").value = c.mixed; $("ce-tank").value = c.tank;
+  if (carEditor) carEditor.sync();
 }
 export function aplicarCoche(datos) {
+  if (carEditor) carEditor.close();
   var res = crearOSeleccionar(state.cars, datos);
   if (!res) return false;
   state.cars = res.cars;
@@ -1614,44 +1855,34 @@ export function aplicarCoche(datos) {
 
 function syncAmount() {
   var c = car(), input = $("amount");
-  if (state.mode === "litros") {
-    if (state.amount > c.tank) state.amount = c.tank;
-    $("amount-hint").textContent = "Los botones suman, como en el surtidor. Máximo el depósito: " + c.tank + " l.";
-  } else {
-    $("amount-hint").textContent = "Los botones suman, como en el surtidor.";
+  var cap = topeCantidad(state.mode, c.tank);
+  if (state.mode === "litros" && state.amount > c.tank) state.amount = c.tank;
+  var eb = estadoBotones(state.amount, state.mode, c.tank);
+  var suffix = eb.enTope ? " Has llegado al máximo." : "";
+  $("amount-hint").textContent = state.mode === "litros"
+    ? "Los botones suman, como en el surtidor. Máximo el depósito: " + c.tank + " l." + suffix
+    : "Los botones suman, como en el surtidor. Máximo 500 €." + suffix;
+  input.max = String(cap);
+  if (document.activeElement !== input) {
+    input.value = state.amount;
+    if (amountField) amountField.limpiar();
   }
-  if (document.activeElement !== input) input.value = state.amount;
   var unit = state.mode === "euros" ? " €" : " l";
   Array.prototype.forEach.call(document.querySelectorAll(".preset[data-add]"), function (btn) {
     btn.textContent = "+" + btn.getAttribute("data-add") + unit;
+    btn.disabled = !eb.sumar;
   });
+  var resetBtn = $("amount-reset");
+  if (resetBtn) resetBtn.disabled = !eb.reiniciar;
   $("mode-euros").setAttribute("aria-pressed", state.mode === "euros");
   $("mode-litros").setAttribute("aria-pressed", state.mode === "litros");
   updateSummaryLine();
 }
 function renderDiscounts() {
-  $("discounts").innerHTML = state.discounts.map(function (d, i) {
-    return '<div class="disc"><div class="lbl"><label><input type="checkbox" data-on="' + i + '"' +
-      (d.on ? " checked" : "") + "> <b>" + esc(d.label) + "</b></label><small>" + esc(d.note) + "</small></div>" +
-      '<span class="disc-val"><input type="number" step="0.5" min="-30" max="60" value="' + d.value + '" data-i="' + i +
-      '" aria-label="Descuento ' + esc(d.label) + '"> ' + (d.type === "percent" ? "%" : "cént/l") + "</span></div>";
-  }).join("");
-  Array.prototype.forEach.call($("discounts").querySelectorAll("input[data-i]"), function (inp) {
-    inp.addEventListener("input", function () {
-      var v = parseFloat(inp.value);
-      var d = state.discounts[Number(inp.getAttribute("data-i"))];
-      d.value = isFinite(v) ? v : 0;
-      saveDiscountChange(d, "value");
-      schedule();
-    });
-  });
-  Array.prototype.forEach.call($("discounts").querySelectorAll("input[data-on]"), function (inp) {
-    inp.addEventListener("change", function () {
-      var d = state.discounts[Number(inp.getAttribute("data-on"))];
-      d.on = inp.checked;
-      saveDiscountChange(d, "on");
-      schedule();
-    });
+  renderPanelDescuentos($("discounts"), state.discounts, FACTORY_DISCOUNTS, function () {
+    saveDiscounts();
+    updateSummaryLine();
+    schedule();
   });
 }
 function routeHint() {
@@ -2278,7 +2509,13 @@ export function init() {
   state.carIdx = preparados.carIdx;
   if (preparados.guardar) saveCars(false);
   loadSavedAmount();
-  loadSavedDiscounts();
+  state.discounts = cargarDescuentos({
+    defs: state.discounts,
+    nuevo: safeStorage("localStorage", "get", DESCUENTOS_KEY),
+    antiguo: safeStorage("localStorage", "get", DISCOUNTS_KEY_V1),
+    primeraVisita: primeraVisita
+  });
+  saveDiscounts();
   var savedOrigin = loadSavedOrigin();
   if (savedOrigin) {
     state.origin = {
@@ -2289,42 +2526,21 @@ export function init() {
       restored: true
     };
   }
+  carEditor = initEditarCoche({
+    $: $,
+    state: state,
+    car: car,
+    saveCars: saveCars,
+    saveAmount: saveAmount,
+    renderCars: renderCars,
+    syncMyCar: syncMyCar,
+    syncAmount: syncAmount,
+    schedule: schedule
+  });
   renderCars(); syncCarEdit(); syncMyCar();
   initSelectorCoche($("car-picker"), aplicarCoche);
   syncAmount(); renderDiscounts(); routeHint();
   $("origin-input").placeholder = state.origin.label;
-
-  $("toggle-car-edit").addEventListener("click", function () {
-    var el = $("car-edit"); el.hidden = !el.hidden; syncCarEdit();
-  });
-  $("add-car").addEventListener("click", function () {
-    state.cars.push({ name: "Otro coche", fuel: "gasolina", city: 8, hw: 6, mixed: 7, tank: 50 });
-    state.carIdx = state.cars.length - 1;
-    $("car-edit").hidden = false;
-    saveCars(true);
-    renderCars(); syncCarEdit(); syncMyCar(); syncAmount(); schedule();
-  });
-  $("delete-car").addEventListener("click", function () {
-    if (state.cars.length <= 1 || car().medio) return;
-    state.cars.splice(state.carIdx, 1);
-    state.carIdx = 0;
-    saveCars(true);
-    renderCars(); syncCarEdit(); syncMyCar(); syncAmount(); schedule();
-  });
-  [["ce-name", "name", "text"], ["ce-fuel", "fuel", "text"], ["ce-city", "city", "num"],
-   ["ce-hw", "hw", "num"], ["ce-tank", "tank", "num"]].forEach(function (cfg) {
-    $(cfg[0]).addEventListener("input", function (e) {
-      var v = cfg[2] === "num" ? parseFloat(e.target.value) : e.target.value;
-      if (cfg[2] === "num" && (!isFinite(v) || v <= 0)) return;
-      car()[cfg[1]] = v;
-      if (cfg[1] === "city" || cfg[1] === "hw") {
-        car().mixed = (car().city + car().hw) / 2;
-        $("ce-mixed").value = Math.round(car().mixed * 10) / 10;
-      }
-      saveCars(true);
-      renderCars(); syncMyCar(); syncAmount(); schedule();
-    });
-  });
 
   [["mc-fuel-diesel", "diesel"], ["mc-fuel-gasolina", "gasolina"]].forEach(function (cfg) {
     $(cfg[0]).addEventListener("click", function () {
@@ -2333,42 +2549,47 @@ export function init() {
       renderCars(); syncMyCar(); syncAmount(); schedule();
     });
   });
-  [["mc-city", "city"], ["mc-hw", "hw"], ["mc-tank", "tank"]].forEach(function (cfg) {
-    $(cfg[0]).addEventListener("input", function (e) {
-      var v = parseFloat(e.target.value);
-      if (!isFinite(v) || v <= 0) return;
-      car()[cfg[1]] = v;
-      car().mixed = (car().city + car().hw) / 2;
-      saveCars(true);
-      renderCars(); syncMyCar(); syncAmount(); schedule();
+  mcFields = [["mc-city", "city", "consumo"], ["mc-hw", "hw", "consumo"], ["mc-tank", "tank", "deposito"]].map(function (cfg) {
+    return campoNumerico($(cfg[0]), {
+      campo: cfg[2],
+      actual: function () { return car()[cfg[1]]; },
+      alValidar: function (v) {
+        car()[cfg[1]] = v;
+        if (cfg[1] === "city" || cfg[1] === "hw") {
+          car().mixed = Math.round(((car().city + car().hw) / 2) * 100) / 100;
+        }
+        saveCars(true);
+        renderCars(); syncMyCar(); syncAmount(); schedule();
+      }
     });
   });
 
-  $("mode-euros").addEventListener("click", function () {
-    if (state.mode !== "euros") { state.mode = "euros"; state.amount = 50; saveAmount(); syncAmount(); schedule(); }
-  });
-  $("mode-litros").addEventListener("click", function () {
-    if (state.mode !== "litros") { state.mode = "litros"; state.amount = Math.min(30, car().tank); saveAmount(); syncAmount(); schedule(); }
-  });
-  $("amount").addEventListener("input", function (e) {
-    var raw = String(e.target.value || "").trim();
-    if (!raw) {
-      state.amount = 0;
-      saveAmount();
-      schedule();
-      return;
-    }
-    var v = parseFloat(raw);
-    if (!isFinite(v) || v < 0) return;
-    state.amount = state.mode === "litros" ? Math.min(v, car().tank) : Math.min(v, 500);
+  function switchAmountMode(nextMode) {
+    if (state.mode === nextMode) return;
+    var price = (state.lastList[0] && state.lastList[0].eff) || 1.5;
+    state.amount = convertirCantidad(state.amount, state.mode, nextMode, price, car().tank);
+    state.mode = nextMode;
     saveAmount();
+    syncAmount();
     schedule();
+  }
+  $("mode-euros").addEventListener("click", function () { switchAmountMode("euros"); });
+  $("mode-litros").addEventListener("click", function () { switchAmountMode("litros"); });
+  amountField = campoNumerico($("amount"), {
+    campo: function () { return state.mode === "euros" ? "euros" : "litros"; },
+    limites: function () { return { min: 0, max: topeCantidad(state.mode, car().tank) }; },
+    actual: function () { return state.amount; },
+    alValidar: function (v) {
+      state.amount = v;
+      saveAmount();
+      syncAmount();
+      schedule();
+    }
   });
   Array.prototype.forEach.call(document.querySelectorAll(".preset[data-add]"), function (btn) {
     btn.addEventListener("click", function () {
       var add = Number(btn.getAttribute("data-add"));
-      var cap = state.mode === "litros" ? car().tank : 500;
-      state.amount = Math.min(cap, (state.amount || 0) + add);
+      state.amount = sumarCantidad(state.amount, add, state.mode, car().tank);
       saveAmount();
       syncAmount();
       schedule();
@@ -2461,16 +2682,27 @@ export function init() {
       desktopMapMql.addListener(syncResponsiveMap);
     }
   }
+  if (wideDesktopMql) {
+    if (typeof wideDesktopMql.addEventListener === "function") {
+      wideDesktopMql.addEventListener("change", syncResponsiveMap);
+    } else if (typeof wideDesktopMql.addListener === "function") {
+      wideDesktopMql.addListener(syncResponsiveMap);
+    }
+  }
   try {
-    var savedRadius = Number(localStorage.getItem("radiusKm"));
-    if (savedRadius > 0) { state.radiusKm = Math.min(savedRadius, 500); $("radius").value = state.radiusKm; }
+    var savedRadius = localStorage.getItem("radiusKm");
+    if (savedRadius !== null) {
+      state.radiusKm = sanear("radio", savedRadius, 15);
+      $("radius").value = state.radiusKm;
+    }
   } catch (e) {}
   updateSummaryLine();
-  $("radius").addEventListener("input", function (e) {
-    var v = Number(e.target.value);
-    if (v > 0) {
-      state.radiusKm = Math.min(v, 500);
-      try { localStorage.setItem("radiusKm", state.radiusKm); } catch (err) {}
+  campoNumerico($("radius"), {
+    campo: "radio",
+    actual: function () { return state.radiusKm; },
+    alValidar: function (v) {
+      state.radiusKm = v;
+      try { localStorage.setItem("radiusKm", String(v)); } catch (err) {}
       updateSummaryLine();
       schedule();
     }
@@ -2513,12 +2745,27 @@ export function init() {
   $("refresh-prices").addEventListener("click", function () { refreshPrices(true); });
   var filterInput = $("station-filter");
   var filterClear = $("station-filter-clear");
+  var filterChip = $("filter-chip");
+  var filterEmpty = $("filter-empty");
+  function clearStationFilter(focusInput) {
+    state.stationFilter = "";
+    if (filterInput) {
+      filterInput.value = "";
+      if (focusInput) filterInput.focus();
+    }
+    safeStorage("sessionStorage", "remove", "stationFilter");
+    applyStationFilter();
+  }
   if (filterInput) {
     var savedFilter = safeStorage("sessionStorage", "get", "stationFilter");
     if (savedFilter) {
       state.stationFilter = savedFilter;
       filterInput.value = savedFilter;
       if (filterClear) filterClear.hidden = false;
+      if (filterChip) {
+        filterChip.hidden = false;
+        filterChip.textContent = trText("Filtro activo: «" + savedFilter.trim() + "» ✕");
+      }
     }
     filterInput.addEventListener("input", function (e) {
       state.stationFilter = e.target.value;
@@ -2528,17 +2775,23 @@ export function init() {
     });
   }
   if (filterClear) {
-    filterClear.addEventListener("click", function () {
-      state.stationFilter = "";
-      if (filterInput) { filterInput.value = ""; filterInput.focus(); }
-      safeStorage("sessionStorage", "remove", "stationFilter");
-      applyStationFilter();
+    filterClear.addEventListener("click", function () { clearStationFilter(true); });
+  }
+  if (filterChip) {
+    filterChip.addEventListener("click", function () { clearStationFilter(false); });
+  }
+  if (filterEmpty) {
+    filterEmpty.addEventListener("click", function (e) {
+      if (e.target && e.target.closest && e.target.closest("#filter-empty-clear")) {
+        clearStationFilter(false);
+      }
     });
   }
   var otherFuelChk = $("show-other-fuel");
   if (otherFuelChk) {
     state.showOtherFuel = safeStorage("localStorage", "get", "showOtherFuel") === "1";
     otherFuelChk.checked = state.showOtherFuel;
+    syncOtherFuelVisibility();
     otherFuelChk.addEventListener("change", function (e) {
       state.showOtherFuel = Boolean(e.target.checked);
       safeStorage("localStorage", "set", "showOtherFuel", state.showOtherFuel ? "1" : "0");
@@ -2556,14 +2809,53 @@ export function init() {
   });
   setInterval(maybeAutoRefresh, 5 * 60000);
 
-  var mapEl = $("ranking-map");
-  if (mapEl) {
-    mapEl.addEventListener("click", function (e) {
-      var pin = e.target && e.target.closest ? e.target.closest("[data-pin-idx]") : null;
-      if (!pin) return;
-      focusStationCard(Number(pin.getAttribute("data-pin-idx")));
+  var resultsEl = $("results");
+  if (resultsEl) {
+    resultsEl.addEventListener("mouseover", function (e) {
+      var card = e.target && e.target.closest ? e.target.closest(".station[data-idx]") : null;
+      if (!card || (e.relatedTarget && card.contains(e.relatedTarget))) return;
+      setHoverSync(Number(card.getAttribute("data-idx")), true, false);
+    });
+    resultsEl.addEventListener("mouseout", function (e) {
+      var card = e.target && e.target.closest ? e.target.closest(".station[data-idx]") : null;
+      if (!card || (e.relatedTarget && card.contains(e.relatedTarget))) return;
+      setHoverSync(Number(card.getAttribute("data-idx")), false, false);
+    });
+    resultsEl.addEventListener("focusin", function (e) {
+      var card = e.target && e.target.closest ? e.target.closest(".station[data-idx]") : null;
+      if (!card) return;
+      setHoverSync(Number(card.getAttribute("data-idx")), true, false);
+    });
+    resultsEl.addEventListener("focusout", function (e) {
+      var card = e.target && e.target.closest ? e.target.closest(".station[data-idx]") : null;
+      if (!card || (e.relatedTarget && card.contains(e.relatedTarget))) return;
+      setHoverSync(Number(card.getAttribute("data-idx")), false, false);
     });
   }
+  var mapEl = $("ranking-map");
+  if (mapEl) {
+    mapEl.addEventListener("mouseover", function (e) {
+      var pin = e.target && e.target.closest ? e.target.closest("[data-pin-idx]") : null;
+      if (!pin || (e.relatedTarget && pin.contains(e.relatedTarget))) return;
+      setHoverSync(Number(pin.getAttribute("data-pin-idx")), true, true);
+    });
+    mapEl.addEventListener("mouseout", function (e) {
+      var pin = e.target && e.target.closest ? e.target.closest("[data-pin-idx]") : null;
+      if (!pin || (e.relatedTarget && pin.contains(e.relatedTarget))) return;
+      setHoverSync(Number(pin.getAttribute("data-pin-idx")), false, true);
+    });
+    mapEl.addEventListener("click", function (e) {
+      var popupBtn = e.target && e.target.closest ? e.target.closest("[data-popup-idx]") : null;
+      if (!popupBtn) return;
+      var idx = Number(popupBtn.getAttribute("data-popup-idx"));
+      if (overviewMap) overviewMap.closePopup();
+      focusStationCard(idx);
+      maybeShowBackToMapBtn();
+    });
+  }
+  window.addEventListener("scroll", function () {
+    if (backToMapBtn && !backToMapBtn.hidden && isMapOnScreen()) hideBackToMapBtn();
+  }, { passive: true });
   var resizeMapT = null;
   window.addEventListener("resize", function () {
     clearTimeout(resizeMapT);
@@ -2572,6 +2864,7 @@ export function init() {
     }, 150);
   });
 
+  window.addEventListener("hashchange", hideBackToMapBtn);
   initCounter();
   initPlanner();
   initTabs();
@@ -2587,6 +2880,7 @@ export function init() {
   }).then(function () {
     compute();
   }).catch(function () {
+    setRecalculando(false);
     $("status").textContent = "";
     var errMsg = "No se han podido cargar los precios oficiales ahora mismo. Comprueba tu conexión y recarga la página en un momento.";
     $("results").innerHTML = '<div class="empty">' + errMsg + "</div>";

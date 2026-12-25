@@ -9,6 +9,7 @@ const CLAVES_VISITA = [
   "gasolinera_cars_v1",
   "gasolinera_amount_v1",
   "gasolinera_discounts_v1",
+  "gasolinera_discounts_v2",
   "gasolinera_last_origin_v1",
   "gasolinera_geo_preguntado_v1",
   "radiusKm",
