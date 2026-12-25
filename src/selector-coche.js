@@ -747,12 +747,9 @@ export function initSelectorCoche(contenedor, alElegir) {
             elegido.ciclo
           );
 
-    const cambio = ok?.tankAnterior != null
-      ? ` ${t.depositoCambiado(fmtDeposito(ok.tankAnterior, lang), tankStr)}`
-      : '';
     details.open = false;
     estadoFuera.setAttribute('data-state', 'ok');
-    estadoFuera.textContent = msgConfirm + cambio;
+    estadoFuera.textContent = msgConfirm;
   });
 
   function mostrarErrorCarga() {

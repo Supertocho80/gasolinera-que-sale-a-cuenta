@@ -1841,13 +1841,15 @@ function syncCarEdit() {
 }
 export function aplicarCoche(datos) {
   if (carEditor) carEditor.close();
+  var depositoAntes = car().tank;
   var res = crearOSeleccionar(state.cars, datos);
   if (!res) return false;
   state.cars = res.cars;
   state.carIdx = res.carIdx;
   saveCars(true);
+  if (carEditor) carEditor.avisarDeposito(depositoAntes, car().tank, state.mode === "litros" && state.amount > car().tank);
   renderCars(); syncCarEdit(); syncMyCar(); syncAmount(); schedule();
-  return res.tankAnterior != null ? { tankAnterior: res.tankAnterior } : true;
+  return true;
 }
 
 function syncAmount() {

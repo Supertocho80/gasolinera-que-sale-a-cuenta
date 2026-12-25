@@ -522,13 +522,8 @@ export function crearOSeleccionar(cars, datos) {
   );
 
   if (existenteIdx >= 0) {
-    const tankAnterior = cars[existenteIdx].tank;
     const nextCars = cars.map((c, i) => (i === existenteIdx ? { ...c, tank } : { ...c }));
-    const res = { cars: nextCars, carIdx: existenteIdx, creado: false };
-    if (typeof tankAnterior === 'number' && tankAnterior !== tank) {
-      res.tankAnterior = tankAnterior;
-    }
-    return res;
+    return { cars: nextCars, carIdx: existenteIdx, creado: false };
   }
 
   if (cars.length >= MAX_COCHES) return null;

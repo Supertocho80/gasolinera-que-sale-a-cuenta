@@ -165,6 +165,12 @@ export function initEditarCoche({ $, state, car, saveCars, saveAmount, renderCar
 
   return {
     sync: syncFieldsFromCar,
+    /* Avisa de que el depósito cambió (y la cantidad, si hubo que recortarla). */
+    avisarDeposito(antes, ahora, cantidadAjustada) {
+      let msg = avisoDeposito(antes, ahora);
+      if (cantidadAjustada) msg = (msg ? msg + ' ' : '') + `La cantidad se ha ajustado a ${ahora} l.`;
+      setNotice(msg);
+    },
     /* Cierra sin aplicar antes de que otro sitio cambie la lista de coches. */
     close() {
       setNotice('');

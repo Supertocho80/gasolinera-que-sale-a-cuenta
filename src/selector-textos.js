@@ -51,7 +51,6 @@ export const TEXTOS = {
     errorAnadir: 'No se pudo añadir el coche (revisa el depósito o el límite de 50 coches).',
     confirmacionBase: (nombre, city, hw, tank, ciclo) =>
       `Añadido y seleccionado: ${nombre} · ${city} ciudad · ${hw} autovía l/100 km (${ciclo}) · depósito ${tank} l. Puedes corregirlo en «Editar coche».`,
-    depositoCambiado: (antes, ahora) => `Este coche ya estaba: su depósito pasa de ${antes} a ${ahora} l.`,
     confirmacionEea: (nombre, mixto, tank) =>
       `Añadido y seleccionado: ${nombre} · ${mixto} l/100 km mixto · depósito ${tank} l. Puedes corregirlo en «Editar coche».`,
     datosDe: (anio) => `datos de ${anio}`,
@@ -122,7 +121,6 @@ export const TEXTOS = {
     errorAnadir: "Couldn't add the car (check the tank size or the 50-car limit).",
     confirmacionBase: (nombre, city, hw, tank, ciclo) =>
       `Added and selected: ${nombre} · ${city} city · ${hw} motorway l/100 km (${ciclo}) · tank ${tank} l. You can change it in “Edit car”.`,
-    depositoCambiado: (antes, ahora) => `This car was already saved: its tank changes from ${antes} to ${ahora} l.`,
     confirmacionEea: (nombre, mixto, tank) =>
       `Added and selected: ${nombre} · ${mixto} l/100 km combined · tank ${tank} l. You can change it in “Edit car”.`,
     datosDe: (anio) => `${anio} data`,
