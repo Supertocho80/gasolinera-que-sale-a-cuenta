@@ -56,18 +56,22 @@ function resolver(opts, strategy) {
     usados[i] = [];
   }
 
+  // Dos por bloque: el mejor según el objetivo y el que llega con más litros,
+  // porque unas décimas de más pueden ser lo que hace viable el siguiente tramo.
   function relajar(idx, a, cost, stops, prevSt, buyPrev) {
-    var b = Math.round((a - reserveL) * 4);
-    if (b < 0) b = 0;
-    else if (b >= numBloques) b = numBloques - 1;
+    var bloque = Math.round((a - reserveL) * 4);
+    if (bloque < 0) bloque = 0;
+    else if (bloque >= numBloques) bloque = numBloques - 1;
     var tabla = estados[idx];
-    var actual = tabla[b];
-    if (!actual) {
-      tabla[b] = { idx: idx, a: a, cost: cost, stops: stops, prev: prevSt, buyPrev: buyPrev };
-      usados[idx].push(b);
-    } else if (esMejorDatos(a, cost, stops, actual, strategy)) {
-      tabla[b] = { idx: idx, a: a, cost: cost, stops: stops, prev: prevSt, buyPrev: buyPrev };
+    var nuevo = { idx: idx, a: a, cost: cost, stops: stops, prev: prevSt, buyPrev: buyPrev };
+    var par = tabla[bloque];
+    if (!par) {
+      tabla[bloque] = { mejor: nuevo, lleno: nuevo };
+      usados[idx].push(bloque);
+      return;
     }
+    if (esMejor(nuevo, par.mejor, strategy)) par.mejor = nuevo;
+    if (a > par.lleno.a + EPS || (a > par.lleno.a - EPS && esMejor(nuevo, par.lleno, strategy))) par.lleno = nuevo;
   }
 
   // Salida desde el origen hacia cada estación alcanzable
@@ -93,8 +97,15 @@ function resolver(opts, strategy) {
     var maxByEur = maxBuyEur > 0 ? maxBuyEur / effI : Infinity;
     var hiLim = maxByL < maxByEur ? maxByL : maxByEur;
 
-    for (var u = 0; u < lista.length; u++) {
-      var st = tablaI[lista[u]];
+    var aqui = [];
+    lista.forEach(function (bloque) {
+      var par = tablaI[bloque];
+      aqui.push(par.mejor);
+      if (par.lleno !== par.mejor) aqui.push(par.lleno);
+    });
+
+    for (var u = 0; u < aqui.length; u++) {
+      var st = aqui[u];
       var a = st.a;
       var hi = tank - a;
       if (hiLim < hi) hi = hiLim;
@@ -115,11 +126,16 @@ function resolver(opts, strategy) {
         if (lo > hi + EPS) continue;
         if (lo > hi) lo = hi;
 
-        if (lo > EPS) {
-          relajar(j, a + lo - leg, st.cost + lo * effI, nextStops, st, lo);
-        }
-        if (hi > EPS && hi - lo > EPS) {
-          relajar(j, a + hi - leg, st.cost + hi * effI, nextStops, st, hi);
+        // Además del mínimo y el máximo: lo que deja justo el mínimo (o el
+        // máximo) para comprar después en j y terminar ahí.
+        var restante = leg + hd[j] + (totalFuel - rf[j]) + reserveL - a;
+        var maxJ = Math.min(maxByL, maxBuyEur > 0 ? maxBuyEur / eff[j] : Infinity);
+        var opciones = [lo, hi, restante - minBuyL, restante - maxJ];
+        for (var q = 0; q < opciones.length; q++) {
+          var compra = opciones[q];
+          if (!(compra > EPS) || compra < lo - EPS || compra > hi + EPS) continue;
+          if (q > 0 && Math.abs(compra - lo) <= EPS) continue;
+          relajar(j, a + compra - leg, st.cost + compra * effI, nextStops, st, compra);
         }
       }
 
@@ -221,6 +237,31 @@ function kmAlcanzable(opts) {
     }
   }
   return maxKm;
+}
+
+/* Por cada tramo de 5 km se quedan la más barata, la de menor desvío y las
+   de los extremos: quitar el resto no deja sin salida un viaje viable. */
+export function adelgazar(cands) {
+  var tramos = new Map();
+  cands.forEach(function (c) {
+    var b = Math.floor(c.km / 5);
+    var t = tramos.get(b);
+    if (!t) { tramos.set(b, { barata: c, cerca: c, primera: c, ultima: c }); return; }
+    if (c.eff < t.barata.eff) t.barata = c;
+    if (c.halfDetour < t.cerca.halfDetour || (c.halfDetour === t.cerca.halfDetour && c.eff < t.cerca.eff)) t.cerca = c;
+    if (c.routeFuel < t.primera.routeFuel) t.primera = c;
+    if (c.routeFuel > t.ultima.routeFuel) t.ultima = c;
+  });
+  var quedan = new Set();
+  tramos.forEach(function (t) { quedan.add(t.barata).add(t.cerca).add(t.primera).add(t.ultima); });
+  return cands.filter(function (c) { return quedan.has(c); });
+}
+
+/* Litros con dos decimales sin que el importe mostrado pase del máximo en euros. */
+export function litrosMostrados(buy, eff, maxBuyEur) {
+  var l = Math.round(buy * 100) / 100;
+  if (maxBuyEur > 0 && Number((l * eff).toFixed(2)) > maxBuyEur) l = Math.round(l * 100 - 1) / 100;
+  return l;
 }
 
 export function planificar(opts) {

@@ -1,7 +1,7 @@
 import { $, car, discountFor, esc, fetchJson, fmt, state, titleCase } from "./app.js";
 import { currentLang } from "./i18n.js";
 import { classifyStep, routeSteps } from "./osrm.js";
-import { firmaPlan, planificar } from "./plan-viaje.js";
+import { adelgazar, firmaPlan, litrosMostrados, planificar } from "./plan-viaje.js";
 
 /* ---------- Planificador de viaje largo + histórico de precios ---------- */
 var planner = { gauge: 50, reserve: 25, strategy: "barato", lastPlan: null, lastSig: null, seq: 0 };
@@ -427,17 +427,7 @@ function runPlanner() {
       });
     });
     cands.sort(function (a, b) { return a.km - b.km; });
-    // Quédate con la más barata de cada tramo de 5 km para no parar en
-    // gasolineras pegadas unas a otras.
-    var slim = [], bucket = -1, bestInBucket = null;
-    cands.forEach(function (cand) {
-      var b = Math.floor(cand.km / 5);
-      if (b !== bucket) {
-        if (bestInBucket) slim.push(bestInBucket);
-        bucket = b; bestInBucket = cand;
-      } else if (cand.eff < bestInBucket.eff) bestInBucket = cand;
-    });
-    if (bestInBucket) slim.push(bestInBucket);
+    var slim = adelgazar(cands);
 
     var plan = planificar({
       cands: slim,
@@ -497,7 +487,7 @@ function renderPlan(plan, route, ctx) {
   var totalBuy = 0, totalCost = 0;
   var rows = plan.stops.map(function (st, i) {
     var arriveR = Math.round(st.arriveL * 100) / 100;
-    var buyR = Math.round(st.buy * 100) / 100;
+    var buyR = litrosMostrados(st.buy, st.cand.eff, ctx.maxBuyEur);
     var leaveR = Math.round((arriveR + buyR) * 100) / 100;
     var stopCost = buyR * st.cand.eff;
     totalBuy += buyR;

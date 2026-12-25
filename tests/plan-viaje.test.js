@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { planificar, firmaPlan } from "../src/plan-viaje.js";
+import { planificar, firmaPlan, adelgazar, litrosMostrados } from "../src/plan-viaje.js";
 import { ordenarLugares } from "../src/lugares.js";
 
 // Ruta de prueba: 0,07 l/km. Una gasolinera cada `paso` km.
@@ -142,5 +142,38 @@ describe("lugares", () => {
   });
   it("quita duplicados con el mismo nombre completo", () => {
     assert.equal(ordenarLugares([city, { ...city, lat: "42.139" }]).length, 1);
+  });
+});
+
+describe("casos del revisor", () => {
+  const nada = { tank: 40, startL: 20, reserveL: 0, strategy: "barato", minBuyL: 0, maxBuyL: 0, maxBuyEur: 0 };
+  const st = (routeFuel, halfDetour, eff, km = routeFuel * 10) => ({ km, routeFuel, halfDetour, eff });
+
+  it("el filtro por tramos no borra la única gasolinera viable", () => {
+    const sinDesvio = st(7, 0, 1.6, 100), barataLejos = st(7.07, 0.21, 1.5, 101);
+    const out = adelgazar([sinDesvio, barataLejos]);
+    assert.ok(out.includes(sinDesvio) && out.includes(barataLejos));
+    const p = planificar({ ...nada, startL: 17.2, reserveL: 10, cands: out, totalFuel: 28 });
+    assert.equal(p.ok, true);
+  });
+  it("el filtro por tramos sigue quitando gasolineras peores en todo", () => {
+    const a = st(7, 0, 1.5, 100), b = st(7.01, 0.1, 1.6, 101), c = st(7.02, 0.2, 1.7, 102), d = st(7.03, 0, 1.6, 103);
+    assert.ok(adelgazar([a, b, c, d]).length < 4);
+  });
+  it("la poda no declara inviable un viaje viable", () => {
+    const p = planificar({ ...nada, tank: 16, startL: 6, totalFuel: 26, minBuyL: 10, maxBuyL: 10,
+      cands: [st(5, 0.05, 1.0), st(5.5, 0, 1.2), st(11, 0, 1.5)] });
+    assert.equal(p.ok, true, p.reason);
+  });
+  it("compra de más en la barata para dejar solo el mínimo en la cara", () => {
+    const p = planificar({ ...nada, tank: 36, startL: 10, totalFuel: 21, minBuyL: 5, maxBuyL: 10,
+      cands: [st(2, 0, 1.4), st(12, 1, 1.6)] });
+    const coste = p.stops.reduce((s, x) => s + x.buy * x.cand.eff, 0);
+    assert.ok(Math.abs(coste - 19.2) < 1e-6, "coste " + coste);
+  });
+  it("el importe mostrado no pasa del máximo en euros", () => {
+    const l = litrosMostrados(50 / 1.409, 1.409, 50);
+    assert.ok(Number((l * 1.409).toFixed(2)) <= 50);
+    assert.equal(litrosMostrados(12.344, 1.5, 0), 12.34);
   });
 });
