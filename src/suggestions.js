@@ -1,4 +1,16 @@
 /* ---------- Sugerencias ---------- */
+export var SUGGESTION_CATEGORIES = ["Idea", "Fallo", "Gasolinera o precio", "Otra"];
+export var SUGGESTION_MAX_TEXT = 1960;
+export var SUGGESTION_MAX_TOTAL = 2000;
+
+export function composeSuggestionText(category, text) {
+  var trimmed = String(text == null ? "" : text).trim();
+  if (!trimmed) return "";
+  var cat = SUGGESTION_CATEGORIES.indexOf(category) >= 0 ? category : SUGGESTION_CATEGORIES[0];
+  var full = "[" + cat + "] " + trimmed;
+  return full.length > SUGGESTION_MAX_TOTAL ? full.slice(0, SUGGESTION_MAX_TOTAL) : full;
+}
+
 var apiBase = "";
 var submitting = false;
 var adminLoadSeq = 0;
@@ -216,10 +228,22 @@ export function initSuggestions(opts) {
   if (typeof document === "undefined") return;
 
   var form = document.getElementById("suggestion-form");
+  var categoryEl = document.getElementById("suggestion-category");
   var ideaEl = document.getElementById("suggestion-idea");
+  var counterEl = document.getElementById("suggestion-count");
   var contactEl = document.getElementById("suggestion-contact");
   var websiteEl = document.getElementById("suggestion-website");
   var statusEl = document.getElementById("suggestion-status");
+
+  function updateCounter() {
+    if (!counterEl || !ideaEl) return;
+    var max = Number(ideaEl.getAttribute("maxlength")) || SUGGESTION_MAX_TEXT;
+    counterEl.textContent = String(ideaEl.value.length) + " / " + String(max);
+  }
+  if (ideaEl && counterEl) {
+    updateCounter();
+    ideaEl.addEventListener("input", updateCounter);
+  }
 
   if (statusEl) {
     statusEl.setAttribute("role", "status");
@@ -243,11 +267,13 @@ export function initSuggestions(opts) {
     e.preventDefault();
     if (submitting) return;
 
+    var sentCategory = categoryEl ? categoryEl.value : SUGGESTION_CATEGORIES[0];
     var sentIdea = ideaEl ? ideaEl.value : "";
+    var composedIdea = composeSuggestionText(sentCategory, sentIdea);
     var sentContact = contactEl ? contactEl.value : "";
     var sentWebsite = websiteEl ? websiteEl.value : "";
 
-    if (!sentIdea.trim()) {
+    if (!composedIdea) {
       if (statusEl) {
         statusEl.textContent = "Escribe tu idea antes de enviarla.";
         statusEl.setAttribute("data-state", "error");
@@ -264,7 +290,7 @@ export function initSuggestions(opts) {
     }
 
     sendSuggestion(fetch, apiBase, {
-      idea: sentIdea,
+      idea: composedIdea,
       contact: sentContact,
       website: sentWebsite
     }).then(function (res) {
@@ -276,7 +302,10 @@ export function initSuggestions(opts) {
           statusEl.textContent = "¡Gracias! Tu idea ha llegado.";
           statusEl.setAttribute("data-state", "success");
         }
-        if (ideaEl && ideaEl.value === sentIdea) ideaEl.value = "";
+        if (ideaEl && ideaEl.value === sentIdea) {
+          ideaEl.value = "";
+          updateCounter();
+        }
         if (contactEl && contactEl.value === sentContact) contactEl.value = "";
         if (websiteEl && websiteEl.value === sentWebsite) websiteEl.value = "";
         if (canReadSuggestions(readStorage("counter-token"), readStorage("counter-user"))) {
