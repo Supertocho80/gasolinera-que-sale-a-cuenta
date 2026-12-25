@@ -3,6 +3,7 @@ import { COCHES_MEDIOS, esPrimeraVisita, prepararCoches } from "./coche-medio.js
 import { crearOSeleccionar } from "./coches.js";
 import { collectWithinDetour, distanceToRouteKm, fijarNetoEquivalente, polylineFromSteps, radiusLabel, routeNotice } from "./corridor.js";
 import { initCounter, prefillRefuel } from "./counter.js";
+import { columnasFila, ordenBloques, separarPines, textoProgreso } from "./escritorio.js";
 import { currentLang, initI18n, translateText } from "./i18n.js";
 import { loadLeaflet } from "./leaflet-loader.js";
 import { classifyStep, routeMix, routeSegments, routeSteps } from "./osrm.js";
@@ -42,7 +43,7 @@ export var state = {
   origin: { lat: HOME.lat, lon: HOME.lon, label: HOME.label, manual: false },
   destination: null,
   stations: null, pricesFecha: "", pricesSource: "", refreshing: false, lastRefreshTry: 0,
-  lastList: [], seq: 0,
+  lastList: [], lastDirect: null, routeLine: null, routeLineEstimated: false, seq: 0,
   stationFilter: "", showOtherFuel: false
 };
 var LAST_ORIGIN_KEY = "gasolinera_last_origin_v1";
@@ -295,9 +296,7 @@ function applyStationFilter() {
 function syncOtherFuelVisibility() {
   var results = $("results");
   if (!results) return;
-  Array.prototype.forEach.call(results.querySelectorAll(".other-fuel"), function (el) {
-    el.hidden = !state.showOtherFuel;
-  });
+  results.classList.toggle("show-other", !!state.showOtherFuel);
 }
 function haversineKm(aLat, aLon, bLat, bLon) {
   var R = 6371, p1 = aLat * Math.PI / 180, p2 = bLat * Math.PI / 180;
@@ -522,12 +521,63 @@ function inBatches(items, size, fn, signal) {
   return next();
 }
 
+/* ---------- Estado de recálculo y progreso ---------- */
+function ensureCalcProgressEl() {
+  var el = $("calc-progress");
+  if (el) return el;
+  var results = $("results");
+  if (!results || !results.parentNode) return null;
+  el = document.createElement("div");
+  el.id = "calc-progress";
+  el.className = "calc-progress";
+  el.setAttribute("role", "status");
+  el.setAttribute("aria-live", "polite");
+  el.hidden = true;
+  el.innerHTML = '<div class="calc-progress-bar"><span class="calc-progress-fill"></span></div><span class="calc-progress-text"></span>';
+  results.parentNode.insertBefore(el, results);
+  return el;
+}
+
+function hasShownResults() {
+  var results = $("results");
+  return !!(results && results.querySelector(".station"));
+}
+
+function setRecalculando(active, hechas, total) {
+  var layout = document.querySelector(".ranking-layout");
+  var results = $("results");
+  var prog = ensureCalcProgressEl();
+  if (active) {
+    if (hasShownResults()) {
+      if (layout) layout.classList.add("is-recalculando");
+      if (results) results.setAttribute("aria-busy", "true");
+    }
+    if (prog) {
+      prog.hidden = false;
+      var txt = prog.querySelector(".calc-progress-text");
+      if (txt) txt.textContent = trText(textoProgreso(hechas || 0, total || 0));
+      var fill = prog.querySelector(".calc-progress-fill");
+      var hasTot = (total || 0) > 0;
+      prog.classList.toggle("is-indeterminate", !hasTot);
+      if (fill) {
+        fill.style.width = hasTot ? Math.min(100, Math.round(((hechas || 0) / total) * 100)) + "%" : "";
+      }
+    }
+  } else {
+    if (layout) layout.classList.remove("is-recalculando");
+    if (results) results.removeAttribute("aria-busy");
+    if (prog) prog.hidden = true;
+  }
+}
+
 /* ---------- Cálculo ---------- */
 function compute() {
   if (computeAbort) {
     try { computeAbort.abort(); } catch (e) {}
     computeAbort = null;
   }
+  hideBackToMapBtn();
+  state.routeLine = null;
   var noticeEl = $("route-notice");
   function setRouteNotice(msg) {
     if (!noticeEl) return;
@@ -541,9 +591,13 @@ function compute() {
   var signal = ctl ? ctl.signal : null;
   var c = car(), o = state.origin, dest = state.destination;
   var final = dest || o;
-  if (!state.stations) return;
+  if (!state.stations) {
+    setRecalculando(false);
+    return;
+  }
   if (!(state.amount > 0)) {
     if (computeAbort === ctl) computeAbort = null;
+    setRecalculando(false);
     $("status").textContent = "";
     var noAmountMsg = "Elige cuánto echas: pulsa +5, +10 o +50 como en el surtidor, o escribe la cantidad a mano.";
     $("results").innerHTML = '<div class="empty">' + noAmountMsg + "</div>";
@@ -552,6 +606,7 @@ function compute() {
     return;
   }
   $("status").innerHTML = '<span class="spin"></span>Calculando rutas por carretera…';
+  setRecalculando(true, 0, 0);
   var ansEl = $("featured-answer");
   var hasLoadedCard = !!(ansEl && ansEl.querySelector(".answer-card:not(.answer-card--state)"));
   if (!hasLoadedCard) renderFeaturedAnswer("loading");
@@ -559,6 +614,7 @@ function compute() {
 
   function showEmpty() {
     if (computeAbort === ctl) computeAbort = null;
+    setRecalculando(false);
     $("status").textContent = "";
     if (dest) setRouteNotice(routeNotice(lineFailed, anyEstimated, capped));
     var fuelLbl = c.fuel === "diesel" ? "diésel" : "gasolina 95";
@@ -625,6 +681,8 @@ function compute() {
 
   lineP.then(function (line) {
     if (seq !== state.seq || (signal && signal.aborted)) return;
+    state.routeLine = (dest && Array.isArray(line) && line.length >= 2) ? line : null;
+    state.routeLineEstimated = !!(dest && lineFailed);
     var cands = [];
     state.stations.forEach(function (s) {
       var pump = s[c.fuel];
@@ -661,6 +719,7 @@ function compute() {
     var directP = dest ? routeMix([o, dest], { signal: signal }).catch(function () { return null; }) : Promise.resolve(null);
     return directP.then(function (direct) {
       if (seq !== state.seq || (signal && signal.aborted)) return;
+      var evalDone = 0, evalTotal = 0;
       function evaluateCand(cand) {
         if (signal && signal.aborted) return Promise.resolve(cand);
         return routeMix([o, cand.s, final], { signal: signal }).then(function (mix) {
@@ -673,6 +732,10 @@ function compute() {
           scoreCand(cand, direct);
           if (dest && !(direct && direct.road)) cand.noDetourData = true;
           if (dest && !cand.mix.road) anyEstimated = true;
+          if (seq === state.seq) {
+            evalDone++;
+            setRecalculando(true, evalDone, evalTotal);
+          }
           return cand;
         });
       }
@@ -680,9 +743,12 @@ function compute() {
       var doneP, pool = [];
       if (dest) {
         pool = [nearest].concat(cands.filter(function (x) { return x !== nearest; }));
+        var wantCount = cands.indexOf(nearest) < 34 ? 34 : 35;
+        evalTotal = Math.min(pool.length, wantCount);
+        setRecalculando(true, 0, evalTotal);
         doneP = collectWithinDetour(pool, evaluateCand, {
           maxKm: state.radiusKm,
-          want: cands.indexOf(nearest) < 34 ? 34 : 35,
+          want: wantCount,
           maxTries: 49,
           batchSize: 7,
           signal: signal
@@ -690,6 +756,8 @@ function compute() {
       } else {
         var top = cands.slice(0, 34);
         if (top.indexOf(nearest) < 0) top.push(nearest);
+        evalTotal = top.length;
+        setRecalculando(true, 0, evalTotal);
         doneP = inBatches(top, 7, evaluateCand, signal);
       }
 
@@ -713,6 +781,16 @@ function compute() {
         render(done, nearest, direct);
       });
     });
+  }).catch(function (err) {
+    if (seq !== state.seq) return;
+    if (computeAbort === ctl) computeAbort = null;
+    setRecalculando(false);
+    console.error(err);
+    var failMsg = "No se ha podido recalcular. Vuelve a intentarlo.";
+    $("status").textContent = "";
+    $("results").innerHTML = '<div class="empty">' + failMsg + "</div>";
+    renderFeaturedAnswer("error", failMsg);
+    applyStationFilter();
   });
 }
 
@@ -856,6 +934,8 @@ function renderFeaturedAnswer(kind, payload) {
 }
 
 function render(list, nearest, direct) {
+  setRecalculando(false);
+  state.lastDirect = direct || null;
   var c = car(), o = state.origin, dest = state.destination;
   var ref = list.filter(function (x) { return x === nearest; })[0] || list[0];
   var cappedAny = state.mode === "euros" && list.some(function (x) { return x.capped; });
@@ -890,27 +970,29 @@ function render(list, nearest, direct) {
 
     var otherPump = s[otherFuel];
     var hasOther = typeof otherPump === "number" && isFinite(otherPump) && otherPump > 0;
-    var otherHtml;
+    var otherHtml, otherPrecioTexto = null;
     if (hasOther) {
       if (hasDisc) {
         var otherEff = cand.disc.type === "percent"
           ? otherPump * (1 - cand.disc.value / 100)
           : otherPump - cand.disc.value / 100;
         otherEff = Math.max(0.01, otherEff);
+        otherPrecioTexto = fmt(otherEff, 3) + " €/l";
         var otherLbl = otherFuelLabel + (cand.disc.value > 0 ? " (con descuento):" : " (con recargo):");
-        otherHtml = '<div class="other-fuel"' + (state.showOtherFuel ? "" : " hidden") + '>' +
+        otherHtml = '<div class="other-fuel">' +
           '<span class="of-lbl">' + otherLbl + '</span>' +
           '<span class="of-vals"><s class="of-pump">' + fmt(otherPump, 3) + ' €/l</s> ' +
           '<b class="of-price">' + fmt(otherEff, 3) + ' €/l</b></span></div>';
       } else {
-        otherHtml = '<div class="other-fuel"' + (state.showOtherFuel ? "" : " hidden") + '>' +
+        otherPrecioTexto = fmt(otherPump, 3) + " €/l";
+        otherHtml = '<div class="other-fuel">' +
           '<span class="of-lbl">' + otherFuelLabel + ' (sin descuento):</span>' +
           '<span class="of-vals"><b class="of-price">' + fmt(otherPump, 3) + ' €/l</b></span></div>';
       }
     } else {
-      otherHtml = '<div class="other-fuel is-missing"' + (state.showOtherFuel ? "" : " hidden") + '>' +
+      otherHtml = '<div class="other-fuel is-missing">' +
         '<span class="of-lbl">' + otherFuelLabel + ':</span>' +
-        '<span class="of-none">Sin dato</span></div>';
+        '<span class="of-none">Sin datos</span></div>';
     }
 
     var stats, saving = "", savingBadge = "", savingBadgeNeg = false, savingBadgeRef = false;
@@ -1054,11 +1136,24 @@ function render(list, nearest, direct) {
     }
 
     var zoneLabel = titleCase(s.municipio || s.direccion);
+    var cols = columnasFila({
+      totalText: rm.totalText,
+      extraText: rm.extraText,
+      calle: titleCase(s.direccion),
+      otroLabel: otherFuelLabel + (hasDisc && hasOther ? " con dto." : ""),
+      otroPrecioTexto: otherPrecioTexto
+    });
+    var colsHtml = '<span class="st-cols">' + cols.map(function (col) {
+      return '<span class="st-col st-col--' + col.clave + (col.clave === "otro" && !hasOther ? " is-missing" : "") + '">' +
+        '<span class="st-col-lbl">' + esc(col.etiqueta) + "</span>" +
+        '<span class="st-col-val">' + esc(col.valor) + "</span></span>";
+    }).join("") + "</span>";
     return '<article class="station' + (winner ? " winner" : "") + '" data-idx="' + i + '" tabindex="-1">' +
       '<button type="button" class="st-row-btn" data-toggle-station="' + i + '" aria-expanded="false" aria-controls="st-detail-' + i + '">' +
       '<span class="rank">' + (i + 1) + "</span>" +
       '<span class="st-main"><span class="st-name">' + esc(titleCase(s.rotulo)) + "</span>" +
       '<span class="st-zone">' + esc(zoneLabel) + "</span></span>" +
+      colsHtml +
       '<span class="pricebox">' + priceHtml + "</span>" +
       '<span class="st-chevron" aria-hidden="true"></span>' +
       "</button>" +
@@ -1085,14 +1180,15 @@ function render(list, nearest, direct) {
       "</div>" +
       '<div class="mapwrap" hidden><div class="route-map"></div>' +
       '<div class="map-legend">' +
-      '<span><span class="sw city"></span>Ciudad · ' + fmt(cand.mix.cityKm, 2) + " km · " + fmt(c.city, 2) + " l/100 km</span>" +
-      '<span><span class="sw hw"></span>Autovía / carretera rápida · ' + fmt(cand.mix.hwKm, 2) + " km · " + fmt(c.hw, 2) + " l/100 km</span>" +
+      '<span><span class="sw city"></span>Ciudad · ' + fmt(c.city, 2) + " l/100 km</span>" +
+      '<span><span class="sw hw"></span>Autovía / carretera rápida · ' + fmt(c.hw, 2) + " l/100 km</span>" +
       "</div></div>" +
       "</div>" +
       "</article>";
   }).join("");
   state.lastList = list;
   $("results").innerHTML = html;
+  syncOtherFuelVisibility();
   renderFeaturedAnswer("ready", { list: list, nearest: nearest, direct: direct });
   applyStationFilter();
   function stat(b, span) { return '<div class="stat"><b>' + b + "</b><span>" + span + "</span></div>"; }
@@ -1184,7 +1280,11 @@ var overviewNeedsFit = false;
 var overviewLastIdxs = null;
 var overviewLeaflet = null;
 var overviewLoading = false;
+var overviewPinMarkers = Object.create(null);
+var overviewPinItems = [];
 var focusCardTimer = null;
+var backToMapBtn = null;
+var backToMapTimer = null;
 
 function isCoarsePointer() {
   return !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
@@ -1217,9 +1317,97 @@ function ensureOverviewMap(L) {
   }).addTo(overviewMap);
   overviewLayer = L.layerGroup().addTo(overviewMap);
   overviewMap.on("zoomend moveend", function () {
-    requestAnimationFrame(layoutOverviewBadges);
+    requestAnimationFrame(layoutOverviewPinsAndBadges);
   });
   return overviewMap;
+}
+
+function layoutOverviewPinsAndBadges() {
+  var box = $("ranking-map");
+  if (!overviewMap || !box || box.offsetWidth === 0 || box.offsetHeight === 0) return;
+  if (overviewPinItems.length) {
+    var pts = overviewPinItems.map(function (it) {
+      var p = overviewMap.latLngToContainerPoint([it.lat, it.lon]);
+      return { x: p.x, y: p.y };
+    });
+    var offsets = separarPines(pts, 30);
+    for (var i = 0; i < overviewPinItems.length; i++) {
+      var el = overviewPinItems[i].marker && overviewPinItems[i].marker.getElement
+        ? overviewPinItems[i].marker.getElement() : null;
+      var btn = el ? el.querySelector(".map-pin") : null;
+      if (btn) {
+        var off = offsets[i];
+        btn.style.translate = (off.dx || off.dy) ? (off.dx + "px " + off.dy + "px") : "";
+      }
+    }
+  }
+  layoutOverviewBadges();
+}
+
+function setHoverSync(idx, active, fromMap) {
+  if (!isFinite(idx)) return;
+  var marker = overviewPinMarkers[idx];
+  if (marker) {
+    var el = marker.getElement ? marker.getElement() : null;
+    var btn = el ? el.querySelector(".map-pin") : null;
+    if (btn) btn.classList.toggle("is-hover", !!active);
+    if (typeof marker.setZIndexOffset === "function") {
+      marker.setZIndexOffset(active ? 5000 : (marker._baseZ || 0));
+    }
+  }
+  if (fromMap) {
+    var results = $("results");
+    var card = results ? results.querySelector('.station[data-idx="' + idx + '"]') : null;
+    if (card) card.classList.toggle("is-hover", !!active);
+  }
+}
+
+function isMapOnScreen() {
+  var box = $("ranking-map");
+  if (!box || isOverviewBoxHidden(box)) return false;
+  var r = box.getBoundingClientRect();
+  if (r.width === 0 || r.height === 0) return false;
+  return r.bottom > 40 && r.top < (window.innerHeight || 0) - 40;
+}
+
+function hideBackToMapBtn() {
+  clearTimeout(backToMapTimer);
+  if (backToMapBtn) backToMapBtn.hidden = true;
+}
+
+function ensureBackToMapBtn() {
+  if (backToMapBtn) return backToMapBtn;
+  backToMapBtn = document.createElement("button");
+  backToMapBtn.type = "button";
+  backToMapBtn.id = "back-to-map-btn";
+  backToMapBtn.className = "back-to-map-btn";
+  backToMapBtn.hidden = true;
+  backToMapBtn.textContent = trText("Volver al mapa");
+  backToMapBtn.addEventListener("click", function () {
+    var target = document.querySelector(".map-col") || $("ranking-map-panel") || $("ranking-map");
+    if (target && target.scrollIntoView) {
+      var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "nearest" });
+    }
+    hideBackToMapBtn();
+  });
+  document.body.appendChild(backToMapBtn);
+  return backToMapBtn;
+}
+
+function maybeShowBackToMapBtn() {
+  clearTimeout(backToMapTimer);
+  function check() {
+    if (isMapOnScreen()) {
+      hideBackToMapBtn();
+    } else {
+      var btn = ensureBackToMapBtn();
+      btn.textContent = trText("Volver al mapa");
+      btn.hidden = false;
+    }
+  }
+  if (!isMapOnScreen()) check();
+  backToMapTimer = setTimeout(check, 420);
 }
 
 function layoutOverviewBadges() {
@@ -1323,13 +1511,24 @@ function renderOverviewMap(L) {
   }
   var idxs = Array.isArray(overviewLastIdxs) ? overviewLastIdxs : [];
   overviewLayer.clearLayers();
+  overviewPinMarkers = Object.create(null);
+  overviewPinItems = [];
   var fitBoundsPts = [];
+  if (state.destination && state.routeLine && state.routeLine.length >= 2) {
+    L.polyline(state.routeLine, {
+      color: "#2563eb",
+      weight: 4,
+      opacity: 0.72,
+      dashArray: state.routeLineEstimated ? "8 8" : null,
+      interactive: false
+    }).addTo(overviewLayer);
+  }
   var o = state.origin;
   if (o && isFinite(o.lat) && isFinite(o.lon)) {
     L.marker([o.lat, o.lon], {
       icon: L.divIcon({
         className: "map-point-wrap",
-        html: '<span class="map-origin-dot" aria-hidden="true"></span>',
+        html: '<span class="map-point-chip"><span class="map-origin-dot" aria-hidden="true"></span><span class="map-point-lbl">' + esc(trText("Origen")) + "</span></span>",
         iconSize: [20, 20],
         iconAnchor: [10, 10]
       }),
@@ -1343,7 +1542,7 @@ function renderOverviewMap(L) {
     L.marker([dest.lat, dest.lon], {
       icon: L.divIcon({
         className: "map-point-wrap",
-        html: '<span class="map-dest-dot" aria-hidden="true"></span>',
+        html: '<span class="map-point-chip"><span class="map-dest-dot" aria-hidden="true"></span><span class="map-point-lbl">' + esc(trText("Destino")) + "</span></span>",
         iconSize: [18, 18],
         iconAnchor: [9, 9]
       }),
@@ -1397,14 +1596,14 @@ function renderOverviewMap(L) {
       (rankNum === 1 ? " is-winner" : "") +
       (showBadge ? " has-badge" : "");
     var pinHtml =
-      '<button type="button" class="' + pinCls + '" data-pin-idx="' + idx +
+      '<button type="button" tabindex="-1" class="' + pinCls + '" data-pin-idx="' + idx +
       '"' + (isTop ? ' data-badge-pos="' + pos + '"' : "") +
-      ' aria-label="' + esc(ariaLbl) + '" title="' + esc(ariaLbl) + '">' +
+      ' aria-label="' + esc(ariaLbl) + '">' +
       '<span class="map-pin-head">' + rankNum + "</span>" +
       (showBadge ? '<span class="' + badgeCls + '" aria-hidden="true">' + esc(trText(badgeText)) + "</span>" : "") +
       "</button>";
     var zIndex = isTop ? (2500 - pos * 100) : (100 + Math.max(0, state.lastList.length - idx));
-    L.marker([s.lat, s.lon], {
+    var marker = L.marker([s.lat, s.lon], {
       icon: L.divIcon({
         className: "map-pin-wrap",
         html: pinHtml,
@@ -1414,12 +1613,38 @@ function renderOverviewMap(L) {
       keyboard: false,
       zIndexOffset: zIndex
     }).addTo(overviewLayer);
+    marker._baseZ = zIndex;
+    overviewPinMarkers[idx] = marker;
+    overviewPinItems.push({ marker: marker, idx: idx, lat: s.lat, lon: s.lon });
+    marker.bindTooltip(esc(titleCase(s.rotulo)) + " · " + esc(fmt(cand.eff, 3) + " €/l"), {
+      direction: "top",
+      offset: [0, -18],
+      className: "map-pin-tooltip"
+    });
+    var rm = routeDisplayMetrics(cand, state.lastDirect);
+    var popupHtml =
+      '<div class="map-popup">' +
+      '<div class="map-popup-head">' +
+      '<span class="map-popup-rank">#' + rankNum + "</span>" +
+      '<strong class="map-popup-name">' + esc(titleCase(s.rotulo)) + "</strong>" +
+      "</div>" +
+      '<div class="map-popup-price-row">' +
+      '<span class="map-popup-price">' + esc(fmt(cand.eff, 3) + " €/l") + "</span>" +
+      (badgeText ? '<span class="map-popup-badge' + (cand._savingBadgeNeg ? " is-neg" : cand._savingBadgeRef ? " is-ref" : "") + '">' + esc(trText(badgeText)) + "</span>" : "") +
+      "</div>" +
+      '<div class="map-popup-meta">' +
+      '<span>' + esc(trText("Ruta total")) + ": <b>" + esc(rm.totalText) + "</b></span>" +
+      '<span>' + esc(trText("Desvío extra")) + ": <b>" + esc(rm.extraText) + "</b></span>" +
+      "</div>" +
+      '<button type="button" class="map-popup-btn" data-popup-idx="' + idx + '">' + esc(trText("Ver en la lista")) + "</button>" +
+      "</div>";
+    marker.bindPopup(popupHtml, { className: "map-station-popup", maxWidth: 260, closeButton: true, autoPanPaddingTopLeft: [60, 12], autoPanPaddingBottomRight: [12, 12] });
   });
 
   if (meta) {
     meta.textContent = items.length > 0 ? trText(items.length + " en el mapa") : trText("Sin gasolineras que mostrar en el mapa.");
   }
-  requestAnimationFrame(layoutOverviewBadges);
+  requestAnimationFrame(layoutOverviewPinsAndBadges);
 }
 
 function updateOverviewMap(visibleIdxs) {
@@ -1458,7 +1683,7 @@ export function refreshAllMaps() {
       overviewNeedsFit = false;
       overviewMap.fitBounds(overviewBounds, { padding: [52, 52], maxZoom: 15, animate: false });
     }
-    requestAnimationFrame(layoutOverviewBadges);
+    requestAnimationFrame(layoutOverviewPinsAndBadges);
   }
   var results = $("results");
   if (results) {
@@ -1471,10 +1696,44 @@ export function refreshAllMaps() {
 /* ---------- Controles desplegables, línea resumen y mapa responsivo ---------- */
 var desktopMapMql = (typeof window !== "undefined" && window.matchMedia)
   ? window.matchMedia("(min-width: 1000px)") : null;
+var wideDesktopMql = (typeof window !== "undefined" && window.matchMedia)
+  ? window.matchMedia("(min-width: 1600px)") : null;
 var mobileMapOpen = false;
 
 function isDesktopViewport() {
   return desktopMapMql ? desktopMapMql.matches : (typeof window !== "undefined" && window.innerWidth >= 1000);
+}
+
+function isWideViewport() {
+  return wideDesktopMql ? wideDesktopMql.matches : (typeof window !== "undefined" && window.innerWidth >= 1600);
+}
+
+function syncRankingDomOrder() {
+  var layout = document.querySelector(".ranking-layout");
+  if (!layout) return false;
+  var map = {
+    answer: $("featured-answer"),
+    map: layout.querySelector(":scope > .map-col") || layout.querySelector(".map-col"),
+    summary: layout.querySelector(":scope > .summary-block") || layout.querySelector(".summary-block"),
+    results: layout.querySelector(":scope > .results-col") || layout.querySelector(".results-col")
+  };
+  var keys = ordenBloques(isDesktopViewport(), isWideViewport());
+  var desired = [];
+  for (var i = 0; i < keys.length; i++) {
+    if (map[keys[i]]) desired.push(map[keys[i]]);
+  }
+  var current = Array.prototype.filter.call(layout.children, function (el) {
+    return desired.indexOf(el) >= 0;
+  });
+  var differs = current.length !== desired.length;
+  for (var j = 0; !differs && j < desired.length; j++) {
+    if (current[j] !== desired[j]) differs = true;
+  }
+  if (!differs) return false;
+  for (var k = 0; k < desired.length; k++) {
+    layout.appendChild(desired[k]);
+  }
+  return true;
 }
 
 function setControlsOpen(open) {
@@ -1508,6 +1767,8 @@ function updateSummaryLine() {
 }
 
 function syncResponsiveMap() {
+  hideBackToMapBtn();
+  var reordered = syncRankingDomOrder();
   var panel = $("ranking-map-panel");
   var btn = $("map-toggle");
   var lbl = $("map-toggle-label");
@@ -1520,7 +1781,7 @@ function syncResponsiveMap() {
     panel.hidden = !mobileMapOpen;
     if (btn) btn.setAttribute("aria-expanded", String(mobileMapOpen));
     if (lbl) lbl.textContent = mobileMapOpen ? "Ocultar mapa" : "Ver mapa";
-    if (mobileMapOpen) refreshAllMaps();
+    if (mobileMapOpen || reordered) refreshAllMaps();
   }
 }
 
@@ -1547,6 +1808,9 @@ function copyStationCoords(copyBtn, idx) {
 var debounceT = null;
 function schedule() {
   if (!startupOriginDone) return;
+  if (state.stations && state.amount > 0 && hasShownResults()) {
+    setRecalculando(true, 0, 0);
+  }
   clearTimeout(debounceT);
   debounceT = setTimeout(compute, 250);
 }
@@ -2452,6 +2716,13 @@ export function init() {
       desktopMapMql.addListener(syncResponsiveMap);
     }
   }
+  if (wideDesktopMql) {
+    if (typeof wideDesktopMql.addEventListener === "function") {
+      wideDesktopMql.addEventListener("change", syncResponsiveMap);
+    } else if (typeof wideDesktopMql.addListener === "function") {
+      wideDesktopMql.addListener(syncResponsiveMap);
+    }
+  }
   try {
     var savedRadius = Number(localStorage.getItem("radiusKm"));
     if (savedRadius > 0) { state.radiusKm = Math.min(savedRadius, 500); $("radius").value = state.radiusKm; }
@@ -2521,6 +2792,7 @@ export function init() {
   if (otherFuelChk) {
     state.showOtherFuel = safeStorage("localStorage", "get", "showOtherFuel") === "1";
     otherFuelChk.checked = state.showOtherFuel;
+    syncOtherFuelVisibility();
     otherFuelChk.addEventListener("change", function (e) {
       state.showOtherFuel = Boolean(e.target.checked);
       safeStorage("localStorage", "set", "showOtherFuel", state.showOtherFuel ? "1" : "0");
@@ -2538,14 +2810,53 @@ export function init() {
   });
   setInterval(maybeAutoRefresh, 5 * 60000);
 
-  var mapEl = $("ranking-map");
-  if (mapEl) {
-    mapEl.addEventListener("click", function (e) {
-      var pin = e.target && e.target.closest ? e.target.closest("[data-pin-idx]") : null;
-      if (!pin) return;
-      focusStationCard(Number(pin.getAttribute("data-pin-idx")));
+  var resultsEl = $("results");
+  if (resultsEl) {
+    resultsEl.addEventListener("mouseover", function (e) {
+      var card = e.target && e.target.closest ? e.target.closest(".station[data-idx]") : null;
+      if (!card || (e.relatedTarget && card.contains(e.relatedTarget))) return;
+      setHoverSync(Number(card.getAttribute("data-idx")), true, false);
+    });
+    resultsEl.addEventListener("mouseout", function (e) {
+      var card = e.target && e.target.closest ? e.target.closest(".station[data-idx]") : null;
+      if (!card || (e.relatedTarget && card.contains(e.relatedTarget))) return;
+      setHoverSync(Number(card.getAttribute("data-idx")), false, false);
+    });
+    resultsEl.addEventListener("focusin", function (e) {
+      var card = e.target && e.target.closest ? e.target.closest(".station[data-idx]") : null;
+      if (!card) return;
+      setHoverSync(Number(card.getAttribute("data-idx")), true, false);
+    });
+    resultsEl.addEventListener("focusout", function (e) {
+      var card = e.target && e.target.closest ? e.target.closest(".station[data-idx]") : null;
+      if (!card || (e.relatedTarget && card.contains(e.relatedTarget))) return;
+      setHoverSync(Number(card.getAttribute("data-idx")), false, false);
     });
   }
+  var mapEl = $("ranking-map");
+  if (mapEl) {
+    mapEl.addEventListener("mouseover", function (e) {
+      var pin = e.target && e.target.closest ? e.target.closest("[data-pin-idx]") : null;
+      if (!pin || (e.relatedTarget && pin.contains(e.relatedTarget))) return;
+      setHoverSync(Number(pin.getAttribute("data-pin-idx")), true, true);
+    });
+    mapEl.addEventListener("mouseout", function (e) {
+      var pin = e.target && e.target.closest ? e.target.closest("[data-pin-idx]") : null;
+      if (!pin || (e.relatedTarget && pin.contains(e.relatedTarget))) return;
+      setHoverSync(Number(pin.getAttribute("data-pin-idx")), false, true);
+    });
+    mapEl.addEventListener("click", function (e) {
+      var popupBtn = e.target && e.target.closest ? e.target.closest("[data-popup-idx]") : null;
+      if (!popupBtn) return;
+      var idx = Number(popupBtn.getAttribute("data-popup-idx"));
+      if (overviewMap) overviewMap.closePopup();
+      focusStationCard(idx);
+      maybeShowBackToMapBtn();
+    });
+  }
+  window.addEventListener("scroll", function () {
+    if (backToMapBtn && !backToMapBtn.hidden && isMapOnScreen()) hideBackToMapBtn();
+  }, { passive: true });
   var resizeMapT = null;
   window.addEventListener("resize", function () {
     clearTimeout(resizeMapT);
@@ -2554,6 +2865,7 @@ export function init() {
     }, 150);
   });
 
+  window.addEventListener("hashchange", hideBackToMapBtn);
   initCounter();
   initPlanner();
   initTabs();
@@ -2569,6 +2881,7 @@ export function init() {
   }).then(function () {
     compute();
   }).catch(function () {
+    setRecalculando(false);
     $("status").textContent = "";
     var errMsg = "No se han podido cargar los precios oficiales ahora mismo. Comprueba tu conexión y recarga la página en un momento.";
     $("results").innerHTML = '<div class="empty">' + errMsg + "</div>";
