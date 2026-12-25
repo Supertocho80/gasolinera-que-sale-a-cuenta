@@ -18,6 +18,7 @@ import { renderPanelDescuentos } from "./panel-descuentos.js";
 import { decidirInicio, puedeLocalizarSolo } from "./permiso-ubicacion.js";
 import { initPlanner, openHistory, syncPlannerSummary } from "./planner.js";
 import { textoCuandoPrecios } from "./precios-texto.js";
+import { enlaceReferencia } from "./ref-link.js";
 import { initSelectorCoche } from "./selector-coche.js";
 import { leerSesion } from "./sesion.js";
 import { actualizarSesion, conectarSesionPlanificador, restaurarOrigenYDestino, restaurarPlanificador } from "./sesion-ui.js";
@@ -844,14 +845,16 @@ function renderFeaturedAnswer(kind, payload) {
   var dest = state.destination;
   if (!list || !list.length) return;
   var cand = list[0], s = cand.s;
-  var ref = list.filter(function (x) { return x === nearest; })[0] || list[0];
+  var refIdx = list.indexOf(nearest);
+  if (refIdx < 0) refIdx = 0;
+  var ref = list[refIdx];
   var hasDisc = !!(cand.disc && cand.disc.on && cand.disc.value !== 0);
   var savingHtml;
   if (cand !== ref && cand._savingBadge) {
     savingHtml =
       '<div class="answer-saving">' +
       '<span class="answer-saving-val' + (cand._savingBadgeNeg ? " is-neg" : "") + '">' + esc(cand._savingBadge) + "</span>" +
-      '<span class="answer-saving-sub">frente a ' + (dest ? "la más próxima a la ruta" : "la más cercana") + '</span></div>';
+      '<span class="answer-saving-sub">frente a ' + enlaceReferencia(refIdx, dest) + '</span></div>';
   } else {
     savingHtml =
       '<div class="answer-saving is-ref">' +
@@ -929,7 +932,10 @@ function render(list, nearest, direct) {
   setRecalculando(false);
   state.lastDirect = direct || null;
   var c = car(), o = state.origin, dest = state.destination;
-  var ref = list.filter(function (x) { return x === nearest; })[0] || list[0];
+  var refIdx = list.indexOf(nearest);
+  if (refIdx < 0) refIdx = 0;
+  var ref = list[refIdx];
+  var refLink = enlaceReferencia(refIdx, dest);
   var cappedAny = state.mode === "euros" && list.some(function (x) { return x.capped; });
   var cappedAll = state.mode === "euros" && list.length > 0 && list.every(function (x) { return x.capped; });
   var warn = $("tank-warn");
@@ -1000,16 +1006,16 @@ function render(list, nearest, direct) {
           stat(fmt(cand.net, 2) + " l", "netos tras el viaje") +
           stat(cand.netPrice ? fmt(cand.netPrice, 3) + " €/l" : "—", "precio neto real");
       }
-      var diffEur = ahorroEuros(cand, ref);
+      var diffEur = ahorroEuros(cand, ref, list[0]);
       var safeEur = Math.abs(diffEur) < 0.005 ? 0 : diffEur;
       if (cand !== ref) {
         if (cand.capped || ref.capped) {
           var fillTxt = cand.capped ? "Llenas el depósito: " : (dest ? "La más próxima a la ruta" : "La más cercana") + " llena el depósito: ";
           if (safeEur >= 0) {
-            saving = '<div class="saving">' + fillTxt + "ahorras " + fmt(safeEur, 2) + " € frente a " + (dest ? "la más próxima a la ruta" : "la más cercana") + ", contando precio y desvío</div>";
+            saving = '<div class="saving">' + fillTxt + "ahorras " + fmt(safeEur, 2) + " € frente a " + refLink + ", contando precio y desvío</div>";
             savingBadge = "Ahorras " + fmt(safeEur, 2) + " €";
           } else {
-            saving = '<div class="saving neg">' + fillTxt + "pierdes " + fmt(-safeEur, 2) + " € frente a " + (dest ? "la más próxima a la ruta" : "la más cercana") + ", contando precio y desvío</div>";
+            saving = '<div class="saving neg">' + fillTxt + "pierdes " + fmt(-safeEur, 2) + " € frente a " + refLink + ", contando precio y desvío</div>";
             savingBadge = "Pierdes " + fmt(-safeEur, 2) + " €";
             savingBadgeNeg = true;
           }
@@ -1017,10 +1023,10 @@ function render(list, nearest, direct) {
           var diffL = cand.net - ref.net;
           var safeL = Math.abs(diffL) < 0.005 ? 0 : diffL;
           if (safeEur >= 0) {
-            saving = '<div class="saving">+' + fmt(Math.max(0, safeL), 2) + " l netos (≈" + fmt(safeEur, 2) + " €) frente a " + (dest ? "la más próxima a la ruta" : "la más cercana") + "</div>";
+            saving = '<div class="saving">+' + fmt(Math.max(0, safeL), 2) + " l netos (≈" + fmt(safeEur, 2) + " €) frente a " + refLink + "</div>";
             savingBadge = "Ahorras " + fmt(safeEur, 2) + " €";
           } else {
-            saving = '<div class="saving neg">' + (safeL ? fmt(safeL, 2) : "Menos de 0,01") + " l netos (≈−" + fmt(-safeEur, 2) + " €) frente a " + (dest ? "la más próxima a la ruta" : "la más cercana") + "</div>";
+            saving = '<div class="saving neg">' + (safeL ? fmt(safeL, 2) : "Menos de 0,01") + " l netos (≈−" + fmt(-safeEur, 2) + " €) frente a " + refLink + "</div>";
             savingBadge = "Pierdes " + fmt(-safeEur, 2) + " €";
             savingBadgeNeg = true;
           }
@@ -1042,10 +1048,10 @@ function render(list, nearest, direct) {
       var diffE = ref.total - cand.total;
       if (cand !== ref) {
         if (diffE >= 0) {
-          saving = '<div class="saving">Ahorras ' + fmt(diffE, 2) + " € frente a " + (dest ? "la más próxima a la ruta" : "la más cercana") + "</div>";
+          saving = '<div class="saving">Ahorras ' + fmt(diffE, 2) + " € frente a " + refLink + "</div>";
           savingBadge = "Ahorras " + fmt(diffE, 2) + " €";
         } else {
-          saving = '<div class="saving neg">Te cuesta ' + fmt(-diffE, 2) + " € más que " + (dest ? "la más próxima a la ruta" : "la más cercana") + "</div>";
+          saving = '<div class="saving neg">Te cuesta ' + fmt(-diffE, 2) + " € más que " + refLink + "</div>";
           savingBadge = "Pierdes " + fmt(-diffE, 2) + " €";
           savingBadgeNeg = true;
         }
@@ -2575,8 +2581,21 @@ export function init() {
     syncAmount();
     schedule();
   });
+  function irAReferencia(idx) {
+    if (!Number.isInteger(idx) || idx < 0) return;
+    var results = $("results");
+    var card = results ? results.querySelector('.station[data-idx="' + idx + '"]') : null;
+    if (card && card.hidden) clearStationFilter(false);
+    focusStationCard(idx);
+  }
   $("results").addEventListener("click", function (e) {
     if (!e.target.closest) return;
+    var refLink = e.target.closest("[data-ver-ref]");
+    if (refLink) {
+      e.preventDefault();
+      irAReferencia(Number(refLink.getAttribute("data-ver-ref")));
+      return;
+    }
     var toggleBtn = e.target.closest("[data-toggle-station]");
     if (toggleBtn) {
       var card = toggleBtn.closest(".station");
@@ -2614,6 +2633,12 @@ export function init() {
   if (answerEl) {
     answerEl.addEventListener("click", function (e) {
       if (!e.target.closest) return;
+      var refLink = e.target.closest("[data-ver-ref]");
+      if (refLink) {
+        e.preventDefault();
+        irAReferencia(Number(refLink.getAttribute("data-ver-ref")));
+        return;
+      }
       var focusOriginBtn = e.target.closest("[data-focus-origin]");
       if (focusOriginBtn) {
         var inp = $("origin-input");

@@ -105,7 +105,7 @@ describe("ahorro.js - repostaje, netoEquivalente, ahorroEuros", function () {
     }
   });
 
-  it("mezcla de gasolineras topadas y no topadas ordena coherentemente con ahorroEuros", function () {
+  it("mezcla de gasolineras topadas y no topadas ordena por netoEq y calcula ahorroEuros", function () {
     var tank = 46;
     var amount = 70; // topa en <= 1.5217 €/l, no topa en > 1.5217 €/l
     var stations = [
@@ -119,14 +119,9 @@ describe("ahorro.js - repostaje, netoEquivalente, ahorroEuros", function () {
     assert.equal(ranked[0].topado, true);
     var cara = ranked.find(function (x) { return x.name === "Cara no topa"; });
     assert.equal(cara.topado, false);
-    // Verificar que el ahorro en euros coincide con (netoEq - ref.netoEq) * ref.eff
-    ranked.forEach(function (cand) {
-      var expected = (cand.netoEq - cara.netoEq) * cara.eff;
-      assert.ok(Math.abs(ahorroEuros(cand, cara) - expected) < 1e-9);
-    });
-    // Orden decreciente de ahorroEuros respecto a ref
+    // Los euros nunca contradicen el orden del ranking
     for (var i = 1; i < ranked.length; i++) {
-      assert.ok(ahorroEuros(ranked[i - 1], cara) >= ahorroEuros(ranked[i], cara) - 1e-12);
+      assert.ok(ahorroEuros(ranked[i - 1], cara, ranked[0]) >= ahorroEuros(ranked[i], cara, ranked[0]) - 1e-12);
     }
   });
 
@@ -149,5 +144,50 @@ describe("ahorro.js - repostaje, netoEquivalente, ahorroEuros", function () {
     assert.ok(Math.abs(eqExact - eqBelow) < 1e-5);
     assert.ok(Math.abs(eqAbove - eqExact) < 1e-5);
     assert.ok(eqBelow < eqExact && eqExact < eqAbove);
+  });
+});
+
+describe("caso Vinaròs: 50 €, Plenergy 1,305 frente a Moeve 1,829 (la más cercana)", function () {
+  function cand(eff, tripFuel, amount, tank) {
+    var rep = repostaje(amount, eff, tank);
+    return { eff: eff, tripFuel: tripFuel, spent: rep.gastado, sobrante: rep.sobrante, net: rep.litros - tripFuel };
+  }
+  var ref = cand(1.829, 0.68, 50, 46);
+  var win = cand(1.305, 0.694, 50, 46);
+
+  it("el ahorro es el dinero que te ahorras por los mismos litros útiles", function () {
+    var esperado = 50 - (ref.net + win.tripFuel) * win.eff; // ≈ 14,30 €
+    assert.ok(Math.abs(ahorroEuros(win, ref) - esperado) < 1e-9, "obtenido " + ahorroEuros(win, ref));
+    assert.ok(ahorroEuros(win, ref) < 14.5);
+  });
+
+  it("con un viaje algo mayor, no supera lo que explica la diferencia de precio", function () {
+    assert.ok(ahorroEuros(win, ref) <= 50 * (1 - win.eff / ref.eff));
+  });
+
+  it("la referencia contra sí misma ahorra 0", function () {
+    assert.ok(Math.abs(ahorroEuros(ref, ref)) < 1e-9);
+  });
+});
+
+describe("euros coherentes con el ranking", function () {
+  function cand(eff, tripFuel, amount) {
+    var rep = repostaje(amount, eff, 46);
+    return { eff: eff, sobrante: rep.sobrante, net: rep.litros - tripFuel };
+  }
+  function eq(c, ref) { return c.net + c.sobrante / ref.eff; }
+
+  it("el segundo del ranking nunca muestra más euros que el primero", function () {
+    var ref = cand(1.829, 0.68, 50), uno = cand(1.30, 1.5, 50), dos = cand(1.34, 0.5, 50);
+    assert.ok(uno.net > dos.net);
+    assert.ok(ahorroEuros(uno, ref, uno) > ahorroEuros(dos, ref, uno));
+  });
+
+  it("con depósito lleno el signo sigue al ranking", function () {
+    [[70, 1.60, 0.6, 1.40, 6.6], [100, 1.60, 0.5, 1.50, 3.6]].forEach(function (x) {
+      var ref = cand(x[1], x[2], x[0]), otra = cand(x[3], x[4], x[0]);
+      assert.ok(eq(otra, ref) < eq(ref, ref));
+      assert.ok(ahorroEuros(otra, ref, ref) < 0);
+    });
   });
 });

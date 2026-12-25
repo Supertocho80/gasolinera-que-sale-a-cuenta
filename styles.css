@@ -2276,6 +2276,14 @@ details.panel summary {
   font-weight: 600;
 }
 
+.ref-link {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
 .actions {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
@@ -2713,6 +2721,11 @@ footer a {
 
   .go:hover {
     opacity: 0.92;
+  }
+
+  .ref-link:hover {
+    color: var(--accent);
+    text-decoration-thickness: 2px;
   }
 }
 
