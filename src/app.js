@@ -1606,7 +1606,7 @@ export function aplicarCoche(datos) {
   state.carIdx = res.carIdx;
   saveCars(true);
   renderCars(); syncCarEdit(); syncMyCar(); syncAmount(); schedule();
-  return true;
+  return res.tankAnterior != null ? { tankAnterior: res.tankAnterior } : true;
 }
 
 function syncAmount() {

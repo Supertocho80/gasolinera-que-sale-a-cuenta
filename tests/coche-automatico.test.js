@@ -275,14 +275,17 @@ test('selector-coche: depósito obligatorio sin valor por defecto, preview con c
       return respuestaAplicar;
     });
 
-    const details = contenedor.children[0];
+    // La raíz envuelve el desplegable y la confirmación, que queda fuera de él
+    const raiz = contenedor.children[0];
+    const details = findAll(raiz, (el) => el.tagName === 'DETAILS')[0];
     details.open = true;
     details.dispatch('toggle');
     await new Promise((r) => setTimeout(r, 0));
 
     const selects = findAll(details, (el) => el.tagName === 'SELECT');
     const [selMarca, selModelo, selAnio, selMotor] = selects;
-    const inputs = findAll(details, (el) => el.tagName === 'INPUT');
+    // El otro input es la búsqueda de texto libre
+    const inputs = findAll(details, (el) => el.tagName === 'INPUT' && el.type !== 'search');
     assert.equal(inputs.length, 1, 'debe existir un campo input para el depósito');
     const inputTank = inputs[0];
 
@@ -336,7 +339,8 @@ test('selector-coche: depósito obligatorio sin valor por defecto, preview con c
       hw: 4.2,
       tank: 45,
     });
-    const status = findAll(details, (el) => el.className === 'sc-status')[0];
+    const status = findAll(raiz, (el) => el.className === 'sc-status')[0];
+    assert.equal(details.open, false, 'se cierra al añadir');
     assert.match(status.textContent, /SEAT Ibiza 1\.4 TDI 90 \(2018\)/);
     assert.match(status.textContent, /6,9/);
     assert.match(status.textContent, /4,2/);
@@ -430,7 +434,9 @@ test('selector-coche: aviso contextual .sc-aviso-marca según huecos de la marca
     const contenedor = makeEl('div');
     initSelectorCoche(contenedor, () => true);
 
-    const details = contenedor.children[0];
+    // La raíz envuelve el desplegable y la confirmación, que queda fuera de él
+    const raiz = contenedor.children[0];
+    const details = findAll(raiz, (el) => el.tagName === 'DETAILS')[0];
     // .sc-aviso ya existe y está visible incluso antes de abrir/cargar
     const aviso = findAll(details, (el) => el.className === 'sc-aviso')[0];
     assert.ok(aviso && aviso.hidden === false);

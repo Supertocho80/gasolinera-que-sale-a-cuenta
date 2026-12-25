@@ -1,27 +1,43 @@
 import './selector-coche.css';
-import { marcas, modelos, anios, motores, huecosMarca } from './coches.js';
+import {
+  marcas,
+  modelos,
+  huecosMarca,
+  catalogoModelos,
+  buscarModelos,
+  aniosDisponibles,
+  anioCercano,
+  motoresPara,
+  agruparMotores,
+  faltaPara,
+} from './coches.js';
+import { currentLang } from './i18n.js';
+import { TEXTOS } from './selector-textos.js';
 
-function formatearRangosHuecos(rangos) {
-  const partes = rangos.map(([desde, hasta]) =>
-    desde === hasta ? `de ${desde}` : `de ${desde} a ${hasta}`
-  );
-  if (partes.length <= 1) return partes[0] || '';
-  if (partes.length === 2) return `${partes[0]} y ${partes[1]}`;
-  return `${partes.slice(0, -1).join(', ')} y ${partes[partes.length - 1]}`;
-}
+const collator = new Intl.Collator('es', { sensitivity: 'base', numeric: true });
+const ANIO_MIN = 1990;
+const ANIO_MAX = 2026;
+const MAX_NOMBRE = 120;
 
 let contadorId = 0;
 
-function fmtConsumo(v) {
-  return Number(v).toFixed(1).replace('.', ',');
+function slugMarca(marca) {
+  return String(marca ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
 }
 
-function fmtDeposito(v) {
-  return String(v).replace('.', ',');
+function fmtConsumo(v, lang) {
+  const s = Number(v).toFixed(1);
+  return lang === 'en' ? s : s.replace('.', ',');
 }
 
-function textoFuel(fuel) {
-  return fuel === 'diesel' ? 'diésel' : 'gasolina';
+function fmtDeposito(v, lang) {
+  const s = String(v);
+  return lang === 'en' ? s : s.replace('.', ',');
 }
 
 function leerDeposito(raw) {
@@ -30,6 +46,73 @@ function leerDeposito(raw) {
   const n = Number(txt.replace(',', '.'));
   if (!Number.isFinite(n) || n < 5 || n > 200) return null;
   return n;
+}
+
+function formatearRangosHuecos(rangos, t) {
+  const partes = rangos.map(([desde, hasta]) =>
+    desde === hasta ? t.rangoUnAnio(desde) : t.rangoVariosAnios(desde, hasta)
+  );
+  if (partes.length <= 1) return partes[0] || '';
+  if (partes.length === 2) return `${partes[0]}${t.conjuncionY}${partes[1]}`;
+  return `${partes.slice(0, -1).join(', ')}${t.conjuncionY}${partes[partes.length - 1]}`;
+}
+
+function marcasCombinadas(datos, indice) {
+  const set = new Set(marcas(datos));
+  if (indice && typeof indice === 'object') {
+    for (const m of Object.keys(indice)) set.add(m);
+  }
+  return [...set].sort(collator.compare);
+}
+
+function modelosCombinados(datos, indice, marca) {
+  const set = new Set(modelos(datos, marca));
+  const modsEea = indice?.[marca];
+  if (modsEea && typeof modsEea === 'object') {
+    for (const mod of Object.keys(modsEea)) set.add(mod);
+  }
+  return [...set].sort(collator.compare);
+}
+
+function extraerAnioDeTexto(texto) {
+  const m = String(texto ?? '').match(/\b(\d{4})\b/);
+  if (!m) return null;
+  const y = Number(m[1]);
+  return y >= ANIO_MIN && y <= ANIO_MAX ? y : null;
+}
+
+function construirNombreCoche({ marca, modelo, etiqueta, anio, anioDatos, exacto, origen }, t) {
+  const partesParen = [];
+  if (exacto) {
+    partesParen.push(String(anio));
+  } else {
+    partesParen.push(`${anio}, ${t.datosDe(anioDatos)}`);
+  }
+  const sufijo =
+    origen === 'eea'
+      ? `(${partesParen[0]} · ${t.mixtoCorto})`
+      : `(${partesParen[0]})`;
+
+  const prefijo = `${marca} ${modelo} `;
+  const completo = `${prefijo}${etiqueta} ${sufijo}`;
+  if (completo.length <= MAX_NOMBRE) return completo;
+
+  const espacioEtiqueta = MAX_NOMBRE - prefijo.length - 1 - sufijo.length;
+  if (espacioEtiqueta > 2) {
+    const recorte = `${etiqueta.slice(0, espacioEtiqueta - 1).trimEnd()}…`;
+    return `${prefijo}${recorte} ${sufijo}`;
+  }
+  return `${marca} ${modelo} ${sufijo}`.slice(0, MAX_NOMBRE);
+}
+
+/* {marca:{modelo:[años]}}; cualquier otra forma se descarta entera. */
+function indiceValido(j) {
+  if (!j || typeof j !== 'object') return false;
+  const marcasIdx = Object.values(j);
+  return marcasIdx.length > 0 && marcasIdx.every(
+    (mods) => mods && typeof mods === 'object' && !Array.isArray(mods) &&
+      Object.values(mods).every((ys) => Array.isArray(ys) && ys.every(Number.isInteger))
+  );
 }
 
 function crearEnlace(texto, href) {
@@ -57,17 +140,32 @@ function poblarSelect(select, placeholder, opciones) {
 export function initSelectorCoche(contenedor, alElegir) {
   if (!contenedor) return;
 
+  const lang = currentLang() === 'en' ? 'en' : 'es';
+  const t = TEXTOS[lang];
   const prefijo = `sc-${++contadorId}`;
+
   let datos = null;
+  let indice = null;
+  let catalogo = [];
+  const eeaPorMarca = Object.create(null);
   let cargando = false;
+  let cargandoEeaMarca = null;
+  let eeaSeq = 0;
+
   let motoresActuales = [];
+  let anioDatosActual = null;
+  let anioExactoActual = true;
+
+  const root = document.createElement('div');
+  root.className = 'sc-root';
+  root.setAttribute('data-no-i18n', '');
 
   const details = document.createElement('details');
   details.className = 'sc-box';
 
   const summary = document.createElement('summary');
   summary.className = 'sc-summary';
-  summary.textContent = 'Buscar mi coche por marca y modelo';
+  summary.textContent = t.summary;
   details.appendChild(summary);
 
   const cuerpo = document.createElement('div');
@@ -76,8 +174,7 @@ export function initSelectorCoche(contenedor, alElegir) {
 
   const aviso = document.createElement('p');
   aviso.className = 'sc-aviso';
-  aviso.textContent =
-    'Hay datos de 2000 a 2026, pero no de todas las marcas todos los años: faltan sobre todo Audi, BMW, Škoda y Mini de 2019 a 2024, Volkswagen de 2020 a 2024 y Opel de 2019 a 2023. No hay nada anterior a 2000. Si no está el tuyo, escribe tus consumos a mano.';
+  aviso.textContent = t.avisoSinEea;
   cuerpo.appendChild(aviso);
 
   const avisoCarga = document.createElement('div');
@@ -85,16 +182,48 @@ export function initSelectorCoche(contenedor, alElegir) {
   avisoCarga.hidden = true;
   cuerpo.appendChild(avisoCarga);
 
+  const avisoIndice = document.createElement('p');
+  avisoIndice.className = 'sc-aviso-indice';
+  avisoIndice.setAttribute('role', 'status');
+  avisoIndice.hidden = true;
+  cuerpo.appendChild(avisoIndice);
+
+  // Búsqueda rápida por texto libre
+  const bloqueBuscar = document.createElement('div');
+  bloqueBuscar.className = 'sc-search';
+  bloqueBuscar.hidden = true;
+
+  const idBuscar = `${prefijo}-buscar`;
+  const idListaSug = `${prefijo}-sugerencias`;
+  const labelBuscar = document.createElement('label');
+  labelBuscar.className = 'sc-label';
+  labelBuscar.htmlFor = idBuscar;
+  labelBuscar.textContent = t.buscarLabel;
+
+  const inputBuscar = document.createElement('input');
+  inputBuscar.className = 'sc-input';
+  inputBuscar.id = idBuscar;
+  inputBuscar.type = 'search';
+  inputBuscar.autocomplete = 'off';
+  inputBuscar.placeholder = t.buscarPlaceholder;
+  inputBuscar.setAttribute('aria-controls', idListaSug);
+  inputBuscar.setAttribute('aria-expanded', 'false');
+
+  const listaSug = document.createElement('div');
+  listaSug.className = 'sc-suggestions';
+  listaSug.id = idListaSug;
+  listaSug.setAttribute('role', 'listbox');
+  listaSug.setAttribute('aria-label', t.sugerenciasAria);
+  listaSug.hidden = true;
+
+  bloqueBuscar.append(labelBuscar, inputBuscar, listaSug);
+  cuerpo.appendChild(bloqueBuscar);
+
+  // Selects y depósito
   const form = document.createElement('div');
   form.className = 'sc-grid';
   form.hidden = true;
   cuerpo.appendChild(form);
-
-  const avisoMarca = document.createElement('p');
-  avisoMarca.className = 'sc-aviso-marca';
-  avisoMarca.setAttribute('role', 'status');
-  avisoMarca.hidden = true;
-  cuerpo.appendChild(avisoMarca);
 
   function crearCampo(sufijo, etiqueta, placeholder) {
     const wrap = document.createElement('div');
@@ -114,19 +243,20 @@ export function initSelectorCoche(contenedor, alElegir) {
     return select;
   }
 
-  const selMarca = crearCampo('marca', 'Marca', 'Elige marca…');
-  const selModelo = crearCampo('modelo', 'Modelo', 'Elige modelo…');
-  const selAnio = crearCampo('anio', 'Año', 'Elige año…');
-  const selMotor = crearCampo('motor', 'Motor', 'Elige motor…');
+  const selMarca = crearCampo('marca', t.marca, t.eligeMarca);
+  const selModelo = crearCampo('modelo', t.modelo, t.eligeModelo);
+  const selAnio = crearCampo('anio', t.anio, t.eligeAnio);
+  const selMotor = crearCampo('motor', t.motor, t.eligeMotor);
 
   const wrapDeposito = document.createElement('div');
-  wrapDeposito.className = 'sc-field';
+  wrapDeposito.className = 'sc-field sc-field-full';
   const idDeposito = `${prefijo}-deposito`;
   const idNotaDeposito = `${prefijo}-deposito-nota`;
   const labelDeposito = document.createElement('label');
   labelDeposito.className = 'sc-label';
   labelDeposito.htmlFor = idDeposito;
-  labelDeposito.textContent = 'Depósito (litros)';
+  labelDeposito.textContent = t.deposito;
+
   const inputDeposito = document.createElement('input');
   inputDeposito.className = 'sc-input';
   inputDeposito.id = idDeposito;
@@ -138,145 +268,457 @@ export function initSelectorCoche(contenedor, alElegir) {
   inputDeposito.required = true;
   inputDeposito.value = '';
   inputDeposito.setAttribute('aria-describedby', idNotaDeposito);
+
   const notaDeposito = document.createElement('p');
   notaDeposito.className = 'sc-field-note';
   notaDeposito.id = idNotaDeposito;
-  notaDeposito.textContent = 'No viene en los datos oficiales: míralo en la ficha técnica o el manual.';
+  notaDeposito.textContent = t.notaDeposito;
   wrapDeposito.append(labelDeposito, inputDeposito, notaDeposito);
   form.appendChild(wrapDeposito);
 
-  const preview = document.createElement('p');
+  const avisoMarca = document.createElement('p');
+  avisoMarca.className = 'sc-aviso-marca';
+  avisoMarca.setAttribute('role', 'status');
+  avisoMarca.hidden = true;
+  cuerpo.appendChild(avisoMarca);
+
+  const avisoEea = document.createElement('div');
+  avisoEea.className = 'sc-loader';
+  avisoEea.hidden = true;
+  cuerpo.appendChild(avisoEea);
+
+  const avisoAnio = document.createElement('p');
+  avisoAnio.className = 'sc-alert';
+  avisoAnio.setAttribute('role', 'alert');
+  avisoAnio.hidden = true;
+  cuerpo.appendChild(avisoAnio);
+
+  const preview = document.createElement('div');
   preview.className = 'sc-preview';
   preview.hidden = true;
   cuerpo.appendChild(preview);
+
+  const notaCiclo = document.createElement('p');
+  notaCiclo.className = 'sc-preview-note';
+  notaCiclo.hidden = true;
+  cuerpo.appendChild(notaCiclo);
 
   const acciones = document.createElement('div');
   acciones.className = 'sc-actions';
   const btnAnadir = document.createElement('button');
   btnAnadir.type = 'button';
   btnAnadir.className = 'sc-btn';
-  btnAnadir.textContent = 'Añadir este coche';
+  btnAnadir.textContent = t.btnAnadir;
   btnAnadir.disabled = true;
   acciones.appendChild(btnAnadir);
-  cuerpo.appendChild(acciones);
   acciones.hidden = true;
+  cuerpo.appendChild(acciones);
 
-  const estado = document.createElement('p');
-  estado.className = 'sc-status';
-  estado.setAttribute('role', 'status');
-  estado.setAttribute('aria-live', 'polite');
-  cuerpo.appendChild(estado);
+  const avisoFalta = document.createElement('p');
+  avisoFalta.className = 'sc-missing';
+  avisoFalta.hidden = true;
+  cuerpo.appendChild(avisoFalta);
 
   const nota = document.createElement('p');
   nota.className = 'sc-note';
   nota.append(
-    document.createTextNode('Consumos oficiales de homologación: '),
+    document.createTextNode(t.notaInicio),
     crearEnlace(
       'ADEME',
       'https://www.data.gouv.fr/datasets/emissions-de-co2-et-de-polluants-des-vehicules-commercialises-en-france'
     ),
-    document.createTextNode(' (Francia, Licence Ouverte 2.0) y '),
+    document.createTextNode(t.notaAdemeDesc),
     crearEnlace('VCA', 'https://carfueldata.vehicle-certification-agency.gov.uk/'),
-    document.createTextNode(' (Reino Unido, © Crown copyright, '),
+    document.createTextNode(t.notaVcaDesc),
     crearEnlace(
-      'Open Government Licence v3.0',
+      t.notaOgl,
       'https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/'
     ),
-    document.createTextNode(
-      '). En la calle se suele gastar más: si conoces tu consumo real, corrígelo.'
-    )
+    document.createTextNode(t.notaFin)
   );
+  const notaEea = document.createElement('p');
+  notaEea.className = 'sc-note';
+  notaEea.hidden = true;
   cuerpo.appendChild(nota);
+  cuerpo.appendChild(notaEea);
+
+  // Confirmación FUERA del <details> para que siga visible al cerrarse
+  const estadoFuera = document.createElement('p');
+  estadoFuera.className = 'sc-status';
+  estadoFuera.setAttribute('role', 'status');
+  estadoFuera.setAttribute('aria-live', 'polite');
+
+  root.append(details, estadoFuera);
+
+  function textoFuel(fuel) {
+    return fuel === 'diesel' ? t.fuelDiesel : t.fuelGasolina;
+  }
 
   function motorElegido() {
     if (selMotor.value === '') return null;
     return motoresActuales[Number(selMotor.value)] || null;
   }
 
-  function actualizarBoton() {
-    btnAnadir.disabled = !motorElegido() || leerDeposito(inputDeposito.value) === null;
+  function limpiarDeposito() {
+    inputDeposito.value = '';
+  }
+
+  function actualizarEstadoFormulario() {
+    const faltan = faltaPara({
+      marca: selMarca.value,
+      modelo: selModelo.value,
+      anio: selAnio.value,
+      motor: motorElegido(),
+      deposito: inputDeposito.value,
+    });
+    btnAnadir.disabled = faltan.length > 0;
+    if (faltan.length > 0 && !form.hidden) {
+      avisoFalta.textContent =
+        t.faltaPrefijo + faltan.map((k) => t.faltaCampos[k] || k).join(', ');
+      avisoFalta.hidden = false;
+    } else {
+      avisoFalta.textContent = '';
+      avisoFalta.hidden = true;
+    }
   }
 
   function actualizarPreview() {
     const elegido = motorElegido();
+    preview.replaceChildren();
+    notaCiclo.textContent = '';
+    notaCiclo.hidden = true;
     if (!elegido) {
       preview.textContent = '';
       preview.hidden = true;
       return;
     }
-    preview.textContent = `${fmtConsumo(elegido.city)} ciudad · ${fmtConsumo(elegido.hw)} autovía l/100 km (${elegido.ciclo})`;
+    if (elegido.origen === 'eea') {
+      preview.textContent = t.previewEeaValor(fmtConsumo(elegido.city, lang));
+      notaCiclo.textContent = t.previewEeaBadge;
+      notaCiclo.className = 'sc-preview-note sc-badge-eea';
+      notaCiclo.hidden = false;
+    } else {
+      const ciudad = fmtConsumo(elegido.city, lang);
+      const autovia = fmtConsumo(elegido.hw, lang);
+      preview.textContent = t.previewBase(ciudad, autovia, elegido.ciclo);
+      notaCiclo.className = 'sc-preview-note';
+      if (elegido.ciclo === 'NEDC') {
+        notaCiclo.textContent = t.notaNedc;
+        notaCiclo.hidden = false;
+      }
+    }
     preview.hidden = false;
   }
 
-  function resetModelo() {
-    poblarSelect(selModelo, 'Elige modelo…', []);
-    selModelo.disabled = true;
-    resetAnio();
-  }
-
-  function resetAnio() {
-    poblarSelect(selAnio, 'Elige año…', []);
-    selAnio.disabled = true;
-    resetMotor();
+  function ocultarSugerencias() {
+    listaSug.replaceChildren();
+    listaSug.hidden = true;
+    inputBuscar.setAttribute('aria-expanded', 'false');
   }
 
   function resetMotor() {
     motoresActuales = [];
-    poblarSelect(selMotor, 'Elige motor…', []);
+    poblarSelect(selMotor, t.eligeMotor, []);
     selMotor.disabled = true;
     actualizarPreview();
-    actualizarBoton();
+    actualizarEstadoFormulario();
   }
 
-  selMarca.addEventListener('change', () => {
+  function resetAnio() {
+    anioDatosActual = null;
+    anioExactoActual = true;
+    avisoAnio.textContent = '';
+    avisoAnio.hidden = true;
+    poblarSelect(selAnio, t.eligeAnio, []);
+    selAnio.disabled = true;
+    resetMotor();
+  }
+
+  function resetModelo() {
+    poblarSelect(selModelo, t.eligeModelo, []);
+    selModelo.disabled = true;
+    resetAnio();
+  }
+
+  function tieneEeaMarca(marca) {
+    const mods = indice?.[marca];
+    return Boolean(mods && typeof mods === 'object' && Object.keys(mods).length > 0);
+  }
+
+  function mostrarErrorEea(marca) {
+    avisoEea.replaceChildren();
+    avisoEea.hidden = false;
+    const msg = document.createElement('span');
+    msg.textContent = t.errorEea;
+    const reintentar = document.createElement('button');
+    reintentar.type = 'button';
+    reintentar.className = 'sc-retry';
+    reintentar.textContent = t.reintentar;
+    reintentar.addEventListener('click', () => cargarEeaMarca(marca));
+    avisoEea.append(msg, reintentar);
+  }
+
+  async function cargarEeaMarca(marca) {
+    if (!marca || !tieneEeaMarca(marca)) return;
+    if (eeaPorMarca[marca]) return;
+
+    const seq = ++eeaSeq;
+    cargandoEeaMarca = marca;
+    avisoEea.replaceChildren();
+    avisoEea.textContent = t.cargandoEea;
+    avisoEea.hidden = false;
+
+    try {
+      const resp = await fetch(`datos/eea/${slugMarca(marca)}.json`);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const json = await resp.json();
+      eeaPorMarca[marca] = json;
+      if (seq !== eeaSeq || selMarca.value !== marca) return;
+      avisoEea.replaceChildren();
+      avisoEea.hidden = true;
+      if (selModelo.value && selAnio.value) {
+        poblarMotoresParaSeleccion();
+      }
+    } catch {
+      if (seq !== eeaSeq || selMarca.value !== marca) return;
+      mostrarErrorEea(marca);
+    } finally {
+      if (cargandoEeaMarca === marca && seq === eeaSeq) {
+        cargandoEeaMarca = null;
+      }
+    }
+  }
+
+  function poblarMotoresParaSeleccion() {
+    resetMotor();
+    const marca = selMarca.value;
+    const modelo = selModelo.value;
+    const anioRaw = selAnio.value;
+    if (!datos || !marca || !modelo || !anioRaw) return;
+
+    const anioElegido = Number(anioRaw);
+    const disp = aniosDisponibles(datos, indice, marca, modelo);
+    const cercano = anioCercano(disp, anioElegido);
+
+    if (!cercano) {
+      anioDatosActual = null;
+      anioExactoActual = false;
+      avisoAnio.textContent = t.sinMotoresModelo;
+      avisoAnio.hidden = false;
+      actualizarEstadoFormulario();
+      return;
+    }
+
+    anioDatosActual = cercano.anio;
+    anioExactoActual = cercano.exacto;
+    if (!cercano.exacto) {
+      avisoAnio.textContent = t.avisoAnioCercano(anioElegido, marca, modelo, cercano.anio);
+      avisoAnio.hidden = false;
+    } else {
+      avisoAnio.textContent = '';
+      avisoAnio.hidden = true;
+    }
+
+    const filas = motoresPara(datos, eeaPorMarca, marca, modelo, anioDatosActual);
+    if (filas.length === 0 && cargandoEeaMarca === marca) {
+      actualizarEstadoFormulario();
+      return;
+    }
+
+    motoresActuales = agruparMotores(filas, lang);
+    const opciones = motoresActuales.map((m, idx) => {
+      let label = `${m.etiqueta} · ${textoFuel(m.fuel)}`;
+      if (m.origen === 'base' && Number.isInteger(m.desde) && Number.isInteger(m.hasta)) {
+        label += ` · ${t.seVendio(m.desde, m.hasta)}`;
+      }
+      return { value: String(idx), label };
+    });
+    poblarSelect(selMotor, t.eligeMotor, opciones);
+    selMotor.disabled = opciones.length === 0;
+    actualizarEstadoFormulario();
+  }
+
+  function aplicarMarca(marca) {
+    limpiarDeposito();
     resetModelo();
     avisoMarca.textContent = '';
     avisoMarca.hidden = true;
-    if (!datos || !selMarca.value) return;
-    const rangos = huecosMarca(datos, selMarca.value);
+    avisoEea.replaceChildren();
+    avisoEea.hidden = true;
+    estadoFuera.textContent = '';
+
+    if (!datos || !marca) {
+      actualizarEstadoFormulario();
+      return;
+    }
+
+    const rangos = huecosMarca(datos, marca, indice);
     if (rangos.length > 0) {
-      avisoMarca.textContent = `De ${selMarca.value} no hay datos ${formatearRangosHuecos(rangos)}.`;
+      avisoMarca.textContent = t.avisoMarca(marca, formatearRangosHuecos(rangos, t));
       avisoMarca.hidden = false;
     }
-    poblarSelect(selModelo, 'Elige modelo…', modelos(datos, selMarca.value));
+
+    poblarSelect(selModelo, t.eligeModelo, modelosCombinados(datos, indice, marca));
     selModelo.disabled = false;
-  });
 
-  selModelo.addEventListener('change', () => {
+    if (tieneEeaMarca(marca)) {
+      cargarEeaMarca(marca);
+    }
+    actualizarEstadoFormulario();
+  }
+
+  function aplicarModelo(modelo) {
+    limpiarDeposito();
     resetAnio();
-    if (!datos || !selMarca.value || !selModelo.value) return;
-    poblarSelect(selAnio, 'Elige año…', anios(datos, selMarca.value, selModelo.value));
+    estadoFuera.textContent = '';
+
+    const marca = selMarca.value;
+    if (!datos || !marca || !modelo) {
+      actualizarEstadoFormulario();
+      return;
+    }
+
+    const disp = new Set(aniosDisponibles(datos, indice, marca, modelo));
+    const opciones = [];
+    for (let y = ANIO_MAX; y >= ANIO_MIN; y--) {
+      opciones.push({
+        value: String(y),
+        label: disp.has(y) ? String(y) : `${y} · ${t.sinDatosAnio}`,
+      });
+    }
+    poblarSelect(selAnio, t.eligeAnio, opciones);
     selAnio.disabled = false;
+    actualizarEstadoFormulario();
+  }
+
+  function elegirSugerencia(item) {
+    const anioTexto = extraerAnioDeTexto(inputBuscar.value);
+    inputBuscar.value = anioTexto ? `${item.marca} ${item.modelo} ${anioTexto}` : `${item.marca} ${item.modelo}`;
+    ocultarSugerencias();
+
+    selMarca.value = item.marca;
+    aplicarMarca(item.marca);
+
+    selModelo.value = item.modelo;
+    aplicarModelo(item.modelo);
+
+    if (anioTexto !== null) {
+      selAnio.value = String(anioTexto);
+      limpiarDeposito();
+      poblarMotoresParaSeleccion();
+    }
+  }
+
+  function renderSugerencias() {
+    const texto = inputBuscar.value;
+    if (!texto.trim()) {
+      ocultarSugerencias();
+      return;
+    }
+    const resultados = buscarModelos(catalogo, texto, 8);
+    listaSug.replaceChildren();
+    if (resultados.length === 0) {
+      const vacio = document.createElement('p');
+      vacio.className = 'sc-suggestions-empty';
+      vacio.textContent = t.sinSugerencias;
+      listaSug.appendChild(vacio);
+      listaSug.hidden = false;
+      inputBuscar.setAttribute('aria-expanded', 'true');
+      return;
+    }
+
+    for (const item of resultados) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'sc-suggestion';
+      btn.setAttribute('role', 'option');
+      btn.textContent = `${item.marca} ${item.modelo}`;
+      btn.addEventListener('click', () => elegirSugerencia(item));
+      btn.addEventListener('keydown', (ev) => {
+        const botones = [...listaSug.querySelectorAll('.sc-suggestion')];
+        const idx = botones.indexOf(btn);
+        if (ev.key === 'ArrowDown') {
+          ev.preventDefault();
+          const next = botones[idx + 1] || botones[0];
+          next?.focus();
+        } else if (ev.key === 'ArrowUp') {
+          ev.preventDefault();
+          if (idx <= 0) {
+            inputBuscar.focus();
+          } else {
+            botones[idx - 1].focus();
+          }
+        } else if (ev.key === 'Escape') {
+          ev.preventDefault();
+          ocultarSugerencias();
+          inputBuscar.focus();
+        }
+      });
+      listaSug.appendChild(btn);
+    }
+    listaSug.hidden = false;
+    inputBuscar.setAttribute('aria-expanded', 'true');
+  }
+
+  inputBuscar.addEventListener('input', renderSugerencias);
+  inputBuscar.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape') {
+      ocultarSugerencias();
+      return;
+    }
+    if (ev.key === 'ArrowDown' && !listaSug.hidden) {
+      const primero = listaSug.querySelector('.sc-suggestion');
+      if (primero) {
+        ev.preventDefault();
+        primero.focus();
+      }
+    } else if (ev.key === 'Enter' && !listaSug.hidden) {
+      const primero = listaSug.querySelector('.sc-suggestion');
+      if (primero) {
+        ev.preventDefault();
+        primero.click();
+      }
+    }
   });
 
+  selMarca.addEventListener('change', () => aplicarMarca(selMarca.value));
+  selModelo.addEventListener('change', () => aplicarModelo(selModelo.value));
   selAnio.addEventListener('change', () => {
-    resetMotor();
-    if (!datos || !selMarca.value || !selModelo.value || !selAnio.value) return;
-    motoresActuales = motores(datos, selMarca.value, selModelo.value, Number(selAnio.value));
-    const opciones = motoresActuales.map((m, idx) => ({
-      value: String(idx),
-      label: `${m.motor} (${textoFuel(m.fuel)})`,
-    }));
-    poblarSelect(selMotor, 'Elige motor…', opciones);
-    selMotor.disabled = false;
+    limpiarDeposito();
+    estadoFuera.textContent = '';
+    poblarMotoresParaSeleccion();
   });
-
   selMotor.addEventListener('change', () => {
+    limpiarDeposito();
+    estadoFuera.textContent = '';
     actualizarPreview();
-    actualizarBoton();
+    actualizarEstadoFormulario();
   });
 
-  inputDeposito.addEventListener('input', actualizarBoton);
-  inputDeposito.addEventListener('change', actualizarBoton);
+  inputDeposito.addEventListener('input', actualizarEstadoFormulario);
+  inputDeposito.addEventListener('change', actualizarEstadoFormulario);
 
   btnAnadir.addEventListener('click', () => {
     const elegido = motorElegido();
     const tank = leerDeposito(inputDeposito.value);
-    if (!elegido || tank === null) return;
+    if (!elegido || tank === null || !selMarca.value || !selModelo.value || !selAnio.value) return;
+
     const marca = selMarca.value;
     const modelo = selModelo.value;
-    const anio = selAnio.value;
-    const nombre = `${marca} ${modelo} ${elegido.motor} (${anio})`;
+    const anio = Number(selAnio.value);
+    const nombre = construirNombreCoche(
+      {
+        marca,
+        modelo,
+        etiqueta: elegido.etiqueta,
+        anio,
+        anioDatos: anioDatosActual ?? anio,
+        exacto: anioExactoActual,
+        origen: elegido.origen,
+      },
+      t
+    );
+
     let ok = true;
     if (typeof alElegir === 'function') {
       ok = alElegir({
@@ -288,25 +730,40 @@ export function initSelectorCoche(contenedor, alElegir) {
       });
     }
     if (ok === false) {
-      estado.setAttribute('data-state', 'error');
-      estado.textContent = 'No se pudo añadir el coche (revisa el depósito o el límite de 50 coches).';
+      estadoFuera.setAttribute('data-state', 'error');
+      estadoFuera.textContent = t.errorAnadir;
       return;
     }
-    estado.setAttribute('data-state', 'ok');
-    estado.textContent =
-      `Añadido y seleccionado: ${nombre} · ${fmtConsumo(elegido.city)} ciudad · ${fmtConsumo(elegido.hw)} autovía l/100 km (${elegido.ciclo}) · depósito ${fmtDeposito(tank)} l. ` +
-      'Puedes corregirlo en «Editar coche».';
+
+    const tankStr = fmtDeposito(tank, lang);
+    const msgConfirm =
+      elegido.origen === 'eea'
+        ? t.confirmacionEea(nombre, fmtConsumo(elegido.city, lang), tankStr)
+        : t.confirmacionBase(
+            nombre,
+            fmtConsumo(elegido.city, lang),
+            fmtConsumo(elegido.hw, lang),
+            tankStr,
+            elegido.ciclo
+          );
+
+    const cambio = ok?.tankAnterior != null
+      ? ` ${t.depositoCambiado(fmtDeposito(ok.tankAnterior, lang), tankStr)}`
+      : '';
+    details.open = false;
+    estadoFuera.setAttribute('data-state', 'ok');
+    estadoFuera.textContent = msgConfirm + cambio;
   });
 
-  function mostrarError() {
+  function mostrarErrorCarga() {
     avisoCarga.replaceChildren();
     avisoCarga.hidden = false;
     const msg = document.createElement('span');
-    msg.textContent = 'No se pudo cargar la lista de coches. ';
+    msg.textContent = t.errorLista;
     const reintentar = document.createElement('button');
     reintentar.type = 'button';
     reintentar.className = 'sc-retry';
-    reintentar.textContent = 'Reintentar';
+    reintentar.textContent = t.reintentar;
     reintentar.addEventListener('click', () => cargarDatos());
     avisoCarga.append(msg, reintentar);
   }
@@ -315,20 +772,54 @@ export function initSelectorCoche(contenedor, alElegir) {
     if (datos || cargando) return;
     cargando = true;
     avisoCarga.replaceChildren();
-    avisoCarga.textContent = 'Cargando lista de coches…';
+    avisoCarga.textContent = t.cargandoLista;
     avisoCarga.hidden = false;
+    avisoIndice.hidden = true;
+
     try {
-      const resp = await fetch('datos/coches.json');
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      const json = await resp.json();
-      datos = json;
-      poblarSelect(selMarca, 'Elige marca…', marcas(datos));
+      const [resBase, resIndice] = await Promise.allSettled([
+        fetch('datos/coches.json').then((r) => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          return r.json();
+        }),
+        fetch('datos/eea/indice.json').then((r) => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          return r.json();
+        }),
+      ]);
+
+      if (resBase.status !== 'fulfilled') {
+        throw resBase.reason || new Error('Base load failed');
+      }
+
+      datos = resBase.value;
+      if (resIndice.status === 'fulfilled' && indiceValido(resIndice.value)) {
+        indice = resIndice.value;
+        aviso.textContent = t.avisoGeneral;
+        notaEea.replaceChildren(
+          document.createTextNode(t.notaEeaInicio),
+          crearEnlace(t.notaEeaNombre, 'https://doi.org/10.5281/zenodo.11476092'),
+          document.createTextNode(' ('),
+          crearEnlace(t.notaEeaLicencia, 'https://creativecommons.org/licenses/by/4.0/'),
+          document.createTextNode(`), ${t.notaEeaZenodo}.`)
+        );
+        notaEea.hidden = false;
+      } else {
+        indice = null;
+        avisoIndice.textContent = t.avisoIndiceEea;
+        avisoIndice.hidden = false;
+      }
+
+      catalogo = catalogoModelos(datos, indice);
+      poblarSelect(selMarca, t.eligeMarca, marcasCombinadas(datos, indice));
       selMarca.disabled = false;
       avisoCarga.hidden = true;
+      bloqueBuscar.hidden = false;
       form.hidden = false;
       acciones.hidden = false;
+      actualizarEstadoFormulario();
     } catch {
-      mostrarError();
+      mostrarErrorCarga();
     } finally {
       cargando = false;
     }
@@ -340,5 +831,5 @@ export function initSelectorCoche(contenedor, alElegir) {
     }
   });
 
-  contenedor.replaceChildren(details);
+  contenedor.replaceChildren(root);
 }
