@@ -5,7 +5,7 @@ import { convertirCantidad, estadoBotones, sumarCantidad, topeCantidad } from ".
 import { COCHES_MEDIOS, esPrimeraVisita, prepararCoches } from "./coche-medio.js";
 import { crearOSeleccionar } from "./coches.js";
 import { collectWithinDetour, distanceToRouteKm, fijarNetoEquivalente, polylineFromSteps, radiusLabel, routeNotice } from "./corridor.js";
-import { initCounter, prefillRefuel } from "./counter.js";
+import { initCounter, prefillRefuel, sincronizarCochesPerfil } from "./counter.js";
 import { PRESETS_CUENTA, cocheVisible, etiquetaRegistrar, haySesion, indiceInicial, indiceTrasBorrar, migrarCochesCuenta } from "./cuenta.js";
 import { numero } from "./formato.js";
 import { DESCUENTOS_KEY, cargarDescuentos, resumenDescuentos, serializarDescuentos } from "./descuentos.js";
@@ -15,6 +15,7 @@ import { currentLang, initI18n, translateText } from "./i18n.js";
 import { loadLeaflet } from "./leaflet-loader.js";
 import { classifyStep, routeMix, routeSegments, routeSteps } from "./osrm.js";
 import { renderPanelDescuentos } from "./panel-descuentos.js";
+import { claveCoche } from "./perfil-coches.js";
 import { decidirInicio, puedeLocalizarSolo } from "./permiso-ubicacion.js";
 import { initPlanner, openHistory, syncPlannerSummary } from "./planner.js";
 import { textoCuandoPrecios } from "./precios-texto.js";
@@ -170,11 +171,61 @@ function loadSavedCars() {
     } else if (carsEdited) {
       state.carIdx = indiceTrasBorrar(state.cars, { conSesion: haySesion() });
     }
-    if (migrado) saveCars(true);
+    if (migrado) saveCars(true, { sinPerfil: true });
   } catch (e) {}
 }
 
-function saveCars(edited) {
+var perfilSyncEnCurso = false;
+var perfilSyncPendiente = false;
+var perfilSyncTimer = null;
+
+function aplicarCochesPerfil(nuevos) {
+  var actual = car();
+  var claveActual = actual ? claveCoche(actual) : "";
+  state.cars = nuevos;
+  var idx = claveActual
+    ? state.cars.findIndex(function (c) { return claveCoche(c) === claveActual; })
+    : -1;
+  state.carIdx = idx >= 0 ? idx : indiceTrasBorrar(state.cars, { conSesion: haySesion() });
+  saveCars(true, { sinPerfil: true });
+  var editorAbierto = Boolean($("car-edit") && !$("car-edit").hidden);
+  renderCars();
+  if (!editorAbierto) syncCarEdit();
+  syncMyCar({ respetarEditor: editorAbierto });
+  syncAmount();
+  schedule();
+}
+
+function pedirSincronizacionPerfil() {
+  if (!haySesion()) return;
+  if (perfilSyncEnCurso) {
+    perfilSyncPendiente = true;
+    return;
+  }
+  perfilSyncEnCurso = true;
+  var fin = function () {
+    perfilSyncEnCurso = false;
+    if (perfilSyncPendiente) {
+      perfilSyncPendiente = false;
+      if (haySesion()) pedirSincronizacionPerfil();
+    }
+  };
+  sincronizarCochesPerfil({
+    getCars: function () { return state.cars; },
+    setCars: aplicarCochesPerfil,
+  }).then(fin, fin);
+}
+
+function programarSincronizacionPerfil() {
+  if (!haySesion()) return;
+  clearTimeout(perfilSyncTimer);
+  perfilSyncTimer = setTimeout(function () {
+    perfilSyncTimer = null;
+    pedirSincronizacionPerfil();
+  }, 600);
+}
+
+function saveCars(edited, opts) {
   if (edited === true) carsEdited = true;
   try {
     var payload = carsEdited
@@ -182,6 +233,9 @@ function saveCars(edited) {
       : { carIdx: state.carIdx };
     safeStorage("localStorage", "set", CARS_KEY, JSON.stringify(payload));
   } catch (e) {}
+  if (edited === true && !(opts && opts.sinPerfil)) {
+    programarSincronizacionPerfil();
+  }
 }
 
 function loadSavedAmount() {
@@ -1847,12 +1901,12 @@ function renderCars() {
         " l/100 km. ¿No es el tuyo? Toca «Mi coche» y pon tus consumos.";
   updateSummaryLine();
 }
-function syncMyCar() {
+function syncMyCar(opts) {
   var c = car(), mine = !!c.custom, medio = !!c.medio;
   $("my-car").hidden = !mine;
   $("car-actions").hidden = mine;
   $("toggle-car-edit").hidden = medio;
-  if (mine || medio) $("car-edit").hidden = true;
+  if ((mine || medio) && !(opts && opts.respetarEditor)) $("car-edit").hidden = true;
   if (!mine) return;
   $("mc-fuel-diesel").setAttribute("aria-pressed", c.fuel === "diesel");
   $("mc-fuel-gasolina").setAttribute("aria-pressed", c.fuel === "gasolina");
@@ -2517,8 +2571,10 @@ export function init() {
     renderCars();
     var lbl = etiquetaRegistrar(haySesion());
     document.querySelectorAll("[data-register]").forEach(function (btn) { btn.textContent = lbl; });
+    if (haySesion()) pedirSincronizacionPerfil();
   });
   initSelectorCoche($("car-picker"), aplicarCoche);
+  if (haySesion()) pedirSincronizacionPerfil();
   syncAmount(); renderDiscounts(); routeHint();
   $("origin-input").placeholder = state.origin.label;
 
@@ -2814,6 +2870,7 @@ export function init() {
     if (!document.hidden) {
       maybeAutoRefresh();
       if (canAutoLocateOnResume()) autoLocate();
+      if (haySesion()) pedirSincronizacionPerfil();
     }
   });
   window.addEventListener("pageshow", function (e) {

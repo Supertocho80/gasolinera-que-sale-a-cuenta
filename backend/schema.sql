@@ -58,3 +58,9 @@ CREATE TABLE IF NOT EXISTS suggestion_rate (
 
 CREATE INDEX IF NOT EXISTS idx_suggestion_rate_ip_date ON suggestion_rate(ip_hash, created_at);
 CREATE INDEX IF NOT EXISTS idx_suggestion_rate_date ON suggestion_rate(created_at);
+
+CREATE TABLE IF NOT EXISTS user_cars (
+  username TEXT PRIMARY KEY,
+  cars TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);

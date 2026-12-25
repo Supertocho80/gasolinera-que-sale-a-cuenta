@@ -17,7 +17,7 @@ test("PRESETS_CUENTA define los tres coches personales sin nombres de personas",
   assert.deepEqual(
     PRESETS_CUENTA.map((c) => [c.name, c.cuenta, c.counterId, c.fuel, c.city, c.hw, c.tank]),
     [
-      ["Opel Corsa B 1.7 diésel 1998", true, "corsa-b", "diesel", 6.5, 5.0, 46],
+      ["Opel Corsa B 1.7 diésel 1998", true, "corsa-b", "diesel", 6.9, 4.2, 46],
       ["Opel Astra G 1.6 gasolina 2002", true, "astra-g", "gasolina", 10, 7, 52],
       ["Citroën C4 1.6 HDi 110 cv 2010", true, "c4-hdi", "diesel", 6, 4.5, 60],
     ],

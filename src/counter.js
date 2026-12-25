@@ -1,6 +1,7 @@
 import { $, car, discountFor, esc, fmt, titleCase } from "./app.js";
 import { campoNumerico } from "./campo-numerico.js";
 import { cocheContador, descuentoRepostaje, normalizarUsuario, textoDescuentoRepostaje } from "./cuenta.js";
+import { sincronizarPerfil } from "./perfil-coches.js";
 import { goView } from "./tabs.js";
 
 function emitSessionChange() {
@@ -28,6 +29,19 @@ function counterFetch(path, opts) {
     });
   });
 }
+export function sincronizarCochesPerfil({ getCars, setCars }) {
+  if (!COUNTER_API || !counter.token || !counter.user) return Promise.resolve(false);
+  var tokenInicial = counter.token;
+  return sincronizarPerfil({
+    usuario: counter.user,
+    storage: typeof localStorage !== "undefined" ? localStorage : null,
+    api: counterFetch,
+    getCars: getCars,
+    setCars: setCars,
+    vigente: function () { return counter.token === tokenInicial; },
+  });
+}
+
 function refDiscount() {
   var parts = $("ref-discount").value.split(":");
   return { type: parts[0], value: Number(parts[1] || 0) };

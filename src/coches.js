@@ -131,6 +131,7 @@ export function catalogoModelos(datos, indice) {
 
 const ALIAS_MODELOS = [
   { marca: 'Dacia', modelo: 'Sandero', alias: ['eco-g', 'ecog', 'glp', 'bi-fuel', 'bifuel'] },
+  { marca: 'Opel', modelo: 'Corsa', alias: ['corsa b', '1.7 d', '1.7d', 'diesel'] },
 ];
 
 const PRIORIDAD_MARCA = {

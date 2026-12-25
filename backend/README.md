@@ -22,6 +22,7 @@ leer el contador o añadir repostajes, a cualquier coche dado de alta.
 - `POST /suggestions` `{idea, contact?, website?}` → `{ok: true}` (público)
 - `GET /suggestions` (con token, solo `aleix`) → `{suggestions: [...]}`
 - `GET /cars`, `POST /cars` (con token)
+- `GET /profile/cars`, `PUT /profile/cars` (con token)
 - `GET /stats?period=all|month` (con token)
 - `GET /refuels`, `POST /refuels`, `DELETE /refuels/:id` (con token)
 
@@ -39,5 +40,6 @@ Para aplicar el esquema y desplegar el Worker (ejecutar desde `backend/`):
 ```bash
 npx wrangler login
 npx wrangler d1 execute gasolinera-contador --remote --file=schema.sql
+npx wrangler d1 execute gasolinera-contador --remote --file=migraciones/001-perfil-coches.sql
 npx wrangler deploy
 ```

@@ -1,0 +1,205 @@
+// Sincronización de los coches del perfil con el backend (módulo puro, sin DOM).
+export const CLAVE_PERFIL = "gasolinera_perfil_v1";
+
+export function claveCoche(c) {
+  if (!c || typeof c !== "object") return "";
+  return `${c.name}|${c.fuel}|${c.city}|${c.hw}`;
+}
+
+function esMiCocheIntacto(c) {
+  return Boolean(
+    c && c.custom === true &&
+    c.name === "Mi coche" &&
+    c.fuel === "gasolina" &&
+    c.city === 8 &&
+    c.hw === 6 &&
+    c.tank === 50,
+  );
+}
+
+function limpiarCoche(c) {
+  const mixed = typeof c.mixed === "number" && Number.isFinite(c.mixed)
+    ? c.mixed
+    : Math.round(((c.city + c.hw) / 2) * 100) / 100;
+  const clean = {
+    name: c.name,
+    fuel: c.fuel,
+    city: c.city,
+    hw: c.hw,
+    mixed,
+    tank: c.tank,
+  };
+  if (c.custom === true) clean.custom = true;
+  return clean;
+}
+
+export function cochesDePerfil(cars) {
+  if (!Array.isArray(cars)) return [];
+  return cars
+    .filter((c) => c && typeof c === "object" && !c.cuenta && !c.medio && !esMiCocheIntacto(c))
+    .map(limpiarCoche);
+}
+
+// Fusión a tres bandas por clave name|fuel|city|hw.
+// En tank manda local solo si difiere de base; si no, manda remoto.
+export function fusionarCoches({ local = [], remoto = [], base = [] } = {}) {
+  const mapLocal = new Map();
+  const mapRemoto = new Map();
+  const mapBase = new Map();
+  const claves = [];
+  const vistas = new Set();
+
+  for (const c of Array.isArray(base) ? base : []) {
+    const k = claveCoche(c);
+    if (k && !mapBase.has(k)) mapBase.set(k, limpiarCoche(c));
+  }
+  for (const c of Array.isArray(local) ? local : []) {
+    const k = claveCoche(c);
+    if (!k || mapLocal.has(k)) continue;
+    mapLocal.set(k, limpiarCoche(c));
+    vistas.add(k);
+    claves.push(k);
+  }
+  for (const c of Array.isArray(remoto) ? remoto : []) {
+    const k = claveCoche(c);
+    if (!k || mapRemoto.has(k)) continue;
+    mapRemoto.set(k, limpiarCoche(c));
+    if (!vistas.has(k)) {
+      vistas.add(k);
+      claves.push(k);
+    }
+  }
+
+  const out = [];
+  for (const k of claves) {
+    const l = mapLocal.get(k);
+    const r = mapRemoto.get(k);
+    const b = mapBase.get(k);
+    if (l && r) {
+      const tank = b && l.tank === b.tank ? r.tank : l.tank;
+      const merged = limpiarCoche({ ...r, ...l, tank });
+      if (l.custom === true || r.custom === true) merged.custom = true;
+      out.push(merged);
+    } else if (l && !r) {
+      if (!b) out.push(l);
+    } else if (!l && r) {
+      if (!b) out.push(r);
+    }
+  }
+  return out;
+}
+
+function canonico(lista) {
+  return lista
+    .map(limpiarCoche)
+    .sort((a, b) => claveCoche(a).localeCompare(claveCoche(b)));
+}
+
+function mismaLista(a, b) {
+  return JSON.stringify(canonico(a)) === JSON.stringify(canonico(b));
+}
+
+function combinarConLocal(actuales, perfilFinal) {
+  const restantes = new Map();
+  let customNuevo = null;
+  for (const c of perfilFinal) {
+    const k = claveCoche(c);
+    restantes.set(k, c);
+    if (c.custom === true && !customNuevo) customNuevo = c;
+  }
+
+  const out = [];
+  for (const c of Array.isArray(actuales) ? actuales : []) {
+    if (!c || typeof c !== "object") continue;
+    if (c.cuenta || c.medio) {
+      out.push(c);
+    } else if (esMiCocheIntacto(c)) {
+      if (customNuevo) {
+        const k = claveCoche(customNuevo);
+        if (restantes.has(k)) {
+          out.push(restantes.get(k));
+          restantes.delete(k);
+        } else {
+          out.push(c);
+        }
+      } else {
+        out.push(c);
+      }
+    } else {
+      const k = claveCoche(c);
+      if (restantes.has(k)) {
+        out.push(restantes.get(k));
+        restantes.delete(k);
+      }
+    }
+  }
+  for (const c of restantes.values()) out.push(c);
+  return out;
+}
+
+export async function sincronizarPerfil({ usuario, storage, api, getCars, setCars, vigente }) {
+  if (!usuario || typeof api !== "function" || typeof getCars !== "function" || typeof setCars !== "function") {
+    return false;
+  }
+  const esVigente = () => (typeof vigente === "function" ? Boolean(vigente()) : true);
+
+  let resp;
+  try {
+    resp = await api("/profile/cars", { method: "GET" });
+  } catch {
+    return false;
+  }
+  if (!esVigente()) return false;
+
+  const remoto = Array.isArray(resp?.cars) ? resp.cars.map(limpiarCoche) : [];
+
+  let guardado = null;
+  try {
+    const raw = storage?.getItem?.(CLAVE_PERFIL);
+    if (raw) guardado = JSON.parse(raw);
+  } catch {
+    guardado = null;
+  }
+
+  const mismoUsuario = Boolean(guardado && guardado.usuario === usuario);
+  const base = mismoUsuario && Array.isArray(guardado.cars)
+    ? guardado.cars.map(limpiarCoche)
+    : [];
+  const clavesOtro = !mismoUsuario && guardado && Array.isArray(guardado.cars)
+    ? new Set(guardado.cars.map(claveCoche))
+    : null;
+
+  const leerPerfilLocal = (lista) => {
+    const perfil = cochesDePerfil(lista);
+    return clavesOtro ? perfil.filter((c) => !clavesOtro.has(claveCoche(c))) : perfil;
+  };
+
+  const localAntes = leerPerfilLocal(getCars());
+  const fusionado = fusionarCoches({ local: localAntes, remoto, base });
+
+  if (!mismaLista(fusionado, remoto)) {
+    try {
+      await api("/profile/cars", {
+        method: "PUT",
+        body: JSON.stringify({ cars: fusionado }),
+      });
+    } catch {
+      return false;
+    }
+    if (!esVigente()) return false;
+  }
+
+  try {
+    storage?.setItem?.(CLAVE_PERFIL, JSON.stringify({ usuario, cars: fusionado }));
+  } catch {}
+
+  // Si el usuario editó coches mientras el PUT iba en vuelo, se re-fusiona para no perderlo.
+  const actuales = getCars();
+  const localAhora = leerPerfilLocal(actuales);
+  const perfilFinal = mismaLista(localAhora, localAntes)
+    ? fusionado
+    : fusionarCoches({ local: localAhora, remoto: fusionado, base: localAntes });
+
+  setCars(combinarConLocal(actuales, perfilFinal));
+  return true;
+}
