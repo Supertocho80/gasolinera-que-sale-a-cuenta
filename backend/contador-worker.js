@@ -5,6 +5,8 @@
 
 const ALLOWED_ORIGINS = new Set([
   "https://supertocho80.github.io",
+  "https://gasolinera.foo.ng",
+  "https://gasolinera.aleixdz.workers.dev",
   "http://localhost:8000",
   "http://127.0.0.1:8000",
 ]);
