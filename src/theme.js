@@ -1,4 +1,5 @@
 import { refreshAllMaps } from "./app.js";
+import { currentLang, translateText } from "./i18n.js";
 
 /* ---------- Modo claro / oscuro ----------
    Sin elección guardada sigue al sistema; el botón guarda la elección
@@ -17,9 +18,10 @@ export function applyTheme(theme) {
   var btn = document.getElementById("theme-toggle");
   if (btn) {
     btn.textContent = theme === "dark" ? "☀️" : "🌙";
-    btn.setAttribute("aria-label",
-      theme === "dark" ? "Cambiar a modo claro" : "Cambiar a modo oscuro");
-    btn.title = btn.getAttribute("aria-label");
+    var rawLbl = theme === "dark" ? "Cambiar a modo claro" : "Cambiar a modo oscuro";
+    var lbl = currentLang() === "en" ? translateText(rawLbl) : rawLbl;
+    btn.setAttribute("aria-label", lbl);
+    btn.title = lbl;
   }
   if (refreshAllMaps) {
     requestAnimationFrame(function () { refreshAllMaps(); });

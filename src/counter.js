@@ -1,5 +1,12 @@
 import { $, car, esc, fmt, titleCase } from "./app.js";
+import { cocheContador, normalizarUsuario, textoDescuentoRepostaje } from "./cuenta.js";
 import { goView } from "./tabs.js";
+
+function emitSessionChange() {
+  if (typeof document !== "undefined") {
+    document.dispatchEvent(new CustomEvent("sesion-cambiada"));
+  }
+}
 
 /* ---------- Contador de repostajes (Cloudflare) ---------- */
 export var COUNTER_API = "https://gasolinera-contador.aleixdz.workers.dev";
@@ -82,7 +89,7 @@ function renderCounterHistory(refuels) {
       : "";
     return '<div class="history-item"><b>' + esc(r.car_name) + "</b> · " + esc(r.station_name) +
       "<br>Echó " + fmt(r.litres, 2) + " l a " + fmt(r.effective_price, 3) + " €/l = <b>" +
-      fmt(r.total_paid, 2) + " €</b>" +
+      fmt(r.total_paid, 2) + " €</b> · " + esc(textoDescuentoRepostaje(r)) +
       (r.odometer_km ? " · cuentakilómetros " + fmt(r.odometer_km, 0) + " km" : "") +
       (r.full_tank ? " · lleno" : "") + interval +
       "<br>por " + esc(r.created_by) + " · " + esc(r.created_at) +
@@ -99,7 +106,7 @@ function updateSessionButton() {
     : "Iniciar sesión";
 }
 var loginOnlyMode = false;
-var pendingCarId = "";
+var pendingPrefillCar = false;
 var carsPromise = null;
 var loadSeq = 0;
 function populateCars(cars) {
@@ -109,11 +116,13 @@ function populateCars(cars) {
   sel.innerHTML = counter.cars.map(function (c) {
     return '<option value="' + esc(c.id) + '">' + esc(c.name) + "</option>";
   }).join("");
-  var target = pendingCarId || prev;
+  var target = pendingPrefillCar
+    ? cocheContador({ cocheWeb: car(), cochesApi: counter.cars, usuario: counter.user })
+    : prev;
   if (target && [].some.call(sel.options, function (o) { return o.value === target; })) {
     sel.value = target;
   }
-  pendingCarId = "";
+  pendingPrefillCar = false;
 }
 function ensureCars() {
   if (!COUNTER_API || !counter.token || counter.cars.length) return Promise.resolve(counter.cars);
@@ -129,12 +138,13 @@ function ensureCars() {
       localStorage.removeItem("counter-token");
       $("counter-login").hidden = false; $("counter-app").hidden = true;
       updateSessionButton();
+      emitSessionChange();
       if ($("refuel-modal").open) {
         $("modal-login").hidden = false;
         $("modal-form-slot").hidden = true;
         $("modal-title").textContent = "¿Quién eres?";
         $("modal-status").textContent = "Tu sesión ha caducado. Vuelve a iniciar sesión.";
-        $("modal-pin").focus();
+        ($("modal-user").value ? $("modal-pin") : $("modal-user")).focus();
       }
     } else if ($("refuel-modal").open) {
       $("modal-status").textContent = err.message;
@@ -153,9 +163,9 @@ function openLoginModal() {
   $("modal-login").hidden = false;
   $("modal-form-slot").hidden = true;
   $("modal-title").textContent = "Iniciar sesión";
-  $("modal-status").textContent = "Selecciona tu usuario y pon tu PIN. Verás el contador con todos tus datos.";
+  $("modal-status").textContent = "Escribe tu usuario y tu PIN. Verás el contador con todos tus datos.";
   if (!modal.open) modal.showModal();
-  $("modal-pin").focus();
+  ($("modal-user").value ? $("modal-pin") : $("modal-user")).focus();
 }
 export function loadCounter() {
   if (!COUNTER_API) {
@@ -185,6 +195,7 @@ export function loadCounter() {
       localStorage.removeItem("counter-token");
       $("counter-login").hidden = false; $("counter-app").hidden = true;
       updateSessionButton();
+      emitSessionChange();
     }
     $("counter-status").textContent = err.message;
   });
@@ -192,23 +203,25 @@ export function loadCounter() {
 export function initCounter() {
   $("counter-login-btn").addEventListener("click", function () {
     counterFetch("/login", { method: "POST", body: JSON.stringify({
-      username: $("counter-user").value, pin: $("counter-pin").value }) })
+      username: normalizarUsuario($("counter-user").value), pin: $("counter-pin").value }) })
       .then(function (data) {
         counter.token = data.token; counter.user = data.username;
         localStorage.setItem("counter-token", data.token);
         localStorage.setItem("counter-user", data.username);
         $("counter-pin").value = "";
+        emitSessionChange();
         loadCounter();
       }).catch(function (err) { $("counter-status").textContent = err.message; });
   });
   $("counter-logout").addEventListener("click", function () {
     loadSeq++;
-    counter.token = ""; counter.user = ""; counter.cars = []; pendingCarId = "";
+    counter.token = ""; counter.user = ""; counter.cars = []; pendingPrefillCar = false;
     localStorage.removeItem("counter-token"); localStorage.removeItem("counter-user");
     $("ref-car").innerHTML = "";
     $("counter-app").hidden = true; $("counter-login").hidden = false;
     $("counter-status").textContent = "Solo se ve tras iniciar sesión. Nadie más puede añadir repostajes.";
     updateSessionButton();
+    emitSessionChange();
   });
   $("modal-close").addEventListener("click", closeRefuelModal);
   $("refuel-modal").addEventListener("close", function () {
@@ -216,13 +229,14 @@ export function initCounter() {
   });
   $("modal-login-btn").addEventListener("click", function () {
     counterFetch("/login", { method: "POST", body: JSON.stringify({
-      username: $("modal-user").value, pin: $("modal-pin").value }) })
+      username: normalizarUsuario($("modal-user").value), pin: $("modal-pin").value }) })
       .then(function (data) {
         counter.token = data.token; counter.user = data.username;
         localStorage.setItem("counter-token", data.token);
         localStorage.setItem("counter-user", data.username);
         $("modal-pin").value = "";
         updateSessionButton();
+        emitSessionChange();
         if (loginOnlyMode) {
           loginOnlyMode = false;
           closeRefuelModal();
@@ -270,13 +284,12 @@ export function prefillRefuel(cand) {
   if (/REPSOL|CAMPSA|PETRONOR/.test(rotulo)) $("ref-discount").value = "cents:10";
   else if (/CARREFOUR/.test(rotulo)) $("ref-discount").value = "percent:8";
   else $("ref-discount").value = "none:0";
-  var wanted = car().name.indexOf("Samuel") === 0 ? "astra-g"
-    : car().name.indexOf("Verónica") === 0 ? "c4-hdi" : "corsa-b";
-  if ([].some.call($("ref-car").options, function (o) { return o.value === wanted; })) {
+  var wanted = cocheContador({ cocheWeb: car(), cochesApi: counter.cars, usuario: counter.user });
+  if (wanted && [].some.call($("ref-car").options, function (o) { return o.value === wanted; })) {
     $("ref-car").value = wanted;
-    pendingCarId = "";
+    pendingPrefillCar = false;
   } else {
-    pendingCarId = wanted;
+    pendingPrefillCar = true;
   }
   syncRefFromAmount();
   openRefuelModal();
@@ -290,13 +303,13 @@ function openRefuelModal() {
   $("modal-title").textContent = logged ? "Registrar repostaje" : "¿Quién eres?";
   $("modal-status").textContent = logged
     ? "Hola, " + counter.user + ". Revisa los datos y guarda."
-    : "Selecciona tu usuario y pon tu PIN para rellenar el repostaje.";
+    : "Para guardar un repostaje hace falta una cuenta. Si no tienes, puedes seguir usando la web igual.";
   if (!modal.open) modal.showModal();
-  if (!logged) $("modal-pin").focus();
+  if (!logged) ($("modal-user").value ? $("modal-pin") : $("modal-user")).focus();
   else ensureCars();
 }
 function closeRefuelModal() {
-  pendingCarId = "";
+  pendingPrefillCar = false;
   var modal = $("refuel-modal");
   var anchor = document.querySelector("#counter-app h3");
   anchor.parentNode.insertBefore($("refuel-form-wrap"), anchor.nextSibling);

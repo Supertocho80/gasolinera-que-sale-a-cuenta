@@ -1,0 +1,181 @@
+import { crearBuscador } from './lugares.js';
+
+export const ERROR_BUSQUEDA = 'No se han podido buscar lugares. Comprueba tu conexión.';
+
+export function avisoZona(lugar, rol = 'origen') {
+  if (!lugar || !lugar.esZona || !lugar.label) return '';
+  if (rol === 'destino') {
+    return `Has elegido una zona entera (${lugar.label}) como destino: se calcula hasta un punto de su centro, no hasta la puerta. Para afinar, escribe calle y número.`;
+  }
+  return `Has elegido una zona entera (${lugar.label}): se calcula desde un punto de su centro, no desde tu puerta. Para afinar, escribe calle y número o usa «Mi ubicación».`;
+}
+
+export function conectarBuscador({
+  doc = typeof document !== 'undefined' ? document : null,
+  input,
+  btn,
+  box,
+  fetchJson,
+  sesgo,
+  onPick,
+  trText = (s) => s,
+  espera = 350,
+  minimo = 3,
+  setTimeout: setT = globalThis.setTimeout,
+  clearTimeout: clearT = globalThis.clearTimeout,
+} = {}) {
+  if (!doc || !input || !box) return () => {};
+
+  let items = [];
+  let activeIdx = -1;
+
+  function setActive(idx) {
+    activeIdx = idx;
+    const buttons = box.querySelectorAll('button');
+    for (let i = 0; i < buttons.length; i++) {
+      const on = i === activeIdx;
+      buttons[i].classList.toggle('is-active', on);
+      buttons[i].setAttribute('aria-selected', String(on));
+    }
+  }
+
+  function cerrar() {
+    items = [];
+    activeIdx = -1;
+    box.hidden = true;
+    box.replaceChildren();
+  }
+
+  function elegir(idx) {
+    const item = items[idx];
+    if (!item) return;
+    buscador.cancelar();
+    if (btn) btn.removeAttribute('aria-busy');
+    cerrar();
+    onPick?.(item);
+  }
+
+  function mostrarMensaje(texto, extraClass) {
+    items = [];
+    activeIdx = -1;
+    const div = doc.createElement('div');
+    div.className = extraClass ? `suggest-empty ${extraClass}` : 'suggest-empty';
+    div.textContent = trText(texto);
+    box.replaceChildren(div);
+    box.hidden = false;
+  }
+
+  function renderLista(lista) {
+    if (!Array.isArray(lista) || !lista.length) {
+      mostrarMensaje('Sin resultados');
+      return;
+    }
+    items = lista;
+    activeIdx = -1;
+    const nodes = lista.map((r, i) => {
+      const b = doc.createElement('button');
+      b.type = 'button';
+      b.className = 'suggest-item';
+      b.setAttribute('data-i', String(i));
+      b.setAttribute('data-no-i18n', '');
+      b.setAttribute('aria-selected', 'false');
+
+      const title = doc.createElement('strong');
+      title.className = 'suggest-label';
+      title.textContent = r.label;
+      b.appendChild(title);
+
+      if (r.detalle) {
+        const sub = doc.createElement('small');
+        sub.className = 'suggest-detail';
+        sub.textContent = r.detalle;
+        b.appendChild(sub);
+      }
+
+      b.addEventListener('click', () => elegir(i));
+      return b;
+    });
+    box.replaceChildren(...nodes);
+    box.hidden = false;
+  }
+
+  const buscador = crearBuscador({
+    fetchJson,
+    espera,
+    minimo,
+    setTimeout: setT,
+    clearTimeout: clearT,
+    sesgo,
+    alBuscar() {
+      if (btn) btn.setAttribute('aria-busy', 'true');
+    },
+    alResultado(lista) {
+      if (btn) btn.removeAttribute('aria-busy');
+      renderLista(lista);
+    },
+    alError() {
+      if (btn) btn.removeAttribute('aria-busy');
+      mostrarMensaje(ERROR_BUSQUEDA, 'suggest-error');
+    },
+    alLimpiar() {
+      if (btn) btn.removeAttribute('aria-busy');
+      cerrar();
+    },
+  });
+
+  function cancelar() {
+    buscador.cancelar();
+    if (btn) btn.removeAttribute('aria-busy');
+    cerrar();
+  }
+
+  input.addEventListener('input', () => {
+    buscador.escribir(input.value);
+  });
+
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (!box.hidden) {
+        e.preventDefault();
+        cancelar();
+      }
+      return;
+    }
+    if (e.key === 'ArrowDown') {
+      if (!box.hidden && items.length > 0) {
+        e.preventDefault();
+        setActive((activeIdx + 1) % items.length);
+      }
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      if (!box.hidden && items.length > 0) {
+        e.preventDefault();
+        setActive(activeIdx <= 0 ? items.length - 1 : activeIdx - 1);
+      }
+      return;
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (!box.hidden && items.length > 0) {
+        elegir(activeIdx >= 0 ? activeIdx : 0);
+      } else {
+        buscador.buscarYa(input.value);
+      }
+    }
+  });
+
+  if (btn) {
+    btn.addEventListener('click', () => {
+      buscador.buscarYa(input.value);
+    });
+  }
+
+  doc.addEventListener('click', (e) => {
+    if (!box.contains(e.target) && e.target !== input && (!btn || !btn.contains(e.target))) {
+      cerrar();
+    }
+  });
+
+  return cancelar;
+}

@@ -1,4 +1,5 @@
 import { $, car, discountFor, esc, fetchJson, fmt, state, titleCase } from "./app.js";
+import { currentLang } from "./i18n.js";
 import { classifyStep, routeSteps } from "./osrm.js";
 
 /* ---------- Planificador de viaje largo + histórico de precios ---------- */
@@ -326,9 +327,10 @@ function drawHistory(data) {
   var color = up ? "var(--danger)" : down ? "var(--accent)" : "var(--muted)";
   function dateLabel(t) {
     var d = new Date(t);
+    var locale = currentLang() === "en" ? "en-GB" : "es-ES";
     return historyState.days <= 1
-      ? d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })
-      : d.toLocaleDateString("es-ES", { day: "numeric", month: "short" });
+      ? d.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })
+      : d.toLocaleDateString(locale, { day: "numeric", month: "short" });
   }
   $("history-chart").innerHTML =
     '<p class="hint">Ahora <b>' + fmt(last, 3) + ' €/l</b> · <span style="color:' + color + ';font-weight:700">' +

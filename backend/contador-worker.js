@@ -134,11 +134,19 @@ async function requireUser(request, env) {
   return verifyToken(env, auth.replace(/^Bearer\s+/i, ""));
 }
 
+function normalizeUsername(raw) {
+  return String(raw || "")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
 async function login(request, env) {
   const body = await request.json().catch(() => ({}));
-  const username = String(body.username || "").toLowerCase();
+  const username = normalizeUsername(body.username);
   const pin = String(body.pin || "");
-  if (!USERS.has(username) || pin.length < 4 || pin.length > 12) {
+  if (!username || username.length > 40 || pin.length < 4 || pin.length > 12) {
     return json(request, { error: "Usuario o PIN no válidos" }, 401);
   }
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
@@ -150,10 +158,11 @@ async function login(request, env) {
   if (recent && recent.fails >= 5) {
     return json(request, { error: "Demasiados intentos. Espera 15 minutos." }, 429);
   }
-  const expected = env[username.toUpperCase() + "_PIN_HASH"];
-  const salt = env[username.toUpperCase() + "_PIN_SALT"] || env.PIN_SALT;
+  const isKnown = USERS.has(username);
+  const expected = isKnown ? env[username.toUpperCase() + "_PIN_HASH"] : null;
+  const salt = (isKnown && env[username.toUpperCase() + "_PIN_SALT"]) || env.PIN_SALT;
   const actual = await sha256Hex(`${salt}:${username}:${pin}`);
-  const ok = Boolean(expected) && timingSafeEqual(actual, expected);
+  const ok = isKnown && Boolean(expected) && timingSafeEqual(actual, expected);
   await env.DB.prepare(
     "INSERT INTO login_attempts (username, ip, success) VALUES (?, ?, ?)",
   ).bind(username, ip, ok ? 1 : 0).run();

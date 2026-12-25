@@ -1,0 +1,97 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { translateText } from '../src/i18n.js';
+
+const PALABRAS_ESPANOLAS = /\b(gasolineras?|depósito|desvío|ahorras|repostajes?|surtidor|autovía|ciudad|carretera|ubicación|reserva|ejemplo|sugerencia|categoría|privacidad|últimos?|ahora|hace|frente|cercana|próxima|llenas|llenar|paradas?|descuento|recargo|cuentakilómetros|combustible|consumo|desactivar|añadir|borrar|cerrar|buscar|origen|destino|puesto|mostrando|actualizando|actualizado|hoy|días|minutos|sin|con|desde|hasta|para|antes|después|solo|más|menos)\b/i;
+
+const CADENAS_DINAMICAS = [
+  // Buscador y avisos de zona
+  'Sin resultados',
+  'No se han podido buscar lugares. Comprueba tu conexión.',
+  'Has elegido una zona entera (Zaragoza): se calcula desde un punto de su centro, no desde tu puerta. Para afinar, escribe calle y número o usa «Mi ubicación».',
+  'Has elegido una zona entera (Madrid) como destino: se calcula hasta un punto de su centro, no hasta la puerta. Para afinar, escribe calle y número.',
+  // Reserva Las Fuentes
+  'Ejemplo',
+  'Ejemplo desde Las Fuentes (Zaragoza). Pon tu origen para ver tu resultado.',
+  'Poner mi origen',
+  // Ranking y formatos con punto decimal (en-GB)
+  'Ahorras 2.50 € frente a la más cercana',
+  'Te cuesta 1.20 € más que la más cercana',
+  '+1.45 l netos (≈2.10 €) frente a la más cercana',
+  'Menos de 0,01 l netos (≈−0.01 €) frente a la más cercana',
+  'Llenas el depósito: +3.20 € frente a la más cercana, contando precio y desvío',
+  '2.30 km ciudad · 5.40 km autovía · consumo aplicado 6.20 l/100 km · viaje 0.98 l (con 0,5 l de margen)',
+  'Distancia estimada en línea recta · consumo aplicado 6.50 l/100 km · viaje 1.10 l (con 0,5 l de margen)',
+  'Origen: Zaragoza → destino: Madrid. Solo cuenta el desvío frente a ir directo.',
+  'Origen: Zaragoza. Sin destino: ida y vuelta desde ese punto exacto.',
+  'Desde Zaragoza hacia Madrid (solo cuenta el desvío; ruta directa 312.40 km) · Diésel · 50 € · 18 gasolineras comparadas por carretera.',
+  // Planificador
+  '50 % · 25.00 l de 50 l',
+  '25 % (12.50 l de reserva)',
+  'apurar hasta casi vacío',
+  'Calculando la ruta y las paradas…',
+  'Espera a que carguen los precios y vuelve a intentarlo.',
+  'No llegas a la siguiente gasolinera',
+  'llena aquí, es de las baratas del tramo',
+  'echa solo esto: más adelante hay más barata',
+  'Parada 1 · km 142 · Repsol',
+  'Llegas con 12.50 l · echa 37.50 l a 1.499 €/l = 56.21 € · sales con 50.00 l',
+  'Google Maps con paradas',
+  'Ruta de 312 km, gasto estimado 18.50 l.',
+  'No necesitas parar: llegas con lo que llevas y te sobran unos 12.00 l.',
+  // Histórico
+  'Precio de surtidor, sin descuento.',
+  'El histórico solo está disponible cuando los precios vienen en directo. Actualiza los precios y prueba otra vez.',
+  'Sin cambios de precio registrados en este periodo.',
+  'Ahora 1.549 €/l · +2.1 cént/l en los últimos 30 días · mínimo 1.510 · máximo 1.569',
+  'Ahora 1.549 €/l · -1.0 cént/l en el último día · mínimo 1.540 · máximo 1.560',
+  'Gráfico de precio',
+  'hoy',
+  // Precios y botones
+  'Actualizando…',
+  'Actualizado ✓',
+  'No se pudo · reintentar',
+  // Contador
+  'Precio efectivo 1.449 €/l · total 57.96 €',
+  'Elige una gasolinera del ranking con «Registrar repostaje» o rellena precio e importe.',
+  'gastado',
+  'echados',
+  'recorridos',
+  'coste por km',
+  'consumo aprox.',
+  'precio medio',
+  'ahorrado con ofertas',
+  // Descuentos (notas)
+  'Saldo Waylet: 10 cént/l en campaña hasta el 10/01/2027 (base 5). Requiere pagar con Waylet.',
+  '8 % en ChequeAhorro para socios del Club Carrefour. No es descuento en surtidor: se gasta en compras Carrefour.',
+  'Low-cost sin descuento general: el precio bajo ya va en el surtidor.',
+  // Sugerencias
+  'Categoría',
+  'Fallo',
+  'Gasolinera o precio',
+  'Otra',
+  'Se guarda tu texto, la categoría y el contacto si lo pones; no se guarda tu IP en claro. No escribas datos personales que no quieras compartir.',
+  // Combinaciones reales (route-hint + aviso zona, car-hint, historial contador)
+  'Origen: Zaragoza. Sin destino: ida y vuelta desde ese punto exacto. Has elegido una zona entera (Zaragoza): se calcula desde un punto de su centro, no desde tu puerta. Para afinar, escribe calle y número o usa «Mi ubicación».',
+  'Tu coche: diésel · urbano 7.50 · autovía 5.20 · mixto 6.4 l/100 km (media) · depósito 55 l.',
+  'Echó 35.50 l a 1.499 €/l = 53.21 € · cuentakilómetros 125000 km · lleno',
+  'Con los 35.50 l anteriores (53.21 €) hizo 620 km',
+  // Tema
+  'Cambiar a modo claro',
+  'Cambiar a modo oscuro',
+];
+
+describe('i18n EN completo', () => {
+  it('traduce todas las cadenas dinámicas representativas sin dejar palabras españolas', () => {
+    for (const original of CADENAS_DINAMICAS) {
+      const trad = translateText(original);
+      assert.notEqual(trad, original, `Falta traducción para: "${original}"`);
+      const match = trad.match(PALABRAS_ESPANOLAS);
+      assert.equal(
+        match,
+        null,
+        `Queda palabra española "${match?.[0]}" al traducir "${original}" -> "${trad}"`
+      );
+    }
+  });
+});
