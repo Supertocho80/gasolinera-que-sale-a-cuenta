@@ -129,6 +129,26 @@ export function catalogoModelos(datos, indice) {
   return out;
 }
 
+const ALIAS_MODELOS = [
+  { marca: 'Dacia', modelo: 'Sandero', alias: ['eco-g', 'ecog', 'glp', 'bi-fuel', 'bifuel'] },
+];
+
+const PRIORIDAD_MARCA = {
+  Seat: 0,
+  Cupra: 2,
+};
+
+function prioridadMarca(marca) {
+  return Object.prototype.hasOwnProperty.call(PRIORIDAD_MARCA, marca) ? PRIORIDAD_MARCA[marca] : 1;
+}
+
+function aliasPara(marca, modelo) {
+  for (const entry of ALIAS_MODELOS) {
+    if (entry.marca === marca && entry.modelo === modelo) return entry.alias;
+  }
+  return null;
+}
+
 export function buscarModelos(cat, texto, max = 8) {
   if (!Array.isArray(cat) || typeof texto !== 'string') return [];
   const tokens = normalizarTexto(texto)
@@ -136,16 +156,21 @@ export function buscarModelos(cat, texto, max = 8) {
     .filter((t) => t && !/^\d{4}$/.test(t));
   if (tokens.length === 0) return [];
 
-  const out = [];
-  for (const item of cat) {
+  const matches = [];
+  for (let i = 0; i < cat.length; i++) {
+    const item = cat[i];
     if (!item || typeof item.marca !== 'string' || typeof item.modelo !== 'string') continue;
-    const hay = normalizarTexto(`${item.marca} ${item.modelo}`);
-    if (tokens.every((t) => hay.includes(t))) {
-      out.push({ marca: item.marca, modelo: item.modelo });
-      if (out.length >= max) break;
+    const extras = aliasPara(item.marca, item.modelo);
+    const hay = normalizarTexto(
+      extras ? `${item.marca} ${item.modelo} ${extras.join(' ')}` : `${item.marca} ${item.modelo}`
+    );
+    const haySinGuion = hay.replace(/-/g, '');
+    if (tokens.every((t) => hay.includes(t) || haySinGuion.includes(t.replace(/-/g, '')))) {
+      matches.push({ marca: item.marca, modelo: item.modelo, idx: i });
     }
   }
-  return out;
+  matches.sort((a, b) => prioridadMarca(a.marca) - prioridadMarca(b.marca) || a.idx - b.idx);
+  return matches.slice(0, max).map(({ marca, modelo }) => ({ marca, modelo }));
 }
 
 export function aniosDisponibles(datos, indice, marca, modelo) {
@@ -185,6 +210,22 @@ export function anioCercano(list, year) {
   return best === null ? null : { anio: best, exacto: false };
 }
 
+const HIBRIDO_MOTOR_RE = /\b(?:HYB|HEV|Hybrid|eTSI|MHEV|e-?TECH|e-?Power)\b/i;
+const BIFUEL_MOTOR_RE = /\bbi-?fuel\b/i;
+
+// Regla curada (no viene en coches.json):
+// - Toyota Corolla gasolina automático desde 2023 es siempre híbrido (1.8 / 2.0 HEV).
+// - Audi A3 facelift 2025+ gasolina automático (S tronic) es mild-hybrid.
+// Nunca se marca híbrido nada manual ni diésel por esta regla.
+function esHibridoCurado(marca, modelo, motor, fuel, anio) {
+  if (fuel !== 'gasolina') return false;
+  if (/\bmanual\b/i.test(motor)) return false;
+  if (!/\b(?:autom[aá]tico|s[\s-]?tronic|dsg|cvt|e-?cvt)\b/i.test(motor)) return false;
+  if (marca === 'Toyota' && modelo === 'Corolla' && anio >= 2023) return true;
+  if (marca === 'Audi' && modelo === 'A3' && anio >= 2025) return true;
+  return false;
+}
+
 export function motoresPara(datos, eea, marca, modelo, anio) {
   const y = Number(anio);
   if (!Number.isInteger(y)) return [];
@@ -209,13 +250,19 @@ export function motoresPara(datos, eea, marca, modelo, anio) {
     for (const [motor, fuelCode, desde, hasta, city, hw] of entradas) {
       if (y < desde || y > hasta) continue;
       const span = rangos.get(`${motor}\0${fuelCode}`) || { desde, hasta };
+      const fuel = fuelCode === 'd' ? 'diesel' : 'gasolina';
+      const hibrido =
+        HIBRIDO_MOTOR_RE.test(motor) || esHibridoCurado(marca, modelo, motor, fuel, y);
+      const bifuel = BIFUEL_MOTOR_RE.test(motor);
       baseOut.push({
         motor,
-        fuel: fuelCode === 'd' ? 'diesel' : 'gasolina',
+        fuel,
         city,
         hw,
         ciclo,
         origen: 'base',
+        hibrido,
+        bifuel,
         desde: span.desde,
         hasta: span.hasta,
       });
@@ -290,8 +337,13 @@ export function nombreMotor(raw, lang = 'es') {
     });
   }
 
+  // Normalizar erratas de cilindrada y "Auto automático" / "Auto" final
+  s = s.replace(/\b18L\b/g, '1.8');
+  s = s.replace(/\bAuto\s+autom[aá]tico\b/gi, 'automático');
+  s = s.replace(/\bAuto\s*$/i, 'automático');
+
   // Híbridos
-  s = s.replace(/\b(?:HYB|HEV)\b/gi, lang === 'en' ? 'hybrid' : 'híbrido');
+  s = s.replace(/\b(?:HYB|HEV|Hybrid)\b/gi, lang === 'en' ? 'hybrid' : 'híbrido');
 
   // Potencia: bhp y PS
   if (lang === 'en') {
@@ -328,6 +380,8 @@ const TRIM_PATTERNS = [
   /\bLimited\s+Edition\b/gi,
   /\b(?:Black|Red|White)\s+Edition\b/gi,
   /\bIcon\s+Tech\b/gi,
+  /\bGR\s+Sport\b/gi,
+  /\bSE\s+Twenty\b/gi,
   /\bVX-Line\b/gi,
   /\bStop\s*\/\s*Start\b/gi,
   /\bStop-Start\b/gi,
@@ -346,6 +400,22 @@ const TRIM_PATTERNS = [
   /\bExcel\b/gi,
   /\bNav\b/gi,
   /\bActive\b(?!\s+Tourer)/gi,
+  /\bAccess\b/gi,
+  /\bEssential\b/gi,
+  /\bExpression\b/gi,
+  /\bComfort\b/gi,
+  /\bJourney\b/gi,
+  /\bExtreme\b/gi,
+  /\bPrestige\b/gi,
+  /\bTechroad\b/gi,
+  /\bRE\b/g,
+  /\bBi-?tone\b/gi,
+  /\bPAN\b/g,
+  /\(\s*TRK\s*\)/gi,
+  /\bTREK\b/gi,
+  /\bHilti\b/gi,
+  /\bHB\b/g,
+  /\bTS\b/g,
 ];
 
 function quitarAcabados(texto) {
@@ -356,10 +426,20 @@ function quitarAcabados(texto) {
   return s.replace(/\s{2,}/g, ' ').trim();
 }
 
+function cambioDe(texto) {
+  if (/\bmanual\b/i.test(texto)) return 'm';
+  if (/\b(?:autom[aá]tico|automatic|s[\s-]?tronic|dsg|cvt|e-?cvt)\b/i.test(texto)) return 'a';
+  return '';
+}
+
 function claveAgrupacion(m) {
   const limpioEs = nombreMotor(m.motor, 'es');
-  const base = quitarAcabados(limpioEs);
-  return `${m.fuel}|${m.hibrido ? 'h' : ''}|${normalizarTexto(base)}`;
+  let base = quitarAcabados(limpioEs);
+  if (m.hibrido) {
+    base = base.replace(/\bh[ií]brido\b/gi, ' ').replace(/\s{2,}/g, ' ').trim();
+  }
+  const cambio = cambioDe(limpioEs);
+  return `${m.fuel}|${m.hibrido ? 'h' : ''}|${m.bifuel ? 'b' : ''}|${cambio}|${normalizarTexto(base)}`;
 }
 
 function etiquetaDeGrupo(miembros, lang) {
@@ -419,15 +499,16 @@ export function agruparMotores(lista, lang = 'es') {
 
   const grupos = [];
   for (const items of buckets.values()) {
+    const ordenados = [...items].sort((a, b) => a.city - b.city || a.hw - b.hw);
     const clusters = [];
-    for (const item of items) {
+    for (const item of ordenados) {
       let target = null;
       for (const cl of clusters) {
         const avgCity = cl.sumCity / cl.members.length;
         const avgHw = cl.sumHw / cl.members.length;
         if (
-          Math.abs(item.city - avgCity) <= 0.5 + 1e-9 &&
-          Math.abs(item.hw - avgHw) <= 0.5 + 1e-9
+          Math.abs(item.city - avgCity) <= 0.3 + 1e-9 &&
+          Math.abs(item.hw - avgHw) <= 0.3 + 1e-9
         ) {
           target = cl;
           break;
@@ -450,8 +531,10 @@ export function agruparMotores(lista, lang = 'es') {
       const desdes = cl.members.map((m) => m.desde).filter(Number.isInteger);
       const hastas = cl.members.map((m) => m.hasta).filter(Number.isInteger);
       let etiqueta = etiquetaDeGrupo(cl.members, lang);
-      // El respaldo EEA marca el híbrido aparte del nombre del motor
-      if (first.hibrido) etiqueta = `${etiqueta} ${lang === 'en' ? 'hybrid' : 'híbrido'}`;
+      // Asegurar marca de híbrido cuando lo indica EEA o la regla curada/eTSI
+      if (first.hibrido && !/\b(?:h[ií]brido|hybrid)\b/i.test(etiqueta)) {
+        etiqueta = `${etiqueta} ${lang === 'en' ? 'hybrid' : 'híbrido'}`;
+      }
       grupos.push({
         ...first,
         etiqueta,

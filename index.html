@@ -130,7 +130,7 @@
       <div class="quick-group">
         <h2 class="quick-title">Cantidad</h2>
         <div class="quick-amount-row">
-          <input type="number" id="amount" value="50" min="0" step="1" inputmode="decimal" aria-label="Cantidad">
+          <input type="number" id="amount" value="50" min="0" max="500" step="1" inputmode="decimal" aria-label="Cantidad">
           <div class="unit-seg" role="group" aria-label="Euros o litros">
             <button type="button" id="mode-euros" aria-pressed="true" aria-label="Euros">€</button>
             <button type="button" id="mode-litros" aria-pressed="false" aria-label="Litros">Litros</button>
@@ -291,7 +291,7 @@
     <label class="fld"><span>¿Cuánto te queda en el depósito? <b id="plan-gauge-out" data-no-i18n></b></span>
       <input type="range" id="plan-gauge" min="0" max="100" step="any" value="50"></label>
     <div class="counter-grid">
-      <div><label for="plan-litres">O en litros</label><input id="plan-litres" type="number" min="0" step="0.5"></div>
+      <div><label for="plan-litres">O en litros</label><input id="plan-litres" type="number" min="0" max="200" step="0.5"></div>
       <div><label for="plan-detour">Desvío máximo, ida y vuelta (km, aprox.)</label>
         <input id="plan-detour" type="number" value="3" min="0" max="300" step="0.5" inputmode="decimal"></div>
     </div>
@@ -309,8 +309,8 @@
           <option value="litros">Máximo en litros</option>
           <option value="euros">Máximo en euros</option>
         </select></div>
-      <div><label for="plan-max">Cantidad (si eliges máximo)</label><input id="plan-max" type="number" min="0" step="1" placeholder="Ej. 40"></div>
-      <div><label for="plan-min">Cantidad mínima por parada (l)</label><input id="plan-min" type="number" min="0" step="1" value="5"></div>
+      <div><label for="plan-max">Cantidad (si eliges máximo)</label><input id="plan-max" type="number" min="0" max="500" step="1" placeholder="Ej. 40"></div>
+      <div><label for="plan-min">Cantidad mínima por parada (l)</label><input id="plan-min" type="number" min="0" max="200" step="1" value="5"></div>
     </div>
     <p class="hint">Estrategia</p>
     <div class="seg" role="group" aria-label="Estrategia">
@@ -357,9 +357,9 @@
       <div class="counter-grid">
         <div><label for="ref-car">Coche</label><select id="ref-car"></select></div>
         <div><label for="ref-station">Gasolinera</label><input id="ref-station" type="text" placeholder="Elige una del ranking o escríbela"></div>
-        <div><label for="ref-amount">Importe (€)</label><input id="ref-amount" type="number" min="0" step="0.01" value="40"></div>
-        <div><label for="ref-litres">Litros</label><input id="ref-litres" type="number" min="0" step="0.01"></div>
-        <div><label for="ref-price">Precio surtidor (€/l)</label><input id="ref-price" type="number" min="0" step="0.001"></div>
+        <div><label for="ref-amount">Importe (€)</label><input id="ref-amount" type="number" min="0" max="500" step="0.01" value="40"></div>
+        <div><label for="ref-litres">Litros</label><input id="ref-litres" type="number" min="0" max="200" step="0.01"></div>
+        <div><label for="ref-price">Precio surtidor (€/l)</label><input id="ref-price" type="number" min="0.5" max="3" step="0.001"></div>
         <div><label for="ref-discount">Oferta</label>
           <select id="ref-discount">
             <option value="none:0">Sin oferta</option>
@@ -367,7 +367,7 @@
             <option value="percent:8">Carrefour Club 8 % ChequeAhorro</option>
             <option value="cents:5">Repsol Waylet −5 cént/l</option>
           </select></div>
-        <div><label for="ref-odo">Cuentakilómetros (km)</label><input id="ref-odo" type="number" min="0" step="1"></div>
+        <div><label for="ref-odo">Cuentakilómetros (km)</label><input id="ref-odo" type="number" min="0" max="999999" step="1"></div>
         <div><label for="ref-full">Depósito lleno</label>
           <select id="ref-full"><option value="0">No</option><option value="1">Sí</option></select></div>
       </div>

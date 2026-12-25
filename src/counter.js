@@ -1,4 +1,5 @@
 import { $, car, discountFor, esc, fmt, titleCase } from "./app.js";
+import { campoNumerico } from "./campo-numerico.js";
 import { cocheContador, descuentoRepostaje, normalizarUsuario, textoDescuentoRepostaje } from "./cuenta.js";
 import { goView } from "./tabs.js";
 
@@ -254,7 +255,13 @@ export function initCounter() {
     $(id).addEventListener("change", syncRefFromAmount);
   });
   $("ref-litres").addEventListener("input", syncRefFromLitres);
+  campoNumerico($("ref-amount"), { campo: "euros" });
+  campoNumerico($("ref-litres"), { campo: "litros" });
+  campoNumerico($("ref-price"), { campo: "precio" });
+  campoNumerico($("ref-odo"), { campo: "odometro" });
   $("ref-save").addEventListener("click", function () {
+    var malo = ["ref-amount", "ref-litres", "ref-price", "ref-odo"].map($).find(function (el) { return el.getAttribute("aria-invalid") === "true"; });
+    if (malo) { malo.focus(); return; }
     var d = refDiscount();
     counterFetch("/refuels", { method: "POST", body: JSON.stringify({
       car_id: $("ref-car").value, station_name: $("ref-station").value,

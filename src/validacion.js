@@ -7,6 +7,8 @@ export const REGLAS = {
   desvio: { min: 0, max: 300, unidad: 'km' },
   euros: { min: 0, max: 500, unidad: '€' },
   litros: { min: 0, max: 200, unidad: 'litros' },
+  precio: { min: 0.5, max: 3, unidad: '€/l' },
+  odometro: { min: 0, max: 999999, unidad: 'km' },
 };
 
 function fmtNum(n) {

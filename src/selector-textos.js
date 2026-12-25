@@ -32,6 +32,7 @@ export const TEXTOS = {
     notaDeposito: 'No viene en los datos oficiales: míralo en la ficha técnica o el manual.',
     fuelDiesel: 'diésel',
     fuelGasolina: 'gasolina',
+    fuelGlpGasolina: 'GLP/gasolina',
     seVendio: (desde, hasta) =>
       desde === hasta ? `se vendió ${desde}` : `se vendió ${desde}–${hasta}`,
     previewBase: (city, hw, ciclo) => `${city} ciudad · ${hw} autovía l/100 km (${ciclo})`,
@@ -102,6 +103,7 @@ export const TEXTOS = {
     notaDeposito: "Official data doesn't include tank size: check your vehicle papers or manual.",
     fuelDiesel: 'diesel',
     fuelGasolina: 'petrol',
+    fuelGlpGasolina: 'LPG/petrol',
     seVendio: (desde, hasta) =>
       desde === hasta ? `sold ${desde}` : `sold ${desde}–${hasta}`,
     previewBase: (city, hw, ciclo) => `${city} city · ${hw} motorway l/100 km (${ciclo})`,

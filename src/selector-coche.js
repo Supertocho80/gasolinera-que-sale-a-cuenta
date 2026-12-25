@@ -350,7 +350,8 @@ export function initSelectorCoche(contenedor, alElegir) {
 
   root.append(details, estadoFuera);
 
-  function textoFuel(fuel) {
+  function textoFuel(fuel, bifuel = false) {
+    if (bifuel) return t.fuelGlpGasolina;
     return fuel === 'diesel' ? t.fuelDiesel : t.fuelGasolina;
   }
 
@@ -527,7 +528,7 @@ export function initSelectorCoche(contenedor, alElegir) {
 
     motoresActuales = agruparMotores(filas, lang);
     const opciones = motoresActuales.map((m, idx) => {
-      let label = `${m.etiqueta} · ${textoFuel(m.fuel)}`;
+      let label = `${m.etiqueta} · ${textoFuel(m.fuel, m.bifuel)}`;
       if (m.origen === 'base' && Number.isInteger(m.desde) && Number.isInteger(m.hasta)) {
         label += ` · ${t.seVendio(m.desde, m.hasta)}`;
       }
