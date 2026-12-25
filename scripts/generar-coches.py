@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Genera public/datos/coches.json a partir de los datasets públicos de ADEME.
+"""Genera public/datos/coches.json a partir de ADEME y (opcionalmente) VCA.
 
-Fuentes oficiales (Licence Ouverte / Etalab 2.0):
-- Histórico 2001-2015 (NEDC):
+Fuentes oficiales:
+- ADEME histórico 2001-2015 (NEDC) y Car Labelling 2026 (WLTP), Licence Ouverte / Etalab 2.0:
   https://www.data.gouv.fr/datasets/emissions-de-co2-et-de-polluants-des-vehicules-commercialises-en-france
-- Edición actual 2026 (WLTP, Car Labelling):
   https://data.ademe.fr/datasets/ademe-car-labelling
+- Vehicle Certification Agency (VCA), Crown copyright, Open Government Licence v3.0:
+  https://carfueldata.vehicle-certification-agency.gov.uk/
 
 Uso:
-  uv run --with xlrd python -I scripts/generar-coches.py <carpeta_ademe> <salida.json>
+  uv run --with xlrd python -I scripts/generar-coches.py <carpeta_ademe> <salida.json> [<carpeta_vca>]
 """
 
 from __future__ import annotations
@@ -25,11 +26,17 @@ from collections import defaultdict
 import xlrd
 
 FUENTE = (
-    "ADEME — Car Labelling (2001-2015 NEDC y 2026 WLTP). "
+    "ADEME — Car Labelling (2001-2015 NEDC y 2026 WLTP): "
     "https://www.data.gouv.fr/datasets/emissions-de-co2-et-de-polluants-des-vehicules-commercialises-en-france ; "
-    "https://data.ademe.fr/datasets/ademe-car-labelling"
+    "https://data.ademe.fr/datasets/ademe-car-labelling . "
+    "Vehicle Certification Agency (VCA), Crown copyright, Open Government Licence v3.0, "
+    "https://carfueldata.vehicle-certification-agency.gov.uk/"
 )
-LICENCIA = "Licence Ouverte / Etalab 2.0"
+LICENCIA = (
+    "ADEME: Licence Ouverte / Etalab 2.0 ; "
+    "Vehicle Certification Agency (VCA), Crown copyright, Open Government Licence v3.0, "
+    "https://carfueldata.vehicle-certification-agency.gov.uk/"
+)
 
 MARCA_MAP = {
     "SEAT": "Seat",
@@ -38,7 +45,9 @@ MARCA_MAP = {
     "CITROEN": "Citroën",
     "CITROËN": "Citroën",
     "VOLKSWAGEN": "Volkswagen",
+    "VOLKSWAGEN C.V.": "Volkswagen",
     "OPEL": "Opel",
+    "VAUXHALL": "Opel",
     "FORD": "Ford",
     "TOYOTA": "Toyota",
     "AUDI": "Audi",
@@ -66,10 +75,15 @@ MARCA_MAP = {
     "DS": "DS",
     "MG": "MG",
     "M.G.": "MG",
+    "MG MOTORS UK": "MG",
+    "MG ROVER GROUP": "MG",
+    "MG ROVER GROUP LIMITED": "MG",
+    "MG ROVER GROUP LTD": "MG",
     "ALFA ROMEO": "Alfa Romeo",
     "ALFA-ROMEO": "Alfa Romeo",
     "LEXUS": "Lexus",
     "SMART": "Smart",
+    "SMART UK AUTOMOTIVE LTD": "Smart",
     "CHEVROLET": "Chevrolet",
     "JEEP": "Jeep",
     "LAND ROVER": "Land Rover",
@@ -77,9 +91,39 @@ MARCA_MAP = {
 }
 
 LAND_ROVER_PREFIXES = ("RANGE ROVER", "DISCOVERY", "DICOVERY", "FREELANDER", "DEFENDER")
+JEEP_MODEL_PREFIXES = (
+    "JEEP",
+    "CHEROKEE",
+    "GRAND CHEROKEE",
+    "WRANGLER",
+    "COMPASS",
+    "RENEGADE",
+    "PATRIOT",
+    "COMMANDER",
+    "AVENGER",
+    "GLADIATOR",
+)
 
 FUEL_GASOLINA = {"ES", "EH", "ESSENCE", "ESS+ELEC HNR"}
 FUEL_DIESEL = {"GO", "GH", "GAZOLE", "GAZ+ELEC HNR"}
+
+VCA_FUEL_GASOLINA = {"PETROL", "PETROL ELECTRIC", "PETROL HYBRID", "PET HYBRID"}
+VCA_FUEL_DIESEL = {"DIESEL", "DIESEL ELECTRIC"}
+VCA_PLUGIN_PT_RE = re.compile(
+    r"plug-?in|phev|range\s*extended|reev|\bbev\b|battery\s*electric",
+    re.IGNORECASE,
+)
+
+# Detección de filas contradictorias (tecnología de motor incompatible con el combustible)
+DIESEL_TECH_RE = re.compile(
+    r"(?<![A-Za-z])(?:TDI|SDI|HDi|BlueHDi|e-HDi|dCi|CDI|CDTI|DTI|TDCi|CRDi|JTD|JTDm|"
+    r"D-4D|D4D|MultiJet|BlueTEC|DDiS|DI-D|i-CTDi|i-DTEC|MZR-CD|Skyactiv-D)\b",
+    re.IGNORECASE,
+)
+GAS_TECH_RE = re.compile(
+    r"(?<![A-Za-z])(?:TSI|TFSI|THP|VTi|PureTech|TCe|MPI|EcoBoost|Skyactiv-G|i-VTEC|VTEC|T-Jet|MultiAir)\b",
+    re.IGNORECASE,
+)
 
 # Sufijos de carrocería/variante que no forman parte de la familia comercial
 BODY_SUFFIXES = [
@@ -387,15 +431,93 @@ def parse_float(val) -> float | None:
         return None
 
 
-def map_brand(raw_brand: str, raw_model_hint: str = "") -> str | None:
-    b = re.sub(r"\s+", " ", raw_brand.strip().upper())
+def is_contradictory_fuel(text: str, fuel: str) -> bool:
+    """Devuelve True si el texto nombra una tecnología incompatible con el combustible."""
+    if not text:
+        return False
+    if fuel == "g" and DIESEL_TECH_RE.search(text):
+        return True
+    if fuel == "d" and GAS_TECH_RE.search(text):
+        return True
+    return False
+
+
+def map_brand(raw_brand: str, raw_model_hint: str = "", year: int | None = None) -> str | None:
+    b = re.sub(r"\s+", " ", (raw_brand or "").strip().upper())
+    mh = re.sub(r"\s+", " ", (raw_model_hint or "").strip().upper())
+    if b == "SEAT" and year is not None and year >= 2018:
+        if re.match(r"^(?:NEW\s+|ALL\s+NEW\s+)?CUPRA\b", mh):
+            return "Cupra"
     if b in MARCA_MAP:
         return MARCA_MAP[b]
+    if b.startswith("MG ROVER"):
+        return "MG"
+    if b == "CHRYSLER JEEP":
+        if mh.startswith("CHRYSLER"):
+            return None
+        if any(mh.startswith(p) for p in JEEP_MODEL_PREFIXES):
+            return "Jeep"
+        return None
     if b == "JAGUAR LAND ROVER LIMITED":
-        mh = raw_model_hint.strip().upper()
         if any(mh.startswith(p) for p in LAND_ROVER_PREFIXES):
             return "Land Rover"
         return None
+    return None
+
+
+def map_vca_fuel(raw_fuel: str) -> str | None:
+    f = re.sub(r"\s+", " ", (raw_fuel or "").strip().upper())
+    if f in VCA_FUEL_GASOLINA:
+        return "g"
+    if f in VCA_FUEL_DIESEL:
+        return "d"
+    return None
+
+
+def is_vca_plugin(
+    powertrain: str | None,
+    electric_range: float | None,
+    wh_km: float | None,
+    miles_kwh: float | None = None,
+) -> bool:
+    if powertrain and VCA_PLUGIN_PT_RE.search(powertrain):
+        return True
+    if electric_range is not None and electric_range > 0:
+        return True
+    if wh_km is not None and wh_km > 0:
+        return True
+    if miles_kwh is not None and miles_kwh > 0:
+        return True
+    return False
+
+
+def map_vca_gearbox(raw_tr: str) -> str:
+    s = re.sub(r"\s+", " ", (raw_tr or "").strip().upper())
+    if not s:
+        return ""
+    if re.match(r"^M\d*\b", s) or re.search(r"\b\d*I?MT\b", s) or "MANUAL" in s:
+        return "manual"
+    if (
+        re.match(r"^(?:A|SAT|D|S|QM|CVT|AM|E-?CVT|DCT|DSG|AMT)\b", s)
+        or re.match(r"^(?:A\d|SAT\d|D\d|S\d|AM\d|QM\d)", s)
+        or re.search(
+            r"\b(?:\d*AT|\d*AMT|\d*DCT|AUTO|AUTOMATIC|CVT|E-?CVT|DSG|SSG|"
+            r"TIPTRONIC|MULTITRONIC|SELESPEED|STEPTRONIC|DUALOGIC|EASYTRONIC)\b",
+            s,
+        )
+    ):
+        return "automático"
+    return ""
+
+
+def extract_vca_power_cv(kw: float | None, ps: float | None) -> int | None:
+    """Devuelve potencia en CV (la mayor) solo si mayor/menor está entre 1.30 y 1.42."""
+    if kw is None or ps is None or kw <= 0 or ps <= 0:
+        return None
+    hi = max(kw, ps)
+    lo = min(kw, ps)
+    if 1.30 <= (hi / lo) <= 1.42:
+        return int(round(hi))
     return None
 
 
@@ -694,7 +816,7 @@ def clean_model_family(brand: str, raw_model: str) -> str:
             "CORSA", "ASTRA", "INSIGNIA", "VECTRA", "ZAFIRA", "MERIVA", "MOKKA",
             "CROSSLAND", "GRANDLAND", "COMBO", "VIVARO", "MOVANO", "ADAM", "KARL",
             "AGILA", "ANTARA", "TIGRA", "SIGNUM", "OMEGA", "FRONTERA", "CASCADA",
-            "SPEEDSTER", "GT", "CALIBRA", "MONTEREY", "SINTRA",
+            "SPEEDSTER", "GT", "CALIBRA", "MONTEREY", "SINTRA", "VIVA",
         ):
             if su.startswith(fam):
                 return "GT" if fam == "GT" else fam.title()
@@ -718,6 +840,7 @@ def clean_model_family(brand: str, raw_model: str) -> str:
             ("MUSTANG", "Mustang"),
             ("RANGER", "Ranger"),
             ("TOURNEO CONNECT", "Tourneo Connect"),
+            ("GRAND TOURNEO CONNECT", "Tourneo Connect"),
             ("TOURNEO COURIER", "Tourneo Courier"),
             ("TOURNEO CUSTOM", "Tourneo Custom"),
             ("TOURNEO", "Tourneo"),
@@ -972,6 +1095,7 @@ def clean_model_family(brand: str, raw_model: str) -> str:
     elif brand == "Land Rover":
         for prefix, clean in [
             ("RANGE ROVER EVOQUE", "Range Rover Evoque"),
+            ("EVOQUE", "Range Rover Evoque"),
             ("RANGE ROVER SPORT", "Range Rover Sport"),
             ("RANGE ROVER VELAR", "Range Rover Velar"),
             ("RANGE ROVER", "Range Rover"),
@@ -995,9 +1119,12 @@ def clean_model_family(brand: str, raw_model: str) -> str:
             ("PATROL", "Patrol"),
             ("QASHQAI", "Qashqai"),
             ("X-TRAIL", "X-Trail"),
+            ("X TRAIL", "X-Trail"),
             ("GT-R", "GT-R"),
+            ("GTR", "GT-R"),
             ("350Z", "350Z"),
             ("JUKE", "Juke"),
+            ("K14 MICRA", "Micra"),
             ("MICRA", "Micra"),
             ("NOTE", "Note"),
             ("PULSAR", "Pulsar"),
@@ -1037,17 +1164,43 @@ def clean_model_family(brand: str, raw_model: str) -> str:
             return "Roadster"
         return "ForTwo"
 
+    elif brand == "Cupra":
+        if su.startswith("CUPRA "):
+            su = su[6:].strip()
+        for prefix, clean in [
+            ("FORMENTOR", "Formentor"),
+            ("ATECA", "Ateca"),
+            ("LEON", "León"),
+            ("TERRAMAR", "Terramar"),
+            ("BORN", "Born"),
+            ("TAVASCAN", "Tavascan"),
+        ]:
+            if su.startswith(prefix):
+                return clean
+
     elif brand == "MG":
         if su.startswith("MGF"):
             return "MGF"
         if su.startswith("TF"):
             return "TF"
-        if su.startswith(("MGZR", "ZR")):
+        if su.startswith(("MGZR", "MG ZR", "ZR")):
             return "ZR"
-        if su.startswith(("MGZS", "ZS")):
+        if su.startswith(("MGZS", "MG ZS", "ZS")):
             return "ZS"
-        if su.startswith(("MGZT", "ZT")):
+        if su.startswith(("MGZT", "MG ZT", "ZT")):
             return "ZT"
+        if su.startswith(("MGHS", "MG HS", "HS")):
+            return "HS"
+        if su.startswith(("MG3", "MG 3")):
+            return "MG3"
+        if su.startswith(("MG4", "MG 4")):
+            return "MG4"
+        if su.startswith(("MG5", "MG 5")):
+            return "MG5"
+        if su.startswith(("MG6", "MG 6", "6")):
+            return "MG6"
+        if su.startswith(("MGS9", "MG S9", "S9")):
+            return "S9"
 
     elif brand == "Suzuki":
         for prefix, clean in [
@@ -1059,6 +1212,7 @@ def clean_model_family(brand: str, raw_model: str) -> str:
             ("WAGON R+", "Wagon R+"),
             ("R+", "Wagon R+"),
             ("SX4", "SX4"),
+            ("S-CROSS", "S-Cross"),
             ("ALTO", "Alto"),
             ("BALENO", "Baleno"),
             ("CELERIO", "Celerio"),
@@ -1503,6 +1657,322 @@ def iter_actual_rows(base: str):
             )
 
 
+VCA_VARIANT_RE = re.compile(
+    r"\b(?:"
+    r"Sports?\s*Tourer|Active\s*Tourer|Gran\s*Tourer|Gran\s*Coup[eé]|Shooting\s*Brake|"
+    r"Station\s*Wagon|Double\s*Cab|Single\s*Cab|Pick[\s-]*Up|"
+    r"Hatchback|Hatch|Saloon|Sedan|Estate|Coup[eé]|Convertible|Cabriolet|Cabrio|Roadster|"
+    r"Tourer|Touring|Avant|Sportback|Fastback|Limousine|Combi|Wagon|"
+    r"(?:2|3|4|5)(?:/[345])?\s*Doors?|SW|SC|ST|CC|GTC|SUV|MPV|Crossover|Van"
+    r")\b",
+    re.IGNORECASE,
+)
+
+VCA_NOISE_PATTERNS = [
+    r"\(\s*\d{2,4}\s*Model\s*Year\s*\)",
+    r",?\s*Model\s*Year\s*(?:(?:Pre|Post)\s*)?\d{2,4}(?:[¼½¾]|3/4|\.\d+)?(?:\s*onwards?)?",
+    r",?\s*Model\s*Year(?:\s*\.\d+)?\b",
+    r"\(\s*(?:MY\s*\d{2,4}(?:\.\d)?|\d{2,4}(?:\.\d)?\s*(?:MY|YM))\s*\)",
+    r"\b(?:MY\s*\d{2,4}(?:\.\d)?|\d{2,4}(?:\.\d)?\s*(?:MY|YM))\b",
+    r"\b(?:Pre\s*/\s*Post|Pre|Post)\s*\d{4}(?:[¼½¾]|3/4)?\b",
+    r"\(\s*from\s+[^)]*\)",
+    r",?\s*\bfrom\s+(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\s*\d{2,4}\b",
+    r",?\s*\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\s*\d{4}(?:\s*onwards?)?\b",
+    r"\(\s*all\s+versions[^)]*\)",
+    r",?\s*Euro\s*\d[a-z]*(?:\s*,?\s*\d{4})?",
+    r",?\s*\d{4}\s+onwards?\b",
+    r",?\s*\bonwards?\b",
+    r"\b(?:HT\d+\s*major)\b",
+    r"\bRange\b",
+    r"\(\s*\d{4}\s*(?:-\s*\d{4})?\s*\)",
+    r",\s*\d{4}\b",
+    r"\s+(?:20[0-2]\d)\s*$",
+]
+VCA_NOISE_RE = re.compile("|".join(VCA_NOISE_PATTERNS), re.IGNORECASE)
+
+
+def clean_vca_model(
+    brand: str, raw_model: str, vocab: list[str] | None = None
+) -> tuple[str, str]:
+    """Normaliza el campo Model de VCA a familia comercial y devuelve (modelo, variante)."""
+    s = fix_mojibake(raw_model or "").strip()
+    if not s:
+        return ("", "")
+
+    # Quitar prefijo de marca repetido (incluyendo Vauxhall para Opel, Cupra para Cupra)
+    s = re.sub(r"^(?:All[\s-]+New|New)\s+", "", s, flags=re.IGNORECASE)
+    for pref in (brand, strip_accents(brand), "Vauxhall", "Volkswagen", "VW", "Mercedes-Benz", "Mercedes", "Alfa Romeo", "Alfa", "Jeep", "Cupra", "MG"):
+        if brand == "Mini" and pref.lower() == "mini":
+            continue
+        if brand == "DS" and pref.lower() == "ds":
+            continue
+        if brand == "MG" and pref.lower() == "mg":
+            continue
+        if re.match(rf"^{re.escape(pref)}\s+", s, flags=re.IGNORECASE):
+            s = s[len(pref) :].strip()
+            s = re.sub(r"^(?:All[\s-]+New|New)\s+", "", s, flags=re.IGNORECASE)
+            break
+
+    # Extraer pista de carrocería/variante antes de limpiarla
+    variants = []
+    for m in VCA_VARIANT_RE.finditer(s):
+        v = re.sub(r"\s+", " ", m.group(0)).strip()
+        if v.lower() not in {x.lower() for x in variants}:
+            variants.append(v)
+    variant_hint = " ".join(variants[:2])
+
+    # Quitar ruido de año/edición/Euro/paréntesis
+    s = VCA_NOISE_RE.sub(" ", s)
+    s = re.sub(r"^(?:All[\s-]+New|New)\s+", "", s, flags=re.IGNORECASE)
+
+    # Reglas VCA específicas para BMW Series y Mercedes Class
+    if brand == "BMW":
+        m = re.match(r"^([1-8])\s*Series\b", s, flags=re.IGNORECASE)
+        if m:
+            return (f"Serie {m.group(1)}", variant_hint)
+    elif brand == "Mercedes":
+        m = re.match(r"^([ABCEGMRSVX])[\s-]+Class\b", s, flags=re.IGNORECASE)
+        if m:
+            return (f"Clase {m.group(1).upper()}", variant_hint)
+        m = re.match(
+            r"^(GLA|GLB|GLC|GLE|GLK|GLS|CLA|CLC|CLK|CLS|SLK|SLC|SLS|SLR|SL|CL|ML|GL)(?:[\s-]+Class)?\b",
+            s,
+            flags=re.IGNORECASE,
+        )
+        if m:
+            return (m.group(1).upper(), variant_hint)
+
+    # Quitar carrocería y puntuación sobrante
+    s_clean = VCA_VARIANT_RE.sub(" ", s)
+    s_clean = re.sub(r"\(\s*\)", " ", s_clean)
+    s_clean = re.sub(r"[,\s/\-]+$", "", s_clean)
+    s_clean = re.sub(r"^[,\s/\-]+", "", s_clean)
+    s_clean = re.sub(r"\s+", " ", s_clean).strip()
+
+    if not s_clean:
+        return ("", variant_hint)
+
+    # Reutilizar clean_model_family existente
+    fam = clean_model_family(brand, s_clean)
+    if fam:
+        return (fam, variant_hint)
+
+    if vocab:
+        fam = extract_model_from_desc(brand, s_clean, vocab)
+        if fam:
+            return (fam, variant_hint)
+
+    return (s_clean, variant_hint)
+
+
+VCA_HAS_POWER_RE = re.compile(r"\b\d{2,3}\s*(?:bhp|ps|hp|cv|ch)\b", re.IGNORECASE)
+
+
+def format_vca_motor(
+    brand: str,
+    model: str,
+    raw_desc: str,
+    gearbox: str,
+    power_cv: int | None,
+) -> str:
+    """Construye la descripción de motor desde VCA sin repetir potencia ni marca/modelo."""
+    s = fix_mojibake(raw_desc or "").strip()
+    s = re.sub(r"\s+", " ", s)
+
+    # Quitar prefijo de marca si se repite
+    for pref in (brand, strip_accents(brand), "Vauxhall", "Mercedes-Benz", "VW", "Cupra"):
+        if re.match(rf"^{re.escape(pref)}\s+", s, flags=re.IGNORECASE):
+            s = s[len(pref) :].strip(" -/")
+            break
+
+    s = re.sub(r"^(?:All[\s-]+New|New)\s+", "", s, flags=re.IGNORECASE)
+
+    # Quitar modelo al principio si se repite
+    model_variants = [
+        model,
+        strip_accents(model),
+        model.replace("Clase ", ""),
+        model.replace("Serie ", ""),
+    ]
+    for mpref in sorted(set(model_variants), key=len, reverse=True):
+        if mpref and len(mpref) >= 2 and re.match(rf"^{re.escape(mpref)}\s+", s, flags=re.IGNORECASE):
+            s = s[len(mpref) :].strip(" -/")
+            break
+
+    # Comas decimales en cilindrada y normalización de siglas
+    s = re.sub(r"\b(\d),(\d)\b", r"\1.\2", s)
+    s = re.sub(r"\b(\d\.\d)\s*L\b", r"\1", s, flags=re.IGNORECASE)
+    s = re.sub(r"\s+", " ", s).strip(" -/,")
+
+    if s:
+        s = normalize_motor_tokens(s)
+
+    chunks = []
+    if s:
+        chunks.append(s)
+
+    if (
+        power_cv is not None
+        and 20 <= power_cv <= 1000
+        and not VCA_HAS_POWER_RE.search(s)
+    ):
+        chunks.append(f"{power_cv} cv")
+
+    if gearbox:
+        chunks.append(gearbox)
+
+    res = re.sub(r"\s+", " ", " ".join(chunks)).strip()
+    return res or (f"{power_cv} cv {gearbox}".strip() if power_cv else gearbox or "Estándar")
+
+
+def aggregate_vca_group(
+    items: list[tuple[str, str, float, float]],
+) -> list[tuple[str, float, float]]:
+    """Agrupa filas VCA del mismo (motor, año, fuel).
+
+    Si difieren en consumo <= 0.3 l, promedia; si difieren > 0.3 l, separa por variante/carrocería.
+    """
+    if not items:
+        return []
+    cities = [x[2] for x in items]
+    hws = [x[3] for x in items]
+    if (max(cities) - min(cities)) <= 0.3001 and (max(hws) - min(hws)) <= 0.3001:
+        avg_c = round(sum(cities) / len(cities), 1)
+        avg_h = round(sum(hws) / len(hws), 1)
+        return [(items[0][0], avg_c, avg_h)]
+
+    # Separar por variante/carrocería
+    by_var: dict[str, list[tuple[str, str, float, float]]] = defaultdict(list)
+    for item in items:
+        vk = norm_key(item[1])
+        by_var[vk].append(item)
+
+    out: list[tuple[str, float, float]] = []
+    for vk in sorted(by_var.keys()):
+        sub = by_var[vk]
+        motor = sub[0][0]
+        var_label = sub[0][1].strip()
+        if var_label and norm_key(var_label) not in norm_key(motor):
+            label = f"{motor} ({var_label})"
+        else:
+            label = motor
+        avg_c = round(sum(x[2] for x in sub) / len(sub), 1)
+        avg_h = round(sum(x[3] for x in sub) / len(sub), 1)
+        out.append((label, avg_c, avg_h))
+    return out
+
+
+def iter_vca_rows(vca_dir: str):
+    """Itera filas de todas las ediciones VCA encontradas en vca_dir (subcarpetas por edición)."""
+    if not vca_dir or not os.path.isdir(vca_dir):
+        return
+
+    for entry in sorted(os.listdir(vca_dir)):
+        ed_path = os.path.join(vca_dir, entry)
+        if not os.path.isdir(ed_path):
+            continue
+        m_year = re.search(r"(\d{4})", entry)
+        if not m_year:
+            continue
+        year = int(m_year.group(1))
+        if not (1995 <= year <= 2035):
+            continue
+
+        csv_files = sorted(glob.glob(os.path.join(ed_path, "*.csv")))
+        for fpath in csv_files:
+            with open(fpath, "r", encoding="cp1252", errors="replace", newline="") as fp:
+                reader = csv.reader(fp)
+                headers = None
+                for _ in range(10):
+                    row = next(reader, None)
+                    if row is None:
+                        break
+                    if any("manufacturer" in c.lower() for c in row):
+                        headers = [c.strip() for c in row]
+                        break
+                if not headers:
+                    continue
+
+                i_mrq = find_col(headers, ["manufacturer", "manufacturers", "manufacturer/model"])
+                i_mod = find_col(headers, ["model"])
+                i_dsc = find_col(headers, ["description"])
+                i_tr = find_col(headers, ["transmission", "trans-mission"])
+                i_cap = find_col(headers, ["engine capacity", "engine capacity cc"])
+                i_fue = find_col(headers, ["fuel type"])
+                i_pt = find_col(headers, ["powertrain"])
+                i_kw = find_col(headers, ["engine power (kw)"])
+                i_ps = find_col(headers, ["engine power (ps)"])
+                i_wh = find_col(headers, ["wh/km"])
+                i_mkwh = find_col(headers, ["electric energy consumption miles/kwh"])
+                range_cols = [
+                    idx
+                    for idx in [
+                        find_col(headers, ["maximum range (km)"]),
+                        find_col(headers, ["maximum range (miles)"]),
+                        find_col(headers, ["equivalent all electric range km"]),
+                        find_col(headers, ["equivalent all electric range miles"]),
+                        find_col(headers, ["electric range city km"]),
+                        find_col(headers, ["electric range city miles"]),
+                    ]
+                    if idx is not None
+                ]
+
+                if year <= 2018:
+                    i_city = find_col(headers, ["metric urban (cold)", "metric urban"])
+                    i_hw = find_col(headers, ["metric extra-urban", "metric extra urban"])
+                else:
+                    i_city = find_col(headers, ["wltp metric low"])
+                    i_hw = find_col(headers, ["wltp metric extra high"])
+
+                if None in (i_mrq, i_mod, i_dsc, i_fue, i_city, i_hw):
+                    continue
+
+                req_max = max(i_mrq, i_mod, i_dsc, i_fue, i_city, i_hw)
+                for row in reader:
+                    if len(row) <= req_max:
+                        continue
+                    raw_b = row[i_mrq].strip()
+                    if not raw_b:
+                        continue
+                    raw_m = row[i_mod].strip()
+                    raw_d = row[i_dsc].strip()
+                    raw_tr = row[i_tr].strip() if i_tr is not None and i_tr < len(row) else ""
+                    raw_f = row[i_fue].strip()
+                    raw_pt = row[i_pt].strip() if i_pt is not None and i_pt < len(row) else ""
+                    kw = parse_float(row[i_kw]) if (year >= 2019 and i_kw is not None and i_kw < len(row)) else None
+                    ps = parse_float(row[i_ps]) if (year >= 2019 and i_ps is not None and i_ps < len(row)) else None
+                    wh = parse_float(row[i_wh]) if i_wh is not None and i_wh < len(row) else None
+                    mkwh = parse_float(row[i_mkwh]) if i_mkwh is not None and i_mkwh < len(row) else None
+                    el_range = None
+                    for rc in range_cols:
+                        if rc < len(row):
+                            val = parse_float(row[rc])
+                            if val is not None and val > 0:
+                                el_range = val
+                                break
+                    city = parse_float(row[i_city])
+                    hw = parse_float(row[i_hw])
+                    # En WLTP 2019+, 0 = sin dato
+                    if year >= 2019 and (city == 0 or hw == 0):
+                        continue
+                    yield (
+                        year,
+                        raw_b,
+                        raw_m,
+                        raw_d,
+                        raw_tr,
+                        raw_f,
+                        raw_pt,
+                        kw,
+                        ps,
+                        el_range,
+                        wh,
+                        mkwh,
+                        city,
+                        hw,
+                    )
+
+
 def valid_consumption(city: float | None, hw: float | None) -> bool:
     if city is None or hw is None:
         return False
@@ -1513,7 +1983,7 @@ def valid_consumption(city: float | None, hw: float | None) -> bool:
     return True
 
 
-def generate(input_dir: str, output_path: str) -> dict:
+def generate(input_dir: str, output_path: str, vca_dir: str | None = None) -> dict:
     rows_with_model = list(iter_2011_2015_rows(input_dir)) + list(iter_actual_rows(input_dir))
     vocab_by_brand: dict[str, set[str]] = defaultdict(set)
     canonical_models: dict[tuple[str, str], str] = {}
@@ -1531,7 +2001,7 @@ def generate(input_dir: str, output_path: str) -> dict:
         return canonical_models[k]
 
     for year, raw_b, raw_m, raw_d, raw_f, kw, cyl, raw_bv, city, hw in rows_with_model:
-        brand = map_brand(raw_b, raw_m or raw_d)
+        brand = map_brand(raw_b, raw_m or raw_d, year=year)
         if not brand or not map_fuel(raw_f):
             continue
         mod = clean_model_family(brand, raw_m or raw_d)
@@ -1546,7 +2016,7 @@ def generate(input_dir: str, output_path: str) -> dict:
     grouped: dict[tuple[str, str, int, str, str], list] = {}
 
     def add_row(year, raw_b, raw_m, raw_d, raw_f, kw, cyl, raw_bv, city, hw):
-        brand = map_brand(raw_b, raw_m or raw_d)
+        brand = map_brand(raw_b, raw_m or raw_d, year=year)
         if not brand:
             return
         fuel = map_fuel(raw_f)
@@ -1563,6 +2033,8 @@ def generate(input_dir: str, output_path: str) -> dict:
 
         gearbox = map_gearbox(raw_bv)
         motor = format_motor(brand, mod, raw_d, kw, cyl, gearbox)
+        if is_contradictory_fuel(motor, fuel):
+            return
         mkey = norm_key(motor)
 
         gkey = (brand, mod, year, mkey, fuel)
@@ -1579,12 +2051,73 @@ def generate(input_dir: str, output_path: str) -> dict:
         add_row(*row)
 
     by_bm: dict[tuple[str, str], dict[tuple[str, str], list]] = defaultdict(lambda: defaultdict(list))
+    ademe_brand_years: set[tuple[str, int]] = set()
     for (brand, mod, year, mkey, fuel), (motor, sc, sh, cnt) in grouped.items():
         avg_c = round(sc / cnt, 1)
         avg_h = round(sh / cnt, 1)
         if not valid_consumption(avg_c, avg_h):
             continue
+        ademe_brand_years.add((brand, year))
         by_bm[(brand, mod)][(mkey, fuel)].append((year, motor, avg_c, avg_h))
+
+    # VCA: solo rellena pares (marca, año) ausentes en ADEME
+    if vca_dir:
+        vca_grouped: dict[tuple[str, str, int, str, str], list[tuple[str, str, float, float]]] = defaultdict(list)
+        for (
+            year,
+            raw_b,
+            raw_m,
+            raw_d,
+            raw_tr,
+            raw_f,
+            raw_pt,
+            kw,
+            ps,
+            el_range,
+            wh,
+            mkwh,
+            city,
+            hw,
+        ) in iter_vca_rows(vca_dir):
+            brand = map_brand(raw_b, raw_m or raw_d, year=year)
+            if not brand:
+                continue
+            if (brand, year) in ademe_brand_years:
+                continue
+            fuel = map_vca_fuel(raw_f)
+            if not fuel:
+                continue
+            if is_vca_plugin(raw_pt, el_range, wh, mkwh):
+                continue
+            if not valid_consumption(city, hw):
+                continue
+
+            mod, variant_hint = clean_vca_model(brand, raw_m, sorted_vocab.get(brand, []))
+            if brand == "Audi" and norm_key(mod) in ("rs series", "'s' quattro series"):
+                mod_from_desc = clean_model_family("Audi", raw_d)
+                if mod_from_desc:
+                    mod = mod_from_desc
+            if not mod or re.fullmatch(r"20[0-2]\d", mod):
+                continue
+            mod = register_model(brand, mod)
+
+            gearbox = map_vca_gearbox(raw_tr)
+            power_cv = extract_vca_power_cv(kw, ps) if year >= 2019 else None
+            motor = format_vca_motor(brand, mod, raw_d, gearbox, power_cv)
+            if is_contradictory_fuel(raw_d, fuel) or is_contradictory_fuel(motor, fuel):
+                continue
+
+            mkey = norm_key(motor)
+            vca_grouped[(brand, mod, year, mkey, fuel)].append(
+                (motor, variant_hint, city, hw)
+            )
+
+        for (brand, mod, year, _mkey, fuel), items in vca_grouped.items():
+            for final_motor, avg_c, avg_h in aggregate_vca_group(items):
+                if not valid_consumption(avg_c, avg_h):
+                    continue
+                fmkey = norm_key(final_motor)
+                by_bm[(brand, mod)][(fmkey, fuel)].append((year, final_motor, avg_c, avg_h))
 
     marcas_out: dict[str, dict[str, list]] = {}
     for (brand, mod) in sorted(by_bm.keys(), key=lambda x: (norm_key(x[0]), norm_key(x[1]))):
@@ -1627,10 +2160,11 @@ def generate(input_dir: str, output_path: str) -> dict:
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 3:
-        print(f"Uso: {argv[0]} <carpeta_ademe> <salida.json>", file=sys.stderr)
+    if len(argv) not in (3, 4):
+        print(f"Uso: {argv[0]} <carpeta_ademe> <salida.json> [<carpeta_vca>]", file=sys.stderr)
         return 2
-    generate(argv[1], argv[2])
+    vca_dir = argv[3] if len(argv) == 4 else None
+    generate(argv[1], argv[2], vca_dir)
     return 0
 
 

@@ -36,8 +36,10 @@
 
 .sc-summary:focus-visible,
 .sc-select:focus-visible,
+.sc-input:focus-visible,
 .sc-btn:focus-visible,
-.sc-retry:focus-visible {
+.sc-retry:focus-visible,
+.sc-note a:focus-visible {
   outline: 2px solid var(--focus-ring, var(--ink));
   outline-offset: 2px;
 }
@@ -83,7 +85,8 @@
   color: var(--muted);
 }
 
-.sc-select {
+.sc-select,
+.sc-input {
   width: 100%;
   min-height: 44px;
   padding: 8px 10px;
@@ -97,6 +100,24 @@
 
 .sc-field:last-child {
   grid-column: 1 / -1;
+}
+
+.sc-field-note {
+  margin: 2px 0 0;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+.sc-preview {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--chip, var(--surface));
+  color: var(--ink);
+  font-size: 0.88rem;
+  font-weight: 600;
 }
 
 .sc-select:disabled {
@@ -138,6 +159,10 @@
   color: var(--ink);
 }
 
+.sc-status[data-state="error"] {
+  color: var(--danger, var(--ink));
+}
+
 .sc-status:empty {
   display: none;
 }
@@ -147,4 +172,10 @@
   font-size: 0.8rem;
   line-height: 1.4;
   color: var(--muted);
+}
+
+.sc-note a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }

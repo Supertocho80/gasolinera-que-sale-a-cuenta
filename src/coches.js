@@ -28,7 +28,7 @@ export function motores(datos, marca, modelo, anio) {
   if (!Number.isInteger(y)) return [];
   const entradas = datos?.marcas?.[marca]?.[modelo];
   if (!Array.isArray(entradas)) return [];
-  const ciclo = y >= 2018 ? 'WLTP' : 'NEDC';
+  const ciclo = y >= 2019 ? 'WLTP' : 'NEDC';
   const out = [];
   for (const [motor, fuelCode, desde, hasta, city, hw] of entradas) {
     if (y < desde || y > hasta) continue;
@@ -42,4 +42,35 @@ export function motores(datos, marca, modelo, anio) {
   }
   out.sort((a, b) => collator.compare(a.motor, b.motor) || collator.compare(a.fuel, b.fuel));
   return out;
+}
+
+const MAX_COCHES = 50;
+const MAX_NOMBRE = 120;
+
+export function crearOSeleccionar(cars, datos) {
+  if (!Array.isArray(cars) || !datos || typeof datos !== 'object') return null;
+  const { nombre, fuel, city, hw, tank } = datos;
+  if (typeof nombre !== 'string') return null;
+  const name = nombre.trim().slice(0, MAX_NOMBRE);
+  if (!name) return null;
+  if (fuel !== 'diesel' && fuel !== 'gasolina') return null;
+  if (typeof city !== 'number' || !Number.isFinite(city) || city <= 0) return null;
+  if (typeof hw !== 'number' || !Number.isFinite(hw) || hw <= 0) return null;
+  if (typeof tank !== 'number' || !Number.isFinite(tank) || tank < 5 || tank > 200) return null;
+
+  const existenteIdx = cars.findIndex(
+    (c) => c && c.name === name && c.fuel === fuel && c.city === city && c.hw === hw
+  );
+
+  if (existenteIdx >= 0) {
+    const nextCars = cars.map((c, i) => (i === existenteIdx ? { ...c, tank } : { ...c }));
+    return { cars: nextCars, carIdx: existenteIdx, creado: false };
+  }
+
+  if (cars.length >= MAX_COCHES) return null;
+
+  const nuevo = { name, fuel, city, hw, mixed: (city + hw) / 2, tank };
+  const nextCars = cars.map((c) => (c && typeof c === 'object' ? { ...c } : c));
+  nextCars.push(nuevo);
+  return { cars: nextCars, carIdx: nextCars.length - 1, creado: true };
 }

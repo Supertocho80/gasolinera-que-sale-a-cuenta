@@ -7,8 +7,29 @@ function fmtConsumo(v) {
   return Number(v).toFixed(1).replace('.', ',');
 }
 
+function fmtDeposito(v) {
+  return String(v).replace('.', ',');
+}
+
 function textoFuel(fuel) {
   return fuel === 'diesel' ? 'diésel' : 'gasolina';
+}
+
+function leerDeposito(raw) {
+  const txt = String(raw ?? '').trim();
+  if (!txt) return null;
+  const n = Number(txt.replace(',', '.'));
+  if (!Number.isFinite(n) || n < 5 || n > 200) return null;
+  return n;
+}
+
+function crearEnlace(texto, href) {
+  const a = document.createElement('a');
+  a.href = href;
+  a.target = '_blank';
+  a.rel = 'noopener';
+  a.textContent = texto;
+  return a;
 }
 
 function poblarSelect(select, placeholder, opciones) {
@@ -77,14 +98,45 @@ export function initSelectorCoche(contenedor, alElegir) {
   const selAnio = crearCampo('anio', 'Año', 'Elige año…');
   const selMotor = crearCampo('motor', 'Motor', 'Elige motor…');
 
+  const wrapDeposito = document.createElement('div');
+  wrapDeposito.className = 'sc-field';
+  const idDeposito = `${prefijo}-deposito`;
+  const idNotaDeposito = `${prefijo}-deposito-nota`;
+  const labelDeposito = document.createElement('label');
+  labelDeposito.className = 'sc-label';
+  labelDeposito.htmlFor = idDeposito;
+  labelDeposito.textContent = 'Depósito (litros)';
+  const inputDeposito = document.createElement('input');
+  inputDeposito.className = 'sc-input';
+  inputDeposito.id = idDeposito;
+  inputDeposito.type = 'number';
+  inputDeposito.inputMode = 'numeric';
+  inputDeposito.setAttribute('inputmode', 'numeric');
+  inputDeposito.min = '5';
+  inputDeposito.max = '200';
+  inputDeposito.required = true;
+  inputDeposito.value = '';
+  inputDeposito.setAttribute('aria-describedby', idNotaDeposito);
+  const notaDeposito = document.createElement('p');
+  notaDeposito.className = 'sc-field-note';
+  notaDeposito.id = idNotaDeposito;
+  notaDeposito.textContent = 'No viene en los datos oficiales: míralo en la ficha técnica o el manual.';
+  wrapDeposito.append(labelDeposito, inputDeposito, notaDeposito);
+  form.appendChild(wrapDeposito);
+
+  const preview = document.createElement('p');
+  preview.className = 'sc-preview';
+  preview.hidden = true;
+  cuerpo.appendChild(preview);
+
   const acciones = document.createElement('div');
   acciones.className = 'sc-actions';
-  const btnUsar = document.createElement('button');
-  btnUsar.type = 'button';
-  btnUsar.className = 'sc-btn';
-  btnUsar.textContent = 'Usar estos consumos';
-  btnUsar.disabled = true;
-  acciones.appendChild(btnUsar);
+  const btnAnadir = document.createElement('button');
+  btnAnadir.type = 'button';
+  btnAnadir.className = 'sc-btn';
+  btnAnadir.textContent = 'Añadir este coche';
+  btnAnadir.disabled = true;
+  acciones.appendChild(btnAnadir);
   cuerpo.appendChild(acciones);
   acciones.hidden = true;
 
@@ -96,11 +148,44 @@ export function initSelectorCoche(contenedor, alElegir) {
 
   const nota = document.createElement('p');
   nota.className = 'sc-note';
-  nota.textContent =
-    'Consumos oficiales de homologación (ADEME, Francia, Licence Ouverte). ' +
-    'En la calle se suele gastar más: si conoces tu consumo real, ponlo abajo. ' +
-    'Hay datos de 2001 a 2015 y de 2026; si falta tu año, elige el más cercano.';
+  nota.append(
+    document.createTextNode('Consumos oficiales de homologación: '),
+    crearEnlace(
+      'ADEME',
+      'https://www.data.gouv.fr/datasets/emissions-de-co2-et-de-polluants-des-vehicules-commercialises-en-france'
+    ),
+    document.createTextNode(' (Francia, Licence Ouverte 2.0) y '),
+    crearEnlace('VCA', 'https://carfueldata.vehicle-certification-agency.gov.uk/'),
+    document.createTextNode(' (Reino Unido, © Crown copyright, '),
+    crearEnlace(
+      'Open Government Licence v3.0',
+      'https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/'
+    ),
+    document.createTextNode(
+      '). En la calle se suele gastar más: si conoces tu consumo real, corrígelo. Hay datos de 2000 a 2026; si falta tu año, elige el más cercano.'
+    )
+  );
   cuerpo.appendChild(nota);
+
+  function motorElegido() {
+    if (selMotor.value === '') return null;
+    return motoresActuales[Number(selMotor.value)] || null;
+  }
+
+  function actualizarBoton() {
+    btnAnadir.disabled = !motorElegido() || leerDeposito(inputDeposito.value) === null;
+  }
+
+  function actualizarPreview() {
+    const elegido = motorElegido();
+    if (!elegido) {
+      preview.textContent = '';
+      preview.hidden = true;
+      return;
+    }
+    preview.textContent = `${fmtConsumo(elegido.city)} ciudad · ${fmtConsumo(elegido.hw)} autovía l/100 km (${elegido.ciclo})`;
+    preview.hidden = false;
+  }
 
   function resetModelo() {
     poblarSelect(selModelo, 'Elige modelo…', []);
@@ -118,7 +203,8 @@ export function initSelectorCoche(contenedor, alElegir) {
     motoresActuales = [];
     poblarSelect(selMotor, 'Elige motor…', []);
     selMotor.disabled = true;
-    btnUsar.disabled = true;
+    actualizarPreview();
+    actualizarBoton();
   }
 
   selMarca.addEventListener('change', () => {
@@ -148,28 +234,40 @@ export function initSelectorCoche(contenedor, alElegir) {
   });
 
   selMotor.addEventListener('change', () => {
-    btnUsar.disabled = selMotor.value === '';
+    actualizarPreview();
+    actualizarBoton();
   });
 
-  btnUsar.addEventListener('click', () => {
-    const idx = Number(selMotor.value);
-    const elegido = motoresActuales[idx];
-    if (!elegido) return;
+  inputDeposito.addEventListener('input', actualizarBoton);
+  inputDeposito.addEventListener('change', actualizarBoton);
+
+  btnAnadir.addEventListener('click', () => {
+    const elegido = motorElegido();
+    const tank = leerDeposito(inputDeposito.value);
+    if (!elegido || tank === null) return;
     const marca = selMarca.value;
     const modelo = selModelo.value;
     const anio = selAnio.value;
     const nombre = `${marca} ${modelo} ${elegido.motor} (${anio})`;
+    let ok = true;
     if (typeof alElegir === 'function') {
-      alElegir({
+      ok = alElegir({
         nombre,
         fuel: elegido.fuel,
         city: elegido.city,
         hw: elegido.hw,
+        tank,
       });
     }
+    if (ok === false) {
+      estado.setAttribute('data-state', 'error');
+      estado.textContent = 'No se pudo añadir el coche (revisa el depósito o el límite de 50 coches).';
+      return;
+    }
+    estado.setAttribute('data-state', 'ok');
     estado.textContent =
-      `Puesto: ${nombre} · ciudad ${fmtConsumo(elegido.city)} · autovía ${fmtConsumo(elegido.hw)} l/100 km. ` +
-      'El depósito no viene en los datos: pon el tuyo abajo (está en la ficha técnica o el manual).';
+      `Añadido y seleccionado: ${nombre} · ${fmtConsumo(elegido.city)} ciudad · ${fmtConsumo(elegido.hw)} autovía l/100 km (${elegido.ciclo}) · depósito ${fmtDeposito(tank)} l. ` +
+      'Puedes corregirlo en «Editar coche».';
   });
 
   function mostrarError() {

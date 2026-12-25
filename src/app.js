@@ -1,5 +1,6 @@
 import { ahorroEuros, netoEquivalente, repostaje } from "./ahorro.js";
 import { COCHES_MEDIOS, esPrimeraVisita, prepararCoches } from "./coche-medio.js";
+import { crearOSeleccionar } from "./coches.js";
 import { collectWithinDetour, distanceToRouteKm, fijarNetoEquivalente, polylineFromSteps, radiusLabel, routeNotice } from "./corridor.js";
 import { initCounter, prefillRefuel } from "./counter.js";
 import { currentLang, initI18n, translateText } from "./i18n.js";
@@ -1599,19 +1600,13 @@ function syncCarEdit() {
   $("ce-mixed").value = c.mixed; $("ce-tank").value = c.tank;
 }
 export function aplicarCoche(datos) {
-  if (!datos) return;
-  var customIdx = -1;
-  for (var i = 0; i < state.cars.length; i++) {
-    if (state.cars[i] && state.cars[i].custom) { customIdx = i; break; }
-  }
-  var c = customIdx >= 0 ? state.cars[customIdx] : car();
-  if (!c) return;
-  if (datos.fuel === "diesel" || datos.fuel === "gasolina") c.fuel = datos.fuel;
-  if (typeof datos.city === "number" && isFinite(datos.city) && datos.city > 0) c.city = datos.city;
-  if (typeof datos.hw === "number" && isFinite(datos.hw) && datos.hw > 0) c.hw = datos.hw;
-  c.mixed = (c.city + c.hw) / 2;
+  var res = crearOSeleccionar(state.cars, datos);
+  if (!res) return false;
+  state.cars = res.cars;
+  state.carIdx = res.carIdx;
   saveCars(true);
-  renderCars(); syncMyCar(); syncAmount(); schedule();
+  renderCars(); syncCarEdit(); syncMyCar(); syncAmount(); schedule();
+  return true;
 }
 
 function syncAmount() {
