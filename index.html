@@ -41,6 +41,7 @@
   </nav>
 
   <div data-view="ranking">
+  <button type="button" class="filter-chip" id="filter-chip" hidden></button>
   <div class="ranking-layout">
 
   <section class="answer-section" id="featured-answer" aria-live="polite" aria-label="Hoy te sale a cuenta">
@@ -138,7 +139,7 @@
           <button type="button" class="preset" data-add="5">+5 €</button>
           <button type="button" class="preset" data-add="10">+10 €</button>
           <button type="button" class="preset" data-add="50">+50 €</button>
-          <button type="button" class="preset reset" id="amount-reset">Reiniciar</button>
+          <button type="button" class="preset reset" id="amount-reset">↺ Reiniciar</button>
         </div>
         <p class="hint" id="amount-hint"></p>
       </div>
@@ -149,6 +150,7 @@
         <span class="summary-item" id="sum-car"></span>
         <span class="summary-item" id="sum-fuel"></span>
         <span class="summary-item" id="sum-radius"></span>
+        <span class="summary-item" id="sum-disc"></span>
       </div>
       <button type="button" class="btn ghost summary-edit-btn" id="controls-toggle" aria-expanded="false" aria-controls="controls-drawer">Coche y ajustes</button>
     </div>
@@ -191,8 +193,13 @@
               <label class="fld"><span>Consumo mixto (media al editar urbano/autovía)</span><input type="number" id="ce-mixed" step="0.1" readonly aria-readonly="true"></label>
               <label class="fld"><span>Depósito (litros)</span><input type="number" id="ce-tank" step="1" min="5" max="200" inputmode="numeric"></label>
             </div>
-            <div class="row"><button class="btn ghost" id="delete-car" type="button">Quitar este coche</button></div>
+            <div class="row car-edit-actions">
+              <button class="btn" id="save-car" type="button">Guardar</button>
+              <button class="btn ghost" id="cancel-car" type="button">Cancelar</button>
+              <button class="btn ghost" id="delete-car" type="button">Quitar este coche</button>
+            </div>
           </div>
+          <p class="hint car-notice" id="car-notice" role="status" aria-live="polite" hidden></p>
         </section>
 
         <section class="panel" aria-labelledby="h-radio">
@@ -207,7 +214,7 @@
         <details class="panel" id="discounts-panel">
           <summary>Descuentos por marca: marca los programas que tienes</summary>
           <div id="discounts" style="margin-top:6px"></div>
-          <p class="hint">Se aplican antes de ordenar: el ranking ya cuenta con ellos. Desmarca los programas que no tengas y edita el valor si tu oferta es otra. Ojo: algunos son saldo o ChequeAhorro, no descuento directo en surtidor.</p>
+          <p class="hint">Se aplican antes de ordenar: el ranking ya cuenta con ellos. Vienen desactivados: marca los programas que tengas y edita el valor si tu oferta es otra. Ojo: algunos son saldo o ChequeAhorro, no descuento directo en surtidor.</p>
         </details>
       </div>
     </div>
