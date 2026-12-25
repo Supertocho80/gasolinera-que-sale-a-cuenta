@@ -289,7 +289,7 @@
     </div>
     <p class="hint">Di cómo va tu depósito. Te calcula dónde parar y cuánto echar en cada parada: poco en las caras para llegar a la barata, y llenar en la barata.</p>
     <label class="fld"><span>¿Cuánto te queda en el depósito? <b id="plan-gauge-out" data-no-i18n></b></span>
-      <input type="range" id="plan-gauge" min="0" max="100" step="1" value="50"></label>
+      <input type="range" id="plan-gauge" min="0" max="100" step="any" value="50"></label>
     <div class="counter-grid">
       <div><label for="plan-litres">O en litros</label><input id="plan-litres" type="number" min="0" step="0.5"></div>
       <div><label for="plan-detour">Desvío máximo, ida y vuelta (km, aprox.)</label>
@@ -330,16 +330,20 @@
 
   <div data-view="contador" hidden>
   <section class="panel" id="counter-panel">
-    <h2>Contador de repostajes · Aleix vs Samuel</h2>
+    <h2>Contador de repostajes</h2>
     <p class="hint" id="counter-status">Solo se ve tras iniciar sesión. Nadie más puede añadir repostajes.</p>
     <div id="counter-login">
-      <div class="counter-grid">
-        <div><label for="counter-user">Usuario</label>
-          <select id="counter-user"><option value="aleix">Aleix</option><option value="samuel">Samuel</option><option value="veronica">Verónica</option></select></div>
-        <div><label for="counter-pin">PIN</label>
-          <input id="counter-pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="Tu PIN"></div>
-      </div>
-      <div class="counter-actions"><button type="button" class="go" id="counter-login-btn">Entrar</button></div>
+      <p class="counter-intro">El contador es un diario privado de repostajes para apuntar litros, gasto, kilómetros y consumo. Solo funciona con una cuenta ya creada y no hay registro abierto. El resto de la web funciona sin cuenta.</p>
+      <details class="counter-login-details">
+        <summary>Tengo cuenta: entrar</summary>
+        <div class="counter-grid">
+          <div><label for="counter-user">Usuario</label>
+            <input id="counter-user" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Tu usuario"></div>
+          <div><label for="counter-pin">PIN</label>
+            <input id="counter-pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="Tu PIN"></div>
+        </div>
+        <div class="counter-actions"><button type="button" class="go" id="counter-login-btn">Entrar</button></div>
+      </details>
     </div>
     <div id="counter-app" hidden>
       <div class="counter-actions">
@@ -382,14 +386,25 @@
     <p class="hint">¿Tienes alguna idea para mejorar la web o has visto algún fallo? Cuéntanoslo aquí.</p>
     <form id="suggestion-form" novalidate>
       <div class="suggestion-field">
+        <label for="suggestion-category">Categoría</label>
+        <select id="suggestion-category" name="category">
+          <option value="Idea">Idea</option>
+          <option value="Fallo">Fallo</option>
+          <option value="Gasolinera o precio">Gasolinera o precio</option>
+          <option value="Otra">Otra</option>
+        </select>
+      </div>
+      <div class="suggestion-field">
         <label for="suggestion-idea">Tu idea</label>
-        <textarea id="suggestion-idea" name="idea" required maxlength="2000" rows="5" placeholder="Escribe tu sugerencia o mejora…"></textarea>
+        <textarea id="suggestion-idea" name="idea" required maxlength="1960" rows="5" placeholder="Escribe tu sugerencia o mejora…"></textarea>
+        <p class="hint suggestion-count" id="suggestion-count" aria-live="polite" data-no-i18n>0 / 1960</p>
       </div>
       <div class="suggestion-field">
         <label for="suggestion-contact">Contacto (opcional)</label>
         <input id="suggestion-contact" name="contact" type="text" maxlength="120" placeholder="Email, teléfono o redes (opcional)">
         <p class="hint">Opcional: déjalo solo si quieres que te respondamos.</p>
       </div>
+      <p class="hint suggestion-privacy">Se guarda tu texto, la categoría y el contacto si lo pones; no se guarda tu IP en claro. No escribas datos personales que no quieras compartir.</p>
       <div class="suggestion-hp" aria-hidden="true">
         <label for="suggestion-website">Website</label>
         <input id="suggestion-website" name="website" type="text" tabindex="-1" autocomplete="off">
@@ -412,7 +427,7 @@
     <div id="modal-login">
       <div class="counter-grid">
         <div><label for="modal-user">Usuario</label>
-          <select id="modal-user"><option value="aleix">Aleix</option><option value="samuel">Samuel</option><option value="veronica">Verónica</option></select></div>
+          <input id="modal-user" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Tu usuario"></div>
         <div><label for="modal-pin">PIN</label>
           <input id="modal-pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="Tu PIN"></div>
       </div>
@@ -424,6 +439,7 @@
   <dialog id="history-modal">
     <div class="modal-head"><h3 id="history-title">Histórico de precio</h3>
       <button type="button" class="preset reset" id="history-close">Cerrar</button></div>
+    <p class="hint">Precio de surtidor, sin descuento.</p>
     <div class="seg" role="group" aria-label="Periodo">
       <button type="button" data-days="1" aria-pressed="false">Último día</button>
       <button type="button" data-days="7" aria-pressed="false">Última semana</button>
@@ -434,7 +450,7 @@
 
   <footer>
     <p><b>Cómo se calcula:</b> para cada gasolinera se mide la ruta por carretera desde tu origen exacto (ida y vuelta, o solo el desvío si pones destino). Cada tramo gasta según sea ciudad o autovía, con los consumos de tu coche, y se suma medio litro de margen. En modo euros gana quien más litros netos te deja (si llenas el depósito, lo que no gastas cuenta como ahorro); en modo litros, quien menos te cuesta en total.</p>
-    <p>Precios oficiales del Ministerio para la Transición Ecológica (Geoportal de Gasolineras), que se publican cada media hora. Al abrir la página se piden en directo a la API pública de <a href="https://davito.es/api/gasolineras/docs">davito.es</a>, que los descarga del Ministerio cada 30 minutos; si esa API no responde, se usa la copia de respaldo guardada en el repositorio. Rutas por carretera: OSRM / OpenStreetMap. Los coches y descuentos que edites se guardan en este navegador.</p>
+    <p>Precios oficiales del Ministerio para la Transición Ecológica (Geoportal de Gasolineras), que se publican cada media hora. Al abrir la página se piden en directo a la API pública de <a href="https://davito.es/api/gasolineras/docs">davito.es</a>, que los descarga del Ministerio cada 30 minutos; si esa API no responde, se usa la copia de respaldo guardada en el repositorio. Búsqueda de lugares: <a href="https://photon.komoot.io" target="_blank" rel="noopener">Photon</a> (datos OpenStreetMap). Rutas por carretera: OSRM / OpenStreetMap. Los coches y descuentos que edites se guardan en este navegador.</p>
   </footer>
 </main>
 

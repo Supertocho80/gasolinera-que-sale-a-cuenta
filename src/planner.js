@@ -1,6 +1,7 @@
 import { $, car, discountFor, esc, fetchJson, fmt, state, titleCase } from "./app.js";
+import { avisoZona } from "./buscador-ui.js";
+import { currentLang, translateText } from "./i18n.js";
 import { campoNumerico } from "./campo-numerico.js";
-import { currentLang } from "./i18n.js";
 import { classifyStep, routeSteps } from "./osrm.js";
 import { adelgazar, firmaPlan, litrosMostrados, planificar } from "./plan-viaje.js";
 import { sanear, validar } from "./validacion.js";
@@ -106,7 +107,7 @@ function syncPlanner() {
   var c = car();
   var litres = c.tank * planner.gauge / 100;
   var pctRounded = Math.round(planner.gauge);
-  gaugeEl.value = pctRounded;
+  gaugeEl.value = planner.gauge;
   var litresEl = $("plan-litres");
   if (litresEl) litresEl.max = c.tank;
   if (litresEl && document.activeElement !== litresEl) {
@@ -476,9 +477,17 @@ function renderPlan(plan, route, ctx) {
     "Route " + esc(o.label) + " → " + esc(d.label) + ": <b>" + fmt(route.totalKm, 2) + " km</b>, estimated fuel <b>" + fmt(route.totalFuel, 2) + " l</b>."
   );
 
+  // Los mismos avisos que Ranking: origen de ejemplo y zona entera.
+  var avisos = [];
+  if (o.reserva) avisos.push("Ejemplo desde Las Fuentes (Zaragoza). Pon tu origen para ver tu resultado.");
+  [avisoZona(o, "origen"), avisoZona(d, "destino")].forEach(function (a) { if (a) avisos.push(a); });
+  var notasLugar = avisos.map(function (a) {
+    return '<p class="hint">' + esc(currentLang() === "en" ? translateText(a) : a) + "</p>";
+  }).join("");
+
   if (!plan.ok) {
     $("plan-out").innerHTML =
-      '<p class="hint">' + headerRoute + "</p>" +
+      '<p class="hint">' + headerRoute + "</p>" + notasLugar +
       '<div class="warn"><b>' + esc(t("Plan no viable", "Plan not feasible")) + "</b><br>" +
       esc(infeasibleReasonText(plan, ctx)) + "</div>";
     return;
@@ -503,6 +512,12 @@ function renderPlan(plan, route, ctx) {
       "approx. " + fmt(st.cand.detourKm, 2) + " km detour (round trip)"
     );
     var details = reason ? reason + " · " + detourTxt : detourTxt;
+    if (st.cercaPorMaximo) {
+      details += " · " + t(
+        "está pegada a la anterior porque con tu máximo por parada no basta una sola",
+        "it is right after the previous one because your per-stop maximum is not enough for a single stop"
+      );
+    }
     return '<div class="plan-stop"><b>' +
       esc(t("Parada ", "Stop ")) + (i + 1) + " · km " + fmt(st.cand.km, 0) + " · " +
       esc(titleCase(st.cand.s.rotulo)) + "</b> (" + esc(titleCase(st.cand.s.municipio)) + ")<br>" +
@@ -550,7 +565,7 @@ function renderPlan(plan, route, ctx) {
     : t("Waze al destino", "Waze to destination");
 
   $("plan-out").innerHTML =
-    '<p class="hint">' + headerRoute + summaryTail + "</p>" + rows +
+    '<p class="hint">' + headerRoute + summaryTail + "</p>" + notasLugar + rows +
     '<div class="nav-options plan-nav">' +
     '<a class="nav-opt" href="' + gmaps + '" target="_blank" rel="noopener">' + esc(gmapsLabel) + "</a>" +
     '<a class="nav-opt" href="' + waze + '" target="_blank" rel="noopener">' + esc(wazeLabel) + "</a>" +
@@ -614,9 +629,10 @@ function drawHistory(data) {
   var color = up ? "var(--danger)" : down ? "var(--accent)" : "var(--muted)";
   function dateLabel(tVal) {
     var d = new Date(tVal);
+    var locale = currentLang() === "en" ? "en-GB" : "es-ES";
     return historyState.days <= 1
-      ? d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })
-      : d.toLocaleDateString("es-ES", { day: "numeric", month: "short" });
+      ? d.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" })
+      : d.toLocaleDateString(locale, { day: "numeric", month: "short" });
   }
   $("history-chart").innerHTML =
     '<p class="hint">Ahora <b>' + fmt(last, 3) + ' €/l</b> · <span style="color:' + color + ';font-weight:700">' +

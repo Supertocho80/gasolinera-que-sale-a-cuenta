@@ -134,26 +134,43 @@ async function requireUser(request, env) {
   return verifyToken(env, auth.replace(/^Bearer\s+/i, ""));
 }
 
+function normalizeUsername(raw) {
+  return String(raw || "")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
 async function login(request, env) {
   const body = await request.json().catch(() => ({}));
-  const username = String(body.username || "").toLowerCase();
+  const username = normalizeUsername(body.username);
   const pin = String(body.pin || "");
-  if (!USERS.has(username) || pin.length < 4 || pin.length > 12) {
+  if (!username || username.length > 40 || pin.length < 4 || pin.length > 12) {
     return json(request, { error: "Usuario o PIN no válidos" }, 401);
   }
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  // Purga y tope por IP: sin él, rotando nombres se llena la tabla sin límite.
+  await env.DB.prepare(
+    "DELETE FROM login_attempts WHERE created_at <= datetime('now', '-1 day')",
+  ).run();
+  const byIp = await env.DB.prepare(
+    `SELECT COUNT(*) AS fails FROM login_attempts
+     WHERE ip = ? AND success = 0 AND created_at > datetime('now', '-15 minutes')`,
+  ).bind(ip).first();
   const recent = await env.DB.prepare(
     `SELECT COUNT(*) AS fails FROM login_attempts
      WHERE username = ? AND ip = ? AND success = 0
        AND created_at > datetime('now', '-15 minutes')`,
   ).bind(username, ip).first();
-  if (recent && recent.fails >= 5) {
+  if ((recent && recent.fails >= 5) || (byIp && byIp.fails >= 20)) {
     return json(request, { error: "Demasiados intentos. Espera 15 minutos." }, 429);
   }
-  const expected = env[username.toUpperCase() + "_PIN_HASH"];
-  const salt = env[username.toUpperCase() + "_PIN_SALT"] || env.PIN_SALT;
+  const isKnown = USERS.has(username);
+  const expected = isKnown ? env[username.toUpperCase() + "_PIN_HASH"] : null;
+  const salt = (isKnown && env[username.toUpperCase() + "_PIN_SALT"]) || env.PIN_SALT;
   const actual = await sha256Hex(`${salt}:${username}:${pin}`);
-  const ok = Boolean(expected) && timingSafeEqual(actual, expected);
+  const ok = isKnown && Boolean(expected) && timingSafeEqual(actual, expected);
   await env.DB.prepare(
     "INSERT INTO login_attempts (username, ip, success) VALUES (?, ?, ?)",
   ).bind(username, ip, ok ? 1 : 0).run();

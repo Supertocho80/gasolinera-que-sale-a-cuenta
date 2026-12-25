@@ -1,6 +1,10 @@
 /* ---------- Planificador de paradas para viaje largo ---------- */
 
 var EPS = 1e-9;
+/* Dos paradas a menos de estos km están «pegadas»: solo compensa si ahorra
+   más que esta penalización (o si no hay otra forma). No entra en el ranking. */
+var KM_PEGADAS = 15;
+var PENA_PEGADA = 0.5;
 
 function fallo(reason, detail) {
   return { ok: false, reason: reason, detail: detail || {}, stops: [] };
@@ -135,7 +139,8 @@ function resolver(opts, strategy) {
           var compra = opciones[q];
           if (!(compra > EPS) || compra < lo - EPS || compra > hi + EPS) continue;
           if (q > 0 && Math.abs(compra - lo) <= EPS) continue;
-          relajar(j, a + compra - leg, st.cost + compra * effI, nextStops, st, compra);
+          var pena = cands[j].km - cands[i].km < KM_PEGADAS ? PENA_PEGADA : 0;
+          relajar(j, a + compra - leg, st.cost + compra * effI + pena, nextStops, st, compra);
         }
       }
 
@@ -213,6 +218,20 @@ function reconstruir(dest, opts) {
       s.why = "hasta_siguiente";
     } else {
       s.why = "hasta_destino";
+    }
+  }
+
+  // Parada pegada a la anterior porque el máximo no deja comprarlo todo en una.
+  if (hayMax) {
+    for (var p = 1; p < stops.length; p++) {
+      var antes = stops[p - 1], ahora = stops[p];
+      var tope = Math.max(
+        Math.min(maxBuyL > 0 ? maxBuyL : Infinity, maxBuyEur > 0 ? maxBuyEur / antes.cand.eff : Infinity),
+        Math.min(maxBuyL > 0 ? maxBuyL : Infinity, maxBuyEur > 0 ? maxBuyEur / ahora.cand.eff : Infinity)
+      );
+      if (ahora.cand.km - antes.cand.km < KM_PEGADAS && antes.buy + ahora.buy > tope + 0.05) {
+        ahora.cercaPorMaximo = true;
+      }
     }
   }
 

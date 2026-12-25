@@ -1,3 +1,4 @@
+import { haySesion, indiceTrasBorrar } from "./cuenta.js";
 import { avisoDeposito, validar, validarCoche } from './validacion.js';
 import { limpiarErrorCampo, mostrarErrorCampo } from './campo-numerico.js';
 
@@ -154,7 +155,7 @@ export function initEditarCoche({ $, state, car, saveCars, saveAmount, renderCar
     form.hidden = true;
     setNotice('');
     state.cars.splice(state.carIdx, 1);
-    state.carIdx = 0;
+    state.carIdx = indiceTrasBorrar(state.cars, { conSesion: haySesion() });
     saveCars(true);
     renderCars();
     syncFieldsFromCar();

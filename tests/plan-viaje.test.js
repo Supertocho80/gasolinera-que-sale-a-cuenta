@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { planificar, firmaPlan, adelgazar, litrosMostrados } from "../src/plan-viaje.js";
-import { ordenarLugares } from "../src/lugares.js";
+import { interpretar } from "../src/lugares.js";
 
 // Ruta de prueba: 0,07 l/km. Una gasolinera cada `paso` km.
 function ruta(km, paso, precio = () => 1.5, halfDetour = 0) {
@@ -131,20 +131,23 @@ describe("resultado caducado", () => {
   });
 });
 
-describe("lugares", () => {
-  const prov = { lat: "42.14", lon: "-0.03", addresstype: "province", display_name: "Huesca, Aragón, España" };
-  const city = { lat: "42.138", lon: "-0.408", addresstype: "city", display_name: "Huesca, Hoya de Huesca, Huesca, Aragón, España" };
-  it("la ciudad va antes que la provincia y la provincia va marcada", () => {
-    const out = ordenarLugares([prov, city]);
-    assert.equal(out[0].addresstype, "city");
-    assert.equal(out[1].esProvincia, true);
-    assert.ok(!out[0].esProvincia);
+describe("lugares: la ciudad no se confunde con la provincia", () => {
+  const f = (osm_key, osm_value, type, lon) => ({
+    geometry: { coordinates: [lon, 42.14] },
+    properties: { name: "Huesca", countrycode: "ES", state: "Aragón", osm_key, osm_value, type, county: type === "city" ? "Hoya de Huesca" : undefined },
   });
-  it("quita duplicados con el mismo nombre completo", () => {
-    assert.equal(ordenarLugares([city, { ...city, lat: "42.139" }]).length, 1);
+  const out = interpretar({ features: [
+    f("boundary", "administrative", "county", -0.03),
+    f("place", "city", "city", -0.41),
+  ] });
+  it("la ciudad va antes que la provincia", () => {
+    assert.ok(out[0].detalle.startsWith("Municipio"), JSON.stringify(out));
+  });
+  it("la provincia va marcada también en el nombre elegido", () => {
+    assert.equal(out[1].label, "Huesca (provincia)");
+    assert.equal(out[0].label, "Huesca");
   });
 });
-
 describe("casos del revisor", () => {
   const nada = { tank: 40, startL: 20, reserveL: 0, strategy: "barato", minBuyL: 0, maxBuyL: 0, maxBuyEur: 0 };
   const st = (routeFuel, halfDetour, eff, km = routeFuel * 10) => ({ km, routeFuel, halfDetour, eff });
@@ -175,5 +178,22 @@ describe("casos del revisor", () => {
     const l = litrosMostrados(50 / 1.409, 1.409, 50);
     assert.ok(Number((l * 1.409).toFixed(2)) <= 50);
     assert.equal(litrosMostrados(12.344, 1.5, 0), 12.34);
+  });
+});
+
+describe("paradas pegadas", () => {
+  const e = (km, routeFuel, eff) => ({ km, routeFuel, halfDetour: 0, eff });
+  const o = { tank: 40, startL: 11, reserveL: 10, strategy: "barato", minBuyL: 0, maxBuyL: 0, maxBuyEur: 0 };
+  it("no añade una parada al lado de otra por unos céntimos", () => {
+    const p = planificar({ ...o, totalFuel: 50, cands: [e(1, 0.07, 1.4), e(5, 0.35, 1.45), e(400, 28, 1.9)] });
+    assert.equal(p.ok, true, p.reason);
+    assert.ok(!p.stops.some((s) => s.cand.km === 5), JSON.stringify(p.stops.map((s) => [s.cand.km, s.buy])));
+  });
+  it("si el máximo obliga a dos paradas seguidas, lo marca", () => {
+    const p = planificar({ ...o, minBuyL: 5, maxBuyEur: 20, totalFuel: 17, cands: [e(1, 0.07, 1.498), e(5, 0.35, 1.499)] });
+    assert.equal(p.ok, true, p.reason);
+    assert.equal(p.stops.length, 2);
+    assert.equal(p.stops[1].cercaPorMaximo, true);
+    assert.ok(!p.stops[0].cercaPorMaximo);
   });
 });

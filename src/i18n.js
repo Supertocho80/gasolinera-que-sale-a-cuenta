@@ -5,6 +5,7 @@
    ranking, planificador y contador. Los nombres de gasolineras y
    direcciones no se tocan. La elección se guarda en el navegador. */
 var I18N_PHRASES = {
+  "Aquí verás el resumen del viaje y las paradas.": "Your trip summary and stops will appear here.",
   "¿Qué gasolinera te sale a cuenta?": "Which petrol station is actually worth it?",
   "que sale a cuenta": "that pays off",
   "Zaragoza · Comparador por ahorro neto": "Zaragoza · Net saving comparator",
@@ -26,6 +27,91 @@ var I18N_PHRASES = {
   "No la más barata ni la más cercana: la que más te compensa después de gastar combustible en ir (y volver, o desviarte). El tiempo no cuenta, solo el consumo.":
     "Not the cheapest nor the nearest: the one that pays off after the fuel you burn getting there (and back, or detouring). Time doesn't count, only consumption.",
   "Iniciar sesión": "Sign in",
+  "Secciones": "Sections",
+  "Cambiar a modo claro": "Switch to light mode",
+  "Cambiar a modo oscuro": "Switch to dark mode",
+  "Ejemplo": "Example",
+  "Ejemplo desde Las Fuentes (Zaragoza). Pon tu origen para ver tu resultado.":
+    "Example from Las Fuentes (Zaragoza). Set your origin to see your result.",
+  "Poner mi origen": "Set my origin",
+  "No se han podido buscar lugares. Comprueba tu conexión.":
+    "Couldn't search places. Check your connection.",
+  "Otro coche": "Another car",
+  "Pon tu combustible y tus consumos": "Enter your fuel and consumption",
+  "Actualizando…": "Updating…",
+  "Actualizado ✓": "Updated ✓",
+  "No se pudo · reintentar": "Failed · retry",
+  "Cargando la ruta…": "Loading route…",
+  "No se ha podido cargar la ruta ahora mismo. Usa «¿Quieres ir?».":
+    "Couldn't load the route right now. Use 'Want to go?'.",
+  "No se ha podido cargar el mapa. Usa «¿Quieres ir?».":
+    "Couldn't load the map. Use 'Want to go?'.",
+  "Reserva": "Reserve",
+  "Periodo": "Period",
+  "Precio de surtidor, sin descuento.": "Pump price, without discount.",
+  "El histórico solo está disponible cuando los precios vienen en directo. Actualiza los precios y prueba otra vez.":
+    "Price history is only available with live prices. Update prices and try again.",
+  "Sin cambios de precio registrados en este periodo.":
+    "No price changes recorded in this period.",
+  "Gráfico de precio": "Price chart",
+  "hoy": "today",
+  "apurar hasta casi vacío": "run down to nearly empty",
+  "Calculando la ruta y las paradas…": "Working out the route and stops…",
+  "Espera a que carguen los precios y vuelve a intentarlo.":
+    "Wait for prices to load and try again.",
+  "No llegas a la siguiente gasolinera": "You can't reach the next station",
+  "con la reserva que has puesto. Echa más antes de salir o baja la reserva.":
+    "with the reserve you set. Fill up more before leaving or lower the reserve.",
+  "llena aquí, es de las baratas del tramo": "fill up here, one of the cheapest on this stretch",
+  "echa solo esto: más adelante hay más barata": "only fill this much: there's a cheaper one ahead",
+  "Google Maps con paradas": "Google Maps with stops",
+  "Google Maps admite todas las paradas como waypoints. Waze solo admite un destino, así que te manda a la primera parada; al llegar, vuelve aquí y pulsa el siguiente tramo.":
+    "Google Maps supports all stops as waypoints. Waze only supports one destination, so it sends you to the first stop; when you arrive, come back here and tap the next leg.",
+  "Elige una gasolinera del ranking con «Registrar repostaje» o rellena precio e importe.":
+    "Pick a station from the ranking with 'Log refuel' or enter price and amount.",
+  "gastado": "spent",
+  "echados": "filled",
+  "recorridos": "driven",
+  "coste por km": "cost per km",
+  "consumo aprox.": "approx. consumption",
+  "precio medio": "average price",
+  "ahorrado con ofertas": "saved with offers",
+  "Contador construido, pendiente de conectar la cuenta gratuita de Cloudflare para desplegarlo.":
+    "Counter built, pending connection to the free Cloudflare account to deploy it.",
+  "Repsol Waylet −10 cént/l": "Repsol Waylet −10 cents/l",
+  "Carrefour Club 8 % ChequeAhorro": "Carrefour Club 8% ChequeAhorro",
+  "Repsol Waylet −5 cént/l": "Repsol Waylet −5 cents/l",
+  "Saldo Waylet: 10 cént/l en campaña hasta el 10/01/2027 (base 5). Requiere pagar con Waylet.":
+    "Waylet balance: 10 cents/l promo until 10/01/2027 (base 5). Requires paying with Waylet.",
+  "Saldo gow: 10 cént/l en campaña hasta el 31/12/2026 (habitual 5). Requiere registro en Moeve gow.":
+    "gow balance: 10 cents/l promo until 31/12/2026 (regular 5). Requires Moeve gow registration.",
+  "10 cént/l en Regular hasta el 10/01/2027 activando la oferta en miBP (15 en Ultimate).":
+    "10 cents/l on Regular until 10/01/2027 by activating the offer in miBP (15 on Ultimate).",
+  "8 % en ChequeAhorro para socios del Club Carrefour. No es descuento en surtidor: se gasta en compras Carrefour.":
+    "8% in ChequeAhorro vouchers for Club Carrefour members. Not a direct pump discount: spent on Carrefour shopping.",
+  "3 cént/l en carburantes básicos (5 en V-Power/DISAmax) con Mi Energía DISA.":
+    "3 cents/l on standard fuels (5 on V-Power/DISAmax) with Mi Energía DISA.",
+  "Sin descuento general: solo campañas e invitaciones (hasta 15 cént/l en un repostaje). Ponlo si tienes una activa.":
+    "No general discount: promos and invites only (up to 15 cents/l on one fill). Enter it if you have one active.",
+  "2 % en carburante en Eurovales con Club Avia gratuito.":
+    "2% back on fuel in Eurovales with free Club Avia.",
+  "Sin descuento de socio verificado; su precio de surtidor ya es bajo.":
+    "No verified member discount; its pump price is already low.",
+  "Sin descuento de socio verificado; su surtidor ya es de los más bajos.":
+    "No verified member discount; its pump price is already among the lowest.",
+  "El precio publicado es el de socio. Si no eres socio, pon un valor negativo como recargo.":
+    "Published price is the member price. If you're not a member, enter a negative value as a surcharge.",
+  "Sin descuento de socio verificado. Edítalo si te descuentan por ser socio.":
+    "No verified member discount. Edit it if you get a member discount.",
+  "Low-cost sin descuento general: el precio bajo ya va en el surtidor.":
+    "Low-cost with no general discount: the low price is already at the pump.",
+  "Categoría": "Category",
+  "Idea": "Idea",
+  "Fallo": "Bug",
+  "Gasolinera o precio": "Station or price",
+  "Otra": "Other",
+  "Se guarda tu texto, la categoría y el contacto si lo pones; no se guarda tu IP en claro. No escribas datos personales que no quieras compartir.":
+    "Your text, category and contact (if provided) are saved; your IP is never stored in clear text. Don't include personal data you don't want to share.",
   "Ranking": "Ranking",
   "Viaje largo": "Long trip",
   "Contador": "Counter",
@@ -158,9 +244,13 @@ var I18N_PHRASES = {
   "Menos paradas": "Fewest stops",
   "Solo gasolineras 24 h": "24-hour stations only",
   "Calcular paradas": "Work out stops",
-  "Contador de repostajes · Aleix vs Samuel": "Refuel counter · Aleix vs Samuel",
+  "Contador de repostajes": "Refuel counter",
   "Solo se ve tras iniciar sesión. Nadie más puede añadir repostajes.":
     "Only visible after signing in. Nobody else can add refuels.",
+  "El contador es un diario privado de repostajes para apuntar litros, gasto, kilómetros y consumo. Solo funciona con una cuenta ya creada y no hay registro abierto. El resto de la web funciona sin cuenta.":
+    "The counter is a private refuel log to track litres, spend, kilometres and fuel consumption. It only works with an existing account and open registration is not available. The rest of the site works without an account.",
+  "Tengo cuenta: entrar": "I have an account: sign in",
+  "Tu usuario": "Your username",
   "Usuario": "User",
   "PIN": "PIN",
   "Entrar": "Sign in",
@@ -181,6 +271,7 @@ var I18N_PHRASES = {
   "Guardar repostaje": "Save refuel",
   "Últimos repostajes": "Latest refuels",
   "Registrar repostaje": "Log refuel",
+  "Registrar repostaje (pide cuenta)": "Log refuel (requires account)",
   "Cerrar": "Close",
   "Entrar y rellenar": "Sign in and fill in",
   "Histórico de precio": "Price history",
@@ -230,17 +321,21 @@ var I18N_PHRASES = {
   "Elige una del ranking o escríbela": "Pick one from the ranking or type it",
   "Ej. 40": "E.g. 40",
   "¿Quién eres?": "Who are you?",
-  "Selecciona tu usuario y pon tu PIN para rellenar el repostaje.":
-    "Pick your user and enter your PIN to log the refuel.",
+  "Para guardar un repostaje hace falta una cuenta. Si no tienes, puedes seguir usando la web igual.":
+    "You need an account to save a refuel. If you don't have one, you can still use the rest of the site as usual.",
   "para cada gasolinera se mide la ruta por carretera desde tu origen exacto (ida y vuelta, o solo el desvío si pones destino). Cada tramo gasta según sea ciudad o autovía, con los consumos de tu coche, y se suma medio litro de margen. En modo euros gana quien más litros netos te deja (si llenas el depósito, lo que no gastas cuenta como ahorro); en modo litros, quien menos te cuesta en total.":
     "for each station the road route from your exact origin is measured (round trip, or just the detour if you set a destination). Each stretch burns fuel at your car's city or motorway consumption, plus a half-litre safety margin. In euros mode the winner leaves you the most net litres (if you fill the tank, what you don't spend counts as saving); in litres mode, the one that costs you least overall.",
   "Precios oficiales del Ministerio para la Transición Ecológica (Geoportal de Gasolineras), que se publican cada media hora. Al abrir la página se piden en directo a la API pública de":
     "Official prices from Spain's Ministry for Ecological Transition (Geoportal de Gasolineras), published every half hour. When the page opens they are fetched live from the public API at",
+  ", que los descarga del Ministerio cada 30 minutos; si esa API no responde, se usa la copia de respaldo guardada en el repositorio. Búsqueda de lugares:":
+    ", which downloads them from the Ministry every 30 minutes; if that API doesn't respond, the backup copy stored in the repository is used. Place search:",
+  "(datos OpenStreetMap). Rutas por carretera: OSRM / OpenStreetMap. Los coches y descuentos que edites se guardan en este navegador.":
+    "(OpenStreetMap data). Road routes: OSRM / OpenStreetMap. Cars and discounts you edit are saved in this browser.",
   ", que los descarga del Ministerio cada 30 minutos; si esa API no responde, se usa la copia de respaldo guardada en el repositorio. Rutas por carretera: OSRM / OpenStreetMap. Los coches y descuentos que edites se guardan en este navegador.":
     ", which downloads them from the Ministry every 30 minutes; if that API doesn't respond, the backup copy stored in the repository is used. Road routes: OSRM / OpenStreetMap. Cars and discounts you edit are saved in this browser.",
   "Copiado ✓": "Copied ✓",
-  "Selecciona tu usuario y pon tu PIN. Verás el contador con todos tus datos.":
-    "Pick your user and enter your PIN. You'll see the counter with all your data.",
+  "Escribe tu usuario y tu PIN. Verás el contador con todos tus datos.":
+    "Enter your username and PIN. You'll see the counter with all your data.",
   "Filtrar gasolineras": "Filter stations",
   "Buscar por nombre, marca o municipio…": "Search by name, brand or town…",
   "Limpiar filtro": "Clear filter",
@@ -289,6 +384,20 @@ var I18N_PHRASES = {
 };
 /* Patrones para textos con números o nombres dentro */
 var I18N_PATTERNS = [
+  [/^(.+) · desde (.+) hasta (.+)$/, function (_, c, a, b) { return translateText(c) + " · from " + a + " to " + b; }],
+  [/^Tu descuento: /, "Your discount: "],
+  [/Has elegido una zona entera \(([^)]+)\) como destino: se calcula hasta un punto de su centro, no hasta la puerta\. Para afinar, escribe calle y número\./g,
+   "You chose a whole area ($1) as destination: calculated to a central point, not to the door. To refine, enter a street and number."],
+  [/Has elegido una zona entera \(([^)]+)\): se calcula desde un punto de su centro, no desde tu puerta\. Para afinar, escribe calle y número o usa «Mi ubicación»\./g,
+   "You chose a whole area ($1): calculated from a central point, not from your door. To refine, enter a street and number or use 'My location'."],
+  [/Origen: ([^→]+) → destino: ([^.]+)\. Solo cuenta el desvío frente a ir directo\./,
+   "Origin: $1 → destination: $2. Only the detour compared to going direct counts."],
+  [/Origen: ([^.]+)\. Sin destino: ida y vuelta desde ese punto exacto\./,
+   "Origin: $1. No destination: round trip from that exact point."],
+  [/^Origen: /, "Origin: "],
+  [/^Destino: /, "Destination: "],
+  [/^Descuento (.+)$/, "Discount $1"],
+  [/Menos de 0[.,]01/, "Less than 0.01"],
   [/No se ha podido trazar la ruta por carretera: se filtra por la recta entre origen y destino y los desvíos son estimados\. Pueden faltar gasolineras del camino; vuelve a intentarlo en un rato\./, "Couldn't trace the road route: filtering by the straight line between origin and destination and detours are estimated. Some stations along the way may be missing; try again in a bit."],
   [/Algún trayecto no se ha podido calcular por carretera: esos desvíos son estimados\./, "Some routes couldn't be calculated by road: those detours are estimated."],
   [/Solo se han comprobado por carretera las gasolineras más prometedoras: puede haber alguna más dentro del desvío\./, "Only the most promising stations were checked by road: there may be others within the detour."],
@@ -337,10 +446,46 @@ var I18N_PATTERNS = [
   [/igual que en la más cercana/, "the same as at the nearest one"],
   [/la más cercana/, "the nearest one"],
   [/Ahora ([\d.,]+) €\/l/, "Now $1 €/l"],
+  [/en el último día/, "in the last day"],
   [/en los últimos (\d+) días/, "in the last $1 days"],
   [/en las últimas 24 horas/, "in the last 24 hours"],
   [/mínimo ([\d.,]+)/, "minimum $1"],
   [/máximo ([\d.,]+)/, "maximum $1"],
+  [/^(\d+) % · ([\d.,]+) l de (\d+) l$/, "$1% · $2 l of $3 l"],
+  [/^(\d+) % \(([\d.,]+) l de reserva\)$/, "$1% ($2 l reserve)"],
+  [/^Parada (\d+) · km ([\d.,]+) · /, "Stop $1 · km $2 · "],
+  [/Llegas con ([\d.,]+) l · echa/, "Arrive with $1 l · fill"],
+  [/([\d.,]+) l a ([\d.,]+) €\/l =/, "$1 l at $2 €/l ="],
+  [/· sales con ([\d.,]+) l/, "· leave with $1 l"],
+  [/· desvío ([\d.,]+) km/, "· detour $1 km"],
+  [/Ruta de ([\d.,]+) km, gasto estimado ([\d.,]+) l\./, "$1 km route, estimated fuel $2 l."],
+  [/Ruta de /, "Route of "],
+  [/, gasto estimado /, ", estimated fuel "],
+  [/Plan: (\d+) paradas?, echas ([\d.,]+) l por ([\d.,]+) € y llegas con unos ([\d.,]+) l\./,
+   function (_, n, l, eur, end) {
+     return "Plan: " + n + (n === "1" ? " stop" : " stops") + ", fill " + l + " l for " + eur + " € and arrive with about " + end + " l.";
+   }],
+  [/^(\d+) paradas?$/, function (_, n) { return n + (n === "1" ? " stop" : " stops"); }],
+  [/, echas ([\d.,]+) l por ([\d.,]+) € y llegas con unos ([\d.,]+) l\./, ", fill $1 l for $2 € and arrive with about $3 l."],
+  [/No necesitas parar: llegas con lo que llevas y te sobran unos ([\d.,]+) l\./,
+   "No need to stop: you'll make it with what you have and about $1 l to spare."],
+  [/No se han podido descargar precios nuevos; sigues viendo los del (.+)\./,
+   "Couldn't download new prices; still showing prices from $1."],
+  [/^Precio efectivo ([\d.,]+) €\/l · total ([\d.,]+) €$/, "Effective price $1 €/l · total $2 €"],
+  [/^Hola, (\S+) · Contador$/, "Hi, $1 · Counter"],
+  [/Echó ([\d.,]+) l a ([\d.,]+) €\/l =/, "Filled $1 l at $2 €/l ="],
+  [/· cuentakilómetros ([\d.,]+) km/, "· odometer $1 km"],
+  [/· lleno\b/, "· full tank"],
+  [/Con los ([\d.,]+) l anteriores \(([\d.,]+) €\) hizo/, "With the previous $1 l ($2 €) drove"],
+  [/^por (\S+) · /, "by $1 · "],
+  [/^Tu coche: (diésel|gasolina 95) · urbano ([\d.,]+) · autovía ([\d.,]+) · mixto ([\d.,]+) l\/100 km \(media\) · depósito (\d+) l\.$/,
+   function (_, f, city, hw, mix, tank) {
+     return "Your car: " + (f === "diésel" ? "diesel" : "petrol 95") + " · city " + city + " · motorway " + hw + " · combined " + mix + " l/100 km (avg) · tank " + tank + " l.";
+   }],
+  [/Consumo ciudad ([\d.,]+) · autovía ([\d.,]+) · mixto ([\d.,]+) l\/100 km\. ¿No es el tuyo\? Toca «Mi coche» y pon tus consumos\./,
+   "City $1 · motorway $2 · combined $3 l/100 km. Not yours? Tap 'My car' and enter your consumption."],
+  [/\(diésel\)$/, "(diesel)"],
+  [/\(gasolina\)$/, "(petrol)"],
   [/Muestra el precio de surtidor, sin descuentos\. Cada punto es un cambio de precio comunicado al Ministerio\. Si la línea está plana, es que no ha cambiado\./,
    "Shows the pump price, without discounts. Each point is a price change reported to the Ministry. A flat line means it hasn't changed."],
   [/Cada punto es un cambio de precio comunicado al Ministerio\. Si la línea está plana, es que no ha cambiado\./,
@@ -379,7 +524,7 @@ var I18N_PATTERNS = [
   [/km autovía ·/, "km motorway ·"],
   [/consumo aplicado/, "consumption applied"],
   [/· viaje /, "· trip "],
-  [/\(con 0,5 l de margen\)/, "(incl. 0.5 l safety margin)"],
+  [/\(con 0[.,]5 l de margen\)/, "(incl. 0.5 l safety margin)"],
   [/Distancia estimada en línea recta:/, "Estimated straight-line distance:"],
   [/Distancia estimada en línea recta ·/, "Estimated straight-line distance ·"],
   [/^No hay gasolineras con diésel a menos de ([\d.,]+) km de desvío de la ruta (.+)\. Prueba a ampliar el desvío\.$/,
@@ -396,6 +541,8 @@ var I18N_PATTERNS = [
   [/^Tu ubicación \(/, "Your location ("],
   [/^Desde /, "From "],
   [/ hacia /, " to "],
+  [/· Diésel ·/, "· Diesel ·"],
+  [/· Gasolina 95 ·/, "· Petrol 95 ·"],
   [/\(solo cuenta el desvío/, "(only the detour counts"],
   [/ruta directa/, "direct route"],
   [/\(ida y vuelta\)/, "(round trip)"],
@@ -414,6 +561,9 @@ var I18N_PATTERNS = [
   [/Los botones suman, como en el surtidor\. Máximo el depósito: (\d+) l\./,
    "Buttons add up, just like at the pump. Maximum is the tank: $1 l."],
   [/depósito (\d+) l/, "tank $1 l"],
+  [/con descuento de ([\d.,]+) cént\/l/, "with $1 cents/l discount"],
+  [/con descuento del ([\d.,]+) %/, "with $1% discount"],
+  [/· sin descuento\b/, "· no discount"],
   [/cént\/l/, "cents/l"],
   [/Cómo se calcula:/, "How it works:"],
   [/Precios oficiales del Ministerio/, "Official Ministry prices"],
@@ -477,10 +627,16 @@ function translateTree(root) {
     el.placeholder = translateText(el.placeholder);
   });
   root.querySelectorAll("[aria-label]").forEach(function (el) {
-    if (el.id === "lang-toggle" || el.id === "theme-toggle" || (el.closest && el.closest("[data-no-i18n]"))) return;
+    if (el.id === "lang-toggle" || (el.closest && el.closest("[data-no-i18n]"))) return;
     var cur = el.getAttribute("aria-label");
     var next = translateText(cur);
     if (next !== cur) el.setAttribute("aria-label", next);
+  });
+  root.querySelectorAll("[title]").forEach(function (el) {
+    if (el.id === "lang-toggle" || (el.closest && el.closest("[data-no-i18n]"))) return;
+    var cur = el.getAttribute("title");
+    var next = translateText(cur);
+    if (next !== cur) el.setAttribute("title", next);
   });
 }
 export function currentLang() {

@@ -1257,6 +1257,10 @@ input[type="range"] {
   color: var(--muted);
 }
 
+.suggest-empty.suggest-error {
+  color: var(--danger);
+}
+
 .suggest {
   position: absolute;
   left: 0;
@@ -1270,7 +1274,9 @@ input[type="range"] {
 }
 
 .suggest button {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   width: 100%;
   text-align: left;
   border: 0;
@@ -1280,6 +1286,22 @@ input[type="range"] {
   font-size: 0.9rem;
   border-bottom: 1px solid var(--line);
   border-radius: 0;
+  cursor: pointer;
+}
+
+.suggest button.is-active,
+.suggest button:focus-visible {
+  background: var(--surface-alt, rgba(12, 122, 77, 0.08));
+}
+
+.suggest-label {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.suggest-detail {
+  font-size: 0.8rem;
+  color: var(--muted);
 }
 
 .suggest button:last-child {
@@ -2474,6 +2496,33 @@ details.panel summary {
   margin: 20px 0 8px;
 }
 
+.counter-intro {
+  margin: 10px 0 12px;
+  font-size: 0.94rem;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.counter-login-details {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  padding: 4px 14px 14px;
+}
+
+.counter-login-details:not([open]) {
+  padding-bottom: 4px;
+}
+
+.counter-login-details summary {
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 0.94rem;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  color: var(--ink);
+}
+
 .check {
   display: flex;
   align-items: center;
@@ -2807,4 +2856,47 @@ footer a {
   gap: 4px 12px;
   color: var(--muted);
   font-size: 0.82rem;
+}
+
+.suggestion-field select {
+  width: 100%;
+  max-width: 280px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--surface);
+  color: var(--ink);
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 0.95rem;
+}
+
+.suggestion-count {
+  margin-top: 4px;
+  text-align: right;
+  font-size: 0.8rem;
+}
+
+.suggestion-privacy {
+  margin-top: 10px;
+  font-size: 0.84rem;
+}
+
+.answer-example-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--line-strong);
+  border-left: 3px solid var(--accent, #0c7a4d);
+  border-radius: 3px;
+  background: var(--surface-alt, rgba(12, 122, 77, 0.06));
+  font-size: 0.88rem;
+  color: var(--ink);
+}
+
+.answer-example-btn {
+  flex-shrink: 0;
 }

@@ -1,21 +1,26 @@
 import { ahorroEuros, netoEquivalente, repostaje } from "./ahorro.js";
+import { avisoZona, conectarBuscador } from "./buscador-ui.js";
 import { campoNumerico } from "./campo-numerico.js";
 import { convertirCantidad, estadoBotones, sumarCantidad, topeCantidad } from "./cantidad.js";
 import { COCHES_MEDIOS, esPrimeraVisita, prepararCoches } from "./coche-medio.js";
 import { crearOSeleccionar } from "./coches.js";
 import { collectWithinDetour, distanceToRouteKm, fijarNetoEquivalente, polylineFromSteps, radiusLabel, routeNotice } from "./corridor.js";
 import { initCounter, prefillRefuel } from "./counter.js";
+import { PRESETS_CUENTA, cocheVisible, etiquetaRegistrar, haySesion, indiceInicial, indiceTrasBorrar, migrarCochesCuenta } from "./cuenta.js";
+import { numero } from "./formato.js";
 import { DESCUENTOS_KEY, cargarDescuentos, resumenDescuentos, serializarDescuentos } from "./descuentos.js";
 import { initEditarCoche } from "./editar-coche.js";
 import { columnasFila, ordenBloques, separarPines, textoProgreso } from "./escritorio.js";
 import { currentLang, initI18n, translateText } from "./i18n.js";
 import { loadLeaflet } from "./leaflet-loader.js";
-import { ordenarLugares } from "./lugares.js";
 import { classifyStep, routeMix, routeSegments, routeSteps } from "./osrm.js";
 import { renderPanelDescuentos } from "./panel-descuentos.js";
 import { decidirInicio, puedeLocalizarSolo } from "./permiso-ubicacion.js";
 import { initPlanner, openHistory, syncPlannerSummary } from "./planner.js";
+import { textoCuandoPrecios } from "./precios-texto.js";
 import { initSelectorCoche } from "./selector-coche.js";
+import { leerSesion } from "./sesion.js";
+import { actualizarSesion, conectarSesionPlanificador, restaurarOrigenYDestino, restaurarPlanificador } from "./sesion-ui.js";
 import { initTabs } from "./tabs.js";
 import { initTheme } from "./theme.js";
 import { sanear, sanearCoche } from "./validacion.js";
@@ -25,12 +30,10 @@ export { classifyStep };
 /* ---------- Datos de partida ---------- */
 var HOME = { lat: 41.652, lon: -0.862, label: "Zaragoza · Las Fuentes" };
 export var state = {
-  cars: [
-    { name: "Aleix · Corsa B 1.7 diésel 1998", fuel: "diesel", city: 6.5, hw: 5.0, mixed: 5.5, tank: 46 },
-    { name: "Samuel · Astra G 1.6 gasolina 2002", fuel: "gasolina", city: 10, hw: 7, mixed: 8.5, tank: 52 },
-    { name: "Verónica · Citroën C4 1.6 HDi 110 cv 2010", fuel: "diesel", city: 6, hw: 4.5, mixed: 4.9, tank: 60 },
-    { name: "Mi coche", fuel: "gasolina", city: 8, hw: 6, mixed: 7, tank: 50, custom: true }
-  ].concat(COCHES_MEDIOS.map(function (c) { return Object.assign({}, c); })),
+  cars: PRESETS_CUENTA.map(function (c) { return Object.assign({}, c); }).concat(
+    [{ name: "Mi coche", fuel: "gasolina", city: 8, hw: 6, mixed: 7, tank: 50, custom: true }],
+    COCHES_MEDIOS.map(function (c) { return Object.assign({}, c); })
+  ),
   carIdx: 0,
   discounts: [
     { label: "Repsol · Waylet", terms: ["REPSOL", "CAMPSA", "PETRONOR"], type: "cents", value: 10, on: false, note: "Saldo Waylet: 10 cént/l en campaña hasta el 10/01/2027 (base 5). Requiere pagar con Waylet." },
@@ -47,7 +50,7 @@ export var state = {
     { label: "Ballenoil / Plenoil / Petroprix", terms: ["BALLENOIL", "PLENOIL", "PLENERGY", "PETROPRIX"], type: "cents", value: 0, on: false, note: "Low-cost sin descuento general: el precio bajo ya va en el surtidor." }
   ],
   mode: "euros", amount: 50, radiusKm: 15,
-  origin: { lat: HOME.lat, lon: HOME.lon, label: HOME.label, manual: false },
+  origin: { lat: HOME.lat, lon: HOME.lon, label: HOME.label, manual: false, reserva: true, esZona: false },
   destination: null,
   stations: null, pricesFecha: "", pricesSource: "", refreshing: false, lastRefreshTry: 0,
   lastList: [], lastDirect: null, routeLine: null, routeLineEstimated: false, seq: 0,
@@ -77,7 +80,7 @@ var resolveStartupOrigin = null;
 var manualOriginSeq = 0;
 export function car() { return state.cars[state.carIdx]; }
 export function $(id) { return document.getElementById(id); }
-export function fmt(n, d) { return n.toLocaleString("es-ES", { minimumFractionDigits: d, maximumFractionDigits: d }); }
+export function fmt(n, d) { return numero(n, d, currentLang()); }
 export function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
 function safeStorage(kind, op, key, val) {
   try {
@@ -105,7 +108,7 @@ function loadSavedOrigin() {
     if (!isFinite(lat) || lat < -90 || lat > 90) return null;
     if (!isFinite(lon) || lon < -180 || lon > 180) return null;
     if (!label || label.length > 160) return null;
-    return { lat: lat, lon: lon, label: label, manual: false, restored: true };
+    return { lat: lat, lon: lon, label: label, manual: false, restored: true, reserva: false, esZona: Boolean(data.esZona) };
   } catch (e) {
     return null;
   }
@@ -119,7 +122,8 @@ function saveLastOrigin(origin) {
     safeStorage("localStorage", "set", LAST_ORIGIN_KEY, JSON.stringify({
       lat: Number(origin.lat),
       lon: Number(origin.lon),
-      label: cleanLabel
+      label: cleanLabel,
+      esZona: Boolean(origin.esZona)
     }));
   } catch (e) {}
 }
@@ -147,19 +151,25 @@ function loadSavedCars() {
         var entry = sanearCoche({ name: name, fuel: c.fuel, city: c.city, hw: c.hw, mixed: mixed, tank: c.tank });
         if (c.custom === true) entry.custom = true;
         if (c.medio === "diesel" || c.medio === "gasolina") entry.medio = c.medio;
+        if (c.cuenta === true) entry.cuenta = true;
+        if (typeof c.counterId === "string" && c.counterId.length > 0 && c.counterId.length <= 40) entry.counterId = c.counterId;
         valid.push(entry);
       }
+      var migrado = false;
       if (valid.length >= 1) {
-        state.cars = valid;
+        var migrados = migrarCochesCuenta(valid, PRESETS_CUENTA);
+        state.cars = migrados;
         carsEdited = true;
+        migrado = JSON.stringify(migrados) !== JSON.stringify(valid);
       }
     }
     var idx = data.carIdx;
     if (typeof idx === "number" && Number.isInteger(idx) && idx >= 0 && idx < state.cars.length) {
       state.carIdx = idx;
     } else if (carsEdited) {
-      state.carIdx = 0;
+      state.carIdx = indiceTrasBorrar(state.cars, { conSesion: haySesion() });
     }
+    if (migrado) saveCars(true);
   } catch (e) {}
 }
 
@@ -439,21 +449,17 @@ function loadPrices(force) {
     }, function () { return proxies(); });
   });
 }
-function pricesAgeLabel(fecha) {
-  var h = pricesAgeHours(fecha);
-  if (!isFinite(h)) return "";
-  if (h < 0.04) return " · ahora mismo";
-  if (h < 1.5) return " · hace " + Math.max(1, Math.round(h * 60)) + " min";
-  if (h < 48) return " · hace " + fmt(h, h < 10 ? 1 : 0) + " h";
-  return " · hace " + Math.round(h / 24) + " días";
+function refreshPricesWhen() {
+  var whenText = currentPricesWhenText();
+  var listWhen = $("prices-when");
+  if (listWhen) listWhen.textContent = whenText;
+  var ansWhen = $("answer-when");
+  if (ansWhen) ansWhen.textContent = whenText;
 }
 function applyPrices(res) {
   state.stations = res.stations;
   state.pricesFecha = res.fecha; state.pricesSource = res.source;
-  var whenText = res.fecha ? "Precios del " + res.fecha + pricesAgeLabel(res.fecha) : "";
-  $("prices-when").textContent = whenText;
-  var ansWhen = $("answer-when");
-  if (ansWhen) ansWhen.textContent = whenText;
+  refreshPricesWhen();
   if (typeof syncPlannerSummary === "function") syncPlannerSummary();
 }
 function refreshPrices(manual) {
@@ -801,7 +807,7 @@ function routeDisplayMetrics(cand, direct) {
 }
 
 function currentPricesWhenText() {
-  return state.pricesFecha ? "Precios del " + state.pricesFecha + pricesAgeLabel(state.pricesFecha) : "";
+  return textoCuandoPrecios(state.pricesFecha, currentLang());
 }
 
 function renderFeaturedAnswer(kind, payload) {
@@ -869,10 +875,18 @@ function renderFeaturedAnswer(kind, payload) {
   }
   var rm = routeDisplayMetrics(cand, direct);
   var whenText = currentPricesWhenText();
+  var isReserva = Boolean(state.origin && state.origin.reserva);
+  var reservaBanner = isReserva
+    ? '<div class="answer-example-banner">' +
+      '<span>Ejemplo desde Las Fuentes (Zaragoza). Pon tu origen para ver tu resultado.</span>' +
+      '<button type="button" class="btn ghost answer-example-btn" data-focus-origin>Poner mi origen</button>' +
+      '</div>'
+    : "";
   box.innerHTML =
     '<div class="answer-card">' +
+    reservaBanner +
     '<div class="answer-top">' +
-    '<p class="answer-kicker" id="answer-kicker">Hoy te sale a cuenta</p>' +
+    '<p class="answer-kicker" id="answer-kicker">' + (isReserva ? "Ejemplo" : "Hoy te sale a cuenta") + '</p>' +
     '<span class="answer-when" id="answer-when">' + esc(whenText) + "</span>" +
     "</div>" +
     '<div class="answer-hero">' +
@@ -905,7 +919,7 @@ function renderFeaturedAnswer(kind, payload) {
     '<a class="nav-opt" href="' + mapsUrl(cand) + '" target="_blank" rel="noopener">Google Maps</a>' +
     '<a class="nav-opt" href="https://waze.com/ul?ll=' + s.lat + "," + s.lon + '&navigate=yes" target="_blank" rel="noopener">Waze</a>' +
     '<button type="button" class="nav-opt" data-copy="0">Copiar coordenadas</button>' +
-    '<button type="button" class="nav-opt" data-register="0">Registrar repostaje</button>' +
+    '<button type="button" class="nav-opt" data-register="0">' + etiquetaRegistrar(haySesion()) + "</button>" +
     '<span class="coords">' + s.lat + ", " + s.lon + "</span>" +
     "</div>" +
     "</div>";
@@ -1152,7 +1166,7 @@ function render(list, nearest, direct) {
       '<a class="nav-opt" href="' + mapsUrl(cand) + '" target="_blank" rel="noopener">Google Maps</a>' +
       '<a class="nav-opt" href="https://waze.com/ul?ll=' + s.lat + "," + s.lon + '&navigate=yes" target="_blank" rel="noopener">Waze</a>' +
       '<button type="button" class="nav-opt" data-copy="' + i + '">Copiar coordenadas</button>' +
-      '<button type="button" class="nav-opt" data-register="' + i + '">Registrar repostaje</button>' +
+      '<button type="button" class="nav-opt" data-register="' + i + '">' + etiquetaRegistrar(haySesion()) + "</button>" +
       '<span class="coords">' + s.lat + ", " + s.lon + "</span>" +
       "</div>" +
       '<div class="mapwrap" hidden><div class="route-map"></div>' +
@@ -1796,7 +1810,9 @@ function schedule() {
 }
 
 function renderCars() {
+  var conSesion = haySesion();
   $("cars").innerHTML = state.cars.map(function (c, i) {
+    if (!cocheVisible(c, { conSesion: conSesion, seleccionado: i === state.carIdx })) return "";
     return '<button type="button" class="car' + (c.custom ? " custom" : "") + '" data-i="' + i + '" aria-pressed="' + (i === state.carIdx) + '">' +
       '<span class="nm">' + esc(c.name) + (c.custom ? " ✎" : "") + '</span>' +
       '<span class="meta">' + (c.custom ? "Pon tu combustible y tus consumos" :
@@ -1889,9 +1905,16 @@ function routeHint() {
   var o = state.origin, d = state.destination;
   var clearBtn = $("clear-dest");
   if (clearBtn) clearBtn.hidden = !d;
-  $("route-hint").textContent = d
-    ? "Origen: " + o.label + " → destino: " + d.label + ". Solo cuenta el desvío frente a ir directo."
-    : "Origen: " + o.label + ". Sin destino: ida y vuelta desde ese punto exacto.";
+  var partes = [
+    d
+      ? "Origen: " + o.label + " → destino: " + d.label + ". Solo cuenta el desvío frente a ir directo."
+      : "Origen: " + o.label + ". Sin destino: ida y vuelta desde ese punto exacto."
+  ];
+  var zOrig = avisoZona(o, "origen");
+  if (zOrig) partes.push(zOrig);
+  var zDest = avisoZona(d, "destino");
+  if (zDest) partes.push(zDest);
+  $("route-hint").textContent = partes.join(" ");
   var rl = $("radius-label");
   if (rl) rl.textContent = radiusLabel(!!d);
   updateSummaryLine();
@@ -2012,89 +2035,22 @@ function updateMastheadCity() {
   });
 }
 
-/* Buscador de lugares (Nominatim: solo al pulsar Intro o el botón de buscar) */
+/* Buscador de lugares (Photon en src/lugares.js + UI en src/buscador-ui.js) */
 function wirePlace(inputId, searchBtnId, suggestId, onPick) {
-  var input = $(inputId), btn = $(searchBtnId), box = $(suggestId);
-  if (!input || !box) return function () {};
-  var searchAbort = null;
-  var searchSeq = 0;
-
-  function cancelSearch() {
-    searchSeq++;
-    if (searchAbort) {
-      try { searchAbort.abort(); } catch (e) {}
-      searchAbort = null;
-    }
-    if (btn) btn.removeAttribute("aria-busy");
-    box.hidden = true;
-  }
-
-  function runSearch() {
-    var q = input.value.trim();
-    if (q.length < 2) {
-      cancelSearch();
-      return;
-    }
-    if (searchAbort) {
-      try { searchAbort.abort(); } catch (e) {}
-      searchAbort = null;
-    }
-    var seq = ++searchSeq;
-    var ctl = (typeof AbortController !== "undefined") ? new AbortController() : null;
-    searchAbort = ctl;
-    if (btn) btn.setAttribute("aria-busy", "true");
-    var url = "https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=es&limit=6&q=" + encodeURIComponent(q);
-    fetchJson(url, 12000, ctl ? ctl.signal : null).then(function (res) {
-      if (seq !== searchSeq) return;
-      if (btn) btn.removeAttribute("aria-busy");
-      var results = ordenarLugares(res);
-      if (!results.length) {
-        box.innerHTML = '<div class="suggest-empty">' + esc(trText("Sin resultados")) + "</div>";
-        box.hidden = false;
-        return;
-      }
-      var provSuffix = currentLang() === "en" ? " (province)" : " (provincia)";
-      box.innerHTML = results.map(function (r, i) {
-        var text = r.display_name + (r.esProvincia ? provSuffix : "");
-        return '<button type="button" data-i="' + i + '">' + esc(text) + "</button>";
-      }).join("");
-      box.hidden = false;
-      Array.prototype.forEach.call(box.children, function (item) {
-        item.addEventListener("click", function () {
-          var r = results[Number(item.getAttribute("data-i"))];
-          cancelSearch();
-          var lbl = shortLabel(r.display_name);
-          if (r.esProvincia && !/\s*\((provincia|province)\)$/i.test(lbl)) lbl += provSuffix;
-          onPick({ lat: parseFloat(r.lat), lon: parseFloat(r.lon), label: lbl });
-        });
-      });
-    }).catch(function () {
-      if (seq !== searchSeq) return;
-      if (btn) btn.removeAttribute("aria-busy");
-      box.hidden = true;
-    });
-  }
-
-  input.addEventListener("input", cancelSearch);
-  input.addEventListener("keydown", function (e) {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      runSearch();
-    }
+  return conectarBuscador({
+    doc: document,
+    input: $(inputId),
+    btn: $(searchBtnId),
+    box: $(suggestId),
+    fetchJson: function (url, signal) { return fetchJson(url, 12000, signal); },
+    sesgo: function () {
+      return state.origin && isFinite(state.origin.lat) && isFinite(state.origin.lon)
+        ? { lat: state.origin.lat, lon: state.origin.lon }
+        : {};
+    },
+    onPick: onPick,
+    trText: trText
   });
-  if (btn) {
-    btn.addEventListener("click", runSearch);
-  }
-  document.addEventListener("click", function (e) {
-    if (!box.contains(e.target) && e.target !== input && (!btn || !btn.contains(e.target))) {
-      box.hidden = true;
-    }
-  });
-  return cancelSearch;
-}
-function shortLabel(name) {
-  var parts = String(name).split(",").map(function (p) { return p.trim(); });
-  return parts.slice(0, 2).join(", ");
 }
 
 function coordsDiffer(a, b) {
@@ -2134,7 +2090,9 @@ function applyFallbackOrigin(savedOrigin, errHint) {
       lon: savedOrigin.lon,
       label: savedOrigin.label + SAVED_ORIGIN_SUFFIX,
       manual: false,
-      restored: true
+      restored: true,
+      reserva: false,
+      esZona: Boolean(savedOrigin.esZona)
     };
   } else {
     state.origin = {
@@ -2142,13 +2100,14 @@ function applyFallbackOrigin(savedOrigin, errHint) {
       lon: HOME.lon,
       label: HOME.label + " (reserva)",
       manual: false,
-      restored: false
+      restored: false,
+      reserva: true,
+      esZona: false
     };
   }
   $("origin-input").placeholder = state.origin.label;
   routeHint();
   if (errHint) {
-    $("route-hint").textContent += errHint;
     setLocationWarn(errHint);
   } else if (!savedOrigin) {
     setLocationWarn("No se obtuvo tu ubicación: se usa " + HOME.label + " (reserva).");
@@ -2258,6 +2217,8 @@ function gpsOrigin(pos) {
     label: "Tu ubicación" + (pos.coords.accuracy ? " (±" + Math.round(pos.coords.accuracy) + " m)" : ""),
     manual: false,
     restored: false,
+    reserva: false,
+    esZona: false,
     gps: true
   };
 }
@@ -2327,7 +2288,8 @@ function startInitialLocate(savedOrigin) {
         gpsOriginSeq++;
         clearAutoLocateRetry();
         var next = gpsOrigin(pos);
-        saveLastOrigin({ lat: next.lat, lon: next.lon, label: "Tu ubicación" });
+        saveLastOrigin({ lat: next.lat, lon: next.lon, label: "Tu ubicación", esZona: false });
+        actualizarSesion(window.sessionStorage, { origenManual: false, origenEsZona: false });
         var inp = $("origin-input");
         setLocationWarn("");
         if (!settled) {
@@ -2359,7 +2321,6 @@ function startInitialLocate(savedOrigin) {
           finish();
         } else {
           routeHint();
-          $("route-hint").textContent += hint;
           setLocationWarn(hint);
         }
         if ((!err || err.code !== 1) && canAutoLocateOnResume()) scheduleAutoLocateRetry();
@@ -2390,7 +2351,8 @@ function autoLocate() {
     gpsOriginSeq++;
     clearAutoLocateRetry();
     state.origin = next;
-    saveLastOrigin({ lat: next.lat, lon: next.lon, label: "Tu ubicación" });
+    saveLastOrigin({ lat: next.lat, lon: next.lon, label: "Tu ubicación", esZona: false });
+    actualizarSesion(window.sessionStorage, { origenManual: false, origenEsZona: false });
     var inp = $("origin-input");
     if (inp) inp.placeholder = state.origin.label;
     routeHint();
@@ -2417,7 +2379,6 @@ function locate(manualClick) {
   if (!navigator.geolocation) {
     if (manualClick) {
       var noGeoMsg = "Tu navegador no permite ubicación. Busca tu origen a mano; de momento se usa " + state.origin.label + ".";
-      $("route-hint").textContent = noGeoMsg;
       setLocationWarn(noGeoMsg);
     }
     return;
@@ -2438,7 +2399,8 @@ function locate(manualClick) {
     gpsOriginSeq++;
     clearAutoLocateRetry();
     state.origin = gpsOrigin(pos);
-    saveLastOrigin({ lat: state.origin.lat, lon: state.origin.lon, label: "Tu ubicación" });
+    saveLastOrigin({ lat: state.origin.lat, lon: state.origin.lon, label: "Tu ubicación", esZona: false });
+    actualizarSesion(window.sessionStorage, { origenManual: false, origenEsZona: false });
     var inp = $("origin-input");
     if (inp) {
       if (document.activeElement !== inp) inp.value = "";
@@ -2469,7 +2431,9 @@ function locate(manualClick) {
           lon: saved.lon,
           label: saved.label + SAVED_ORIGIN_SUFFIX,
           manual: false,
-          restored: true
+          restored: true,
+          reserva: false,
+          esZona: Boolean(saved.esZona)
         };
         mode = "saved";
       } else {
@@ -2478,7 +2442,9 @@ function locate(manualClick) {
           lon: HOME.lon,
           label: HOME.label + " (reserva)",
           manual: false,
-          restored: false
+          restored: false,
+          reserva: true,
+          esZona: false
         };
         mode = "fallback";
       }
@@ -2486,7 +2452,6 @@ function locate(manualClick) {
     }
     var failHint = gpsFailHint(err, mode);
     routeHint();
-    $("route-hint").textContent += failHint;
     setLocationWarn(failHint);
     if (!startupOriginDone && resolveStartupOrigin) {
       resolveStartupOrigin();
@@ -2507,6 +2472,7 @@ export function init() {
   var preparados = prepararCoches(state.cars, state.carIdx, { primeraVisita: primeraVisita });
   state.cars = preparados.cars;
   state.carIdx = preparados.carIdx;
+  state.carIdx = indiceInicial(state.cars, state.carIdx, { guardado: safeStorage("localStorage", "get", CARS_KEY) !== null });
   if (preparados.guardar) saveCars(false);
   loadSavedAmount();
   state.discounts = cargarDescuentos({
@@ -2517,14 +2483,15 @@ export function init() {
   });
   saveDiscounts();
   var savedOrigin = loadSavedOrigin();
-  if (savedOrigin) {
-    state.origin = {
-      lat: savedOrigin.lat,
-      lon: savedOrigin.lon,
-      label: savedOrigin.label + SAVED_ORIGIN_SUFFIX,
-      manual: false,
-      restored: true
-    };
+  var sesionInicial = leerSesion(window.sessionStorage);
+  var restaurado = restaurarOrigenYDestino(sesionInicial, savedOrigin);
+  if (restaurado.origin) {
+    state.origin = restaurado.origin;
+    if (state.origin.manual) $("origin-input").value = state.origin.label;
+  }
+  if (restaurado.destination) {
+    state.destination = restaurado.destination;
+    $("dest-input").value = state.destination.label;
   }
   carEditor = initEditarCoche({
     $: $,
@@ -2538,6 +2505,11 @@ export function init() {
     schedule: schedule
   });
   renderCars(); syncCarEdit(); syncMyCar();
+  document.addEventListener("sesion-cambiada", function () {
+    renderCars();
+    var lbl = etiquetaRegistrar(haySesion());
+    document.querySelectorAll("[data-register]").forEach(function (btn) { btn.textContent = lbl; });
+  });
   initSelectorCoche($("car-picker"), aplicarCoche);
   syncAmount(); renderDiscounts(); routeHint();
   $("origin-input").placeholder = state.origin.label;
@@ -2640,6 +2612,16 @@ export function init() {
   if (answerEl) {
     answerEl.addEventListener("click", function (e) {
       if (!e.target.closest) return;
+      var focusOriginBtn = e.target.closest("[data-focus-origin]");
+      if (focusOriginBtn) {
+        var inp = $("origin-input");
+        if (inp) {
+          var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          if (inp.scrollIntoView) inp.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
+          inp.focus();
+        }
+        return;
+      }
       var goBtn = e.target.closest("#answer-go");
       if (goBtn) {
         var nav = $("answer-nav");
@@ -2711,8 +2693,9 @@ export function init() {
   function onPickOrigin(p) {
     manualOriginSeq++;
     clearAutoLocateRetry();
-    state.origin = { lat: p.lat, lon: p.lon, label: p.label, manual: true, restored: false };
+    state.origin = { lat: p.lat, lon: p.lon, label: p.label, manual: true, restored: false, reserva: false, esZona: Boolean(p.esZona) };
     saveLastOrigin(state.origin);
+    actualizarSesion(window.sessionStorage, { origenManual: true, origenEsZona: Boolean(p.esZona) });
     $("origin-input").value = p.label;
     if ($("plan-origin-input")) $("plan-origin-input").value = p.label;
     setLocationWarn("");
@@ -2725,7 +2708,8 @@ export function init() {
     }
   }
   function onPickDest(p) {
-    state.destination = p;
+    state.destination = { lat: p.lat, lon: p.lon, label: p.label, esZona: Boolean(p.esZona) };
+    actualizarSesion(window.sessionStorage, { destino: state.destination });
     $("dest-input").value = p.label;
     if ($("plan-dest-input")) $("plan-dest-input").value = p.label;
     routeHint(); schedule();
@@ -2738,6 +2722,7 @@ export function init() {
     cancelDestSearch();
     cancelPlanDestSearch();
     state.destination = null; $("dest-input").value = "";
+    actualizarSesion(window.sessionStorage, { destino: null });
     if ($("plan-dest-input")) $("plan-dest-input").value = "";
     routeHint(); schedule();
   });
@@ -2808,6 +2793,7 @@ export function init() {
     if (e && e.persisted && canAutoLocateOnResume()) autoLocate();
   });
   setInterval(maybeAutoRefresh, 5 * 60000);
+  setInterval(refreshPricesWhen, 60000);
 
   var resultsEl = $("results");
   if (resultsEl) {
@@ -2867,6 +2853,8 @@ export function init() {
   window.addEventListener("hashchange", hideBackToMapBtn);
   initCounter();
   initPlanner();
+  restaurarPlanificador(document, sesionInicial);
+  conectarSesionPlanificador(document, window.sessionStorage);
   initTabs();
   initTheme();
   initI18n();
