@@ -1,9 +1,12 @@
 import { $, car, discountFor, esc, fetchJson, fmt, state, titleCase } from "./app.js";
 import { currentLang } from "./i18n.js";
+import { campoNumerico } from "./campo-numerico.js";
 import { classifyStep, routeSteps } from "./osrm.js";
+import { sanear } from "./validacion.js";
 
 /* ---------- Planificador de viaje largo + histórico de precios ---------- */
-var planner = { gauge: 50, reserve: 25, strategy: "barato", lastPlan: null };
+var planner = { gauge: 50, reserve: 25, strategy: "barato", detour: 3, lastPlan: null };
+var planLitresField = null;
 
 function effPrice(s) {
   var pump = s[car().fuel];
@@ -21,7 +24,12 @@ function syncPlanner() {
   var c = car();
   var litres = c.tank * planner.gauge / 100;
   $("plan-gauge").value = planner.gauge;
-  $("plan-litres").value = Math.round(litres * 10) / 10;
+  var litInp = $("plan-litres");
+  litInp.max = c.tank;
+  if (document.activeElement !== litInp) {
+    litInp.value = Math.round(litres * 10) / 10;
+    if (planLitresField) planLitresField.limpiar();
+  }
   $("plan-gauge-out").textContent = planner.gauge + " % · " + fmt(litres, 2) + " l de " + c.tank + " l";
   $("plan-reserve-out").textContent = planner.reserve === 0 ? "apurar hasta casi vacío"
     : planner.reserve + " % (" + fmt(c.tank * planner.reserve / 100, 2) + " l de reserva)";
@@ -167,7 +175,7 @@ function runPlanner() {
   out.innerHTML = '<div class="loading"><span class="spin"></span>Calculando la ruta y las paradas…</div>';
   var c = car(), o = state.origin, d = state.destination;
   var only24 = $("plan-24h").checked;
-  var maxDetour = Math.min(Math.max(Number($("plan-detour").value) || 0, 0), 300);
+  var maxDetour = planner.detour;
   fetchRouteGeometry(o, d).then(function (route) {
     var cands = [];
     state.stations.forEach(function (s) {
@@ -242,10 +250,14 @@ function renderPlan(plan, route) {
     var why = st.buy >= (c.tank - c.tank * planner.reserve / 100) - st.arriveL - 0.6
       ? "llena aquí, es de las baratas del tramo"
       : "echa solo esto: más adelante hay más barata";
+    var pump = st.cand.s[c.fuel];
+    var discNote = pump && Math.abs(st.cand.eff - pump) > 0.0005
+      ? " (con " + (st.cand.eff < pump ? "descuento" : "recargo") + "; sin él " + fmt(pump, 3) + " €/l)"
+      : "";
     return '<div class="plan-stop"><b>Parada ' + (i + 1) + " · km " + fmt(st.cand.km, 0) + " · " +
       esc(titleCase(st.cand.s.rotulo)) + "</b> (" + esc(titleCase(st.cand.s.municipio)) + ")<br>" +
       "Llegas con " + fmt(st.arriveL, 2) + " l · echa <b>" + fmt(st.buy, 2) + " l</b> a " +
-      fmt(st.cand.eff, 3) + " €/l = <b>" + fmt(st.buy * st.cand.eff, 2) + " €</b> · sales con " +
+      fmt(st.cand.eff, 3) + " €/l" + discNote + " = <b>" + fmt(st.buy * st.cand.eff, 2) + " €</b> · sales con " +
       fmt(st.leaveL, 2) + " l<br><small>" + why + " · desvío " + fmt(st.cand.detourKm, 2) + " km</small></div>";
   }).join("");
   var waypoints = plan.stops.filter(function (st) { return !st.unreachable; })
@@ -347,27 +359,36 @@ function drawHistory(data) {
     '<text x="' + L + '" y="' + (H - 6) + '" class="axis">' + dateLabel(start) + "</text>" +
     '<text x="' + (W - R - 44) + '" y="' + (H - 6) + '" class="axis">hoy</text>' +
     "</svg>" +
-    '<p class="hint">Cada punto es un cambio de precio comunicado al Ministerio. Si la línea está plana, es que no ha cambiado.</p>';
+    '<p class="hint">Muestra el precio de surtidor, sin descuentos. Cada punto es un cambio de precio comunicado al Ministerio. Si la línea está plana, es que no ha cambiado.</p>';
 }
 
 export function initPlanner() {
   if (!$("plan-gauge")) return;
   try {
     var savedDetour = localStorage.getItem("planDetourKm");
-    if (savedDetour !== null && isFinite(Number(savedDetour))) $("plan-detour").value = Math.min(Math.max(Number(savedDetour), 0), 300);
+    if (savedDetour !== null) planner.detour = sanear("desvio", savedDetour, 3);
   } catch (e) {}
-  $("plan-detour").addEventListener("input", function (e) {
-    try { localStorage.setItem("planDetourKm", e.target.value); } catch (err) {}
+  $("plan-detour").value = planner.detour;
+  campoNumerico($("plan-detour"), {
+    campo: "desvio",
+    actual: function () { return planner.detour; },
+    alValidar: function (v) {
+      planner.detour = v;
+      try { localStorage.setItem("planDetourKm", String(v)); } catch (err) {}
+    }
+  });
+  planLitresField = campoNumerico($("plan-litres"), {
+    campo: "litros",
+    limites: function () { return { min: 0, max: car().tank }; },
+    actual: function () { return Math.round((car().tank * planner.gauge / 100) * 10) / 10; },
+    alValidar: function (v) {
+      planner.gauge = Math.max(0, Math.min(100, Math.round(v / car().tank * 100)));
+      syncPlanner();
+    }
   });
   syncPlanner();
   $("plan-gauge").addEventListener("input", function (e) {
     planner.gauge = Number(e.target.value); syncPlanner();
-  });
-  $("plan-litres").addEventListener("input", function (e) {
-    var v = parseFloat(e.target.value);
-    if (!isFinite(v)) return;
-    planner.gauge = Math.max(0, Math.min(100, Math.round(v / car().tank * 100)));
-    syncPlanner();
   });
   Array.prototype.forEach.call(document.querySelectorAll("[data-reserve]"), function (b) {
     b.addEventListener("click", function () {

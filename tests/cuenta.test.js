@@ -195,3 +195,24 @@ test("i18n traduce al inglés los textos nuevos de contador, login y descuentos 
   assert.match(translateText(" · con descuento de 10 cént/l"), /10 cents\/l discount/i);
   assert.match(translateText(" · con descuento del 8 %"), /8\s*% discount/i);
 });
+
+import { descuentoRepostaje, indiceInicial } from "../src/cuenta.js";
+
+test("descuentoRepostaje sigue solo los descuentos activos", () => {
+  assert.equal(descuentoRepostaje(null), "none:0");
+  assert.equal(descuentoRepostaje({ on: false, type: "cents", value: 10 }), "none:0");
+  assert.equal(descuentoRepostaje({ on: true, type: "cents", value: 10 }), "cents:10");
+  assert.equal(descuentoRepostaje({ on: true, type: "percent", value: 8 }), "percent:8");
+  assert.equal(descuentoRepostaje({ on: true, type: "cents", value: 0 }), "none:0");
+  // un recargo (negativo) no es una oferta y el contador no lo admite
+  assert.equal(descuentoRepostaje({ on: true, type: "cents", value: -2 }), "none:0");
+  assert.equal(descuentoRepostaje({ on: true, type: "cents", value: 60 }), "none:0");
+});
+
+test("indiceInicial: sin coche guardado se usa el coche medio diésel", () => {
+  const cars = [{ cuenta: true }, { custom: true }, { medio: "diesel" }, { medio: "gasolina" }];
+  assert.equal(indiceInicial(cars, 0, { guardado: false }), 2);
+  assert.equal(indiceInicial(cars, 0, { guardado: true }), 0);
+  assert.equal(indiceInicial(cars, 3, { guardado: true }), 3);
+  assert.equal(indiceInicial([{ cuenta: true }], 0, { guardado: false }), 0);
+});

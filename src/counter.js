@@ -1,5 +1,5 @@
-import { $, car, esc, fmt, titleCase } from "./app.js";
-import { cocheContador, normalizarUsuario, textoDescuentoRepostaje } from "./cuenta.js";
+import { $, car, discountFor, esc, fmt, titleCase } from "./app.js";
+import { cocheContador, descuentoRepostaje, normalizarUsuario, textoDescuentoRepostaje } from "./cuenta.js";
 import { goView } from "./tabs.js";
 
 function emitSessionChange() {
@@ -277,13 +277,24 @@ export function initCounter() {
   updateSessionButton();
   refPreview();
 }
+// El desplegable trae las ofertas habituales; si el usuario tiene otro valor
+// activo se añade como opción propia.
+function elegirOferta(valor) {
+  var sel = $("ref-discount");
+  var propia = sel.querySelector("option[data-propia]");
+  if (propia) propia.remove();
+  if (![].some.call(sel.options, function (o) { return o.value === valor; })) {
+    var parts = valor.split(":");
+    var opt = new Option(parts[0] === "percent" ? "Tu descuento: " + parts[1] + " %" : "Tu descuento: " + parts[1] + " cént/l", valor);
+    opt.setAttribute("data-propia", "");
+    sel.add(opt);
+  }
+  sel.value = valor;
+}
 export function prefillRefuel(cand) {
   $("ref-station").value = titleCase(cand.s.rotulo) + " · " + titleCase(cand.s.direccion || "");
   $("ref-price").value = cand.pump.toFixed(3);
-  var rotulo = (cand.s.rotulo || "").toUpperCase();
-  if (/REPSOL|CAMPSA|PETRONOR/.test(rotulo)) $("ref-discount").value = "cents:10";
-  else if (/CARREFOUR/.test(rotulo)) $("ref-discount").value = "percent:8";
-  else $("ref-discount").value = "none:0";
+  elegirOferta(descuentoRepostaje(discountFor(cand.s.rotulo)));
   var wanted = cocheContador({ cocheWeb: car(), cochesApi: counter.cars, usuario: counter.user });
   if (wanted && [].some.call($("ref-car").options, function (o) { return o.value === wanted; })) {
     $("ref-car").value = wanted;

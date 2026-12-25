@@ -82,3 +82,18 @@ export function textoDescuentoRepostaje(r) {
   if (type === "percent") return "con descuento del " + num + " %";
   return "sin descuento";
 }
+
+// Oferta preseleccionada al registrar un repostaje: solo un descuento activo y
+// dentro de lo que admite el contador (0..50).
+export function descuentoRepostaje(d) {
+  const value = Number(d && d.value);
+  if (!d || !d.on || !(value > 0 && value <= 50) || (d.type !== "cents" && d.type !== "percent")) return "none:0";
+  return d.type + ":" + value;
+}
+
+// Quien no tiene coche guardado ve el coche medio, no un coche de cuenta.
+export function indiceInicial(cars, carIdx, { guardado = false } = {}) {
+  if (guardado) return carIdx;
+  const medio = cars.findIndex((c) => c && c.medio === "diesel");
+  return medio >= 0 ? medio : carIdx;
+}
