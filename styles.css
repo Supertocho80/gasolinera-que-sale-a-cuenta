@@ -1126,10 +1126,65 @@ label.fld span {
 }
 
 .preset.reset {
-  border-color: var(--line);
+  border-color: var(--line-strong);
   background: var(--chip);
-  color: var(--muted);
+  color: var(--ink);
   font-size: 0.84rem;
+}
+
+.preset:disabled {
+  border-style: dashed;
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.campo-error {
+  flex-basis: 100%;
+  margin: 4px 0 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--danger);
+  line-height: 1.35;
+}
+
+input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.car-edit-actions {
+  margin-top: 10px;
+}
+
+.car-notice {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.filter-chip {
+  margin: 0 0 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  min-height: 40px;
+  border: 1px solid var(--accent);
+  background: var(--chip);
+  color: var(--ink);
+  border-radius: 999px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  max-width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.filter-chip[hidden] {
+  display: none;
+}
+
+.filter-empty-clear {
+  margin-left: 8px;
 }
 
 input[type="range"] {
@@ -1275,6 +1330,8 @@ details.panel summary {
   min-height: 44px;
   padding: 4px 0;
   cursor: pointer;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .disc .lbl small {
@@ -1282,6 +1339,27 @@ details.panel summary {
   color: var(--muted);
   font-size: 0.78rem;
   padding-bottom: 4px;
+  overflow-wrap: anywhere;
+}
+
+.disc-legend {
+  margin: 0 0 8px;
+}
+
+.disc-others {
+  margin-top: 8px;
+  border-top: 1px solid var(--line);
+  padding-top: 4px;
+}
+
+.disc-others summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.86rem;
+  color: var(--muted);
+  padding: 12px 0;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 .disc .disc-val {
@@ -1917,10 +1995,20 @@ details.panel summary {
 
 .pump {
   color: var(--muted);
-  text-decoration: line-through;
   font-size: 0.78rem;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.pump s {
+  text-decoration: line-through;
+}
+
+.price-disc-lbl {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted);
+  line-height: 1.2;
 }
 
 .price {
@@ -2535,7 +2623,7 @@ footer a {
   .refresh:hover,
   .map-btn:hover,
   .nav-opt:hover,
-  .preset:hover,
+  .preset:hover:not(:disabled),
   .car:hover,
   .map-toggle:hover {
     border-color: var(--line-strong);
