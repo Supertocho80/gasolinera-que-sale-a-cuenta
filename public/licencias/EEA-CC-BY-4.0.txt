@@ -1,0 +1,12 @@
+Source: European Environment Agency (EEA) — Monitoring of CO2 emissions from passenger cars (Regulation (EU) 2019/631).
+Zenodo extract (DE, FR, IT, ES, PT, 2018-2022): https://doi.org/10.5281/zenodo.11476092
+
+Licence: Creative Commons Attribution 4.0 International (CC BY 4.0)
+URL: https://creativecommons.org/licenses/by/4.0/
+
+Changes made to the original dataset:
+- Filtered to registration years 2019-2022.
+- Filtered to conventional (Fuel_mode M) and non-plug-in hybrid (Fuel_mode H) petrol and diesel passenger cars; excluded electric, plug-in hybrid (Fuel_mode P), LPG, bi-fuel, flex-fuel, and out-of-range records (CO2_wltp outside 60-450 g/km, Engine_cm3 outside 500-8000 cm3, Power_KW outside 30-600 kW).
+- Mapped manufacturer brands and commercial model names to the canonical catalogue of brands and models, keeping only brand-model-year combinations not already covered by public/datos/coches.json.
+- Aggregated individual registrations by brand, model, year, fuel type, hybrid flag, commercial designation (where applicable), displacement, and power (merging power values within 2 cv and requiring at least 30 registrations per variant-year).
+- Derived combined (mixed) fuel consumption (l/100 km) from the median WLTP CO2 emissions using stoichiometric conversion factors (CO2_wltp / 22.7 for petrol, CO2_wltp / 26.2 for diesel, rounded to 1 decimal place), and merged consecutive years with identical values into [desde, hasta] ranges.
