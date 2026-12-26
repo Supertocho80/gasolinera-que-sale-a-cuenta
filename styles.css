@@ -2434,8 +2434,24 @@ details.panel summary {
 .counter-actions {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
-  gap: 8px;
+  gap: 10px;
   margin-top: 14px;
+}
+
+.counter-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.counter-period-seg {
+  flex: 1 1 240px;
+  gap: 8px;
+}
+
+.counter-toolbar #counter-logout {
+  flex: 0 0 auto;
 }
 
 .counter-card {
@@ -2483,7 +2499,12 @@ details.panel summary {
 }
 
 .history-item button {
-  margin-left: 10px;
+  width: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 10px 0 0;
+  padding: 8px 16px;
 }
 
 #planner-panel h2,
