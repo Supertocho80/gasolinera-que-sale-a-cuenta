@@ -396,3 +396,90 @@
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
+
+/* 7. Selección fija en ROJO (listado y mapa, claro y oscuro OLED) */
+:root {
+  --selected-red: #dc2626;
+  --selected-bg: rgba(220, 38, 38, 0.09);
+  --selected-ring: rgba(220, 38, 38, 0.35);
+}
+
+:root[data-theme="dark"] {
+  --selected-red: #ef4444;
+  --selected-bg: rgba(239, 68, 68, 0.16);
+  --selected-ring: rgba(239, 68, 68, 0.45);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --selected-red: #ef4444;
+    --selected-bg: rgba(239, 68, 68, 0.16);
+    --selected-ring: rgba(239, 68, 68, 0.45);
+  }
+}
+
+.station.is-selected,
+.station.winner.is-selected,
+.station.is-selected.is-hover,
+.station.is-selected.is-focused {
+  background: var(--selected-bg);
+  box-shadow: inset 4px 0 0 var(--selected-red);
+}
+
+.station.is-selected .rank {
+  color: var(--selected-red);
+}
+
+.map-pin.is-selected .map-pin-head,
+.map-pin--top.is-selected .map-pin-head,
+.map-pin--secondary.is-selected .map-pin-head,
+.map-pin.is-winner.is-selected .map-pin-head {
+  background: #dc2626;
+  color: #ffffff;
+  border-color: #fbf9f3;
+  transform: scale(1.2);
+  box-shadow: 0 0 0 3px var(--selected-ring);
+}
+
+.map-pin.is-selected .map-pin-head::after,
+.map-pin--top.is-selected .map-pin-head::after,
+.map-pin.is-winner.is-selected .map-pin-head::after {
+  border-top-color: #dc2626;
+}
+
+:root[data-theme="dark"] .map-pin.is-selected .map-pin-head,
+:root[data-theme="dark"] .map-pin--top:not(.is-winner).is-selected .map-pin-head {
+  background: #ef4444;
+  color: #ffffff;
+  border-color: #ffffff;
+}
+
+:root[data-theme="dark"] .map-pin.is-selected .map-pin-head::after,
+:root[data-theme="dark"] .map-pin--top:not(.is-winner).is-selected .map-pin-head::after {
+  border-top-color: #ef4444;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .map-pin.is-selected .map-pin-head,
+  :root:not([data-theme="light"]) .map-pin--top:not(.is-winner).is-selected .map-pin-head {
+    background: #ef4444;
+    color: #ffffff;
+    border-color: #ffffff;
+  }
+  :root:not([data-theme="light"]) .map-pin.is-selected .map-pin-head::after,
+  :root:not([data-theme="light"]) .map-pin--top:not(.is-winner).is-selected .map-pin-head::after {
+    border-top-color: #ef4444;
+  }
+}
+
+.map-pin.is-selected .map-pin-badge {
+  border-color: var(--selected-red);
+  color: var(--selected-red);
+}
+
+/* 8. Botones Google Maps y Waze a ancho completo en escritorio */
+@media (min-width: 1000px) {
+  .nav-options .nav-opt--wide {
+    grid-column: 1 / -1;
+  }
+}

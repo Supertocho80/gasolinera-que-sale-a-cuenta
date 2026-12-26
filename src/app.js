@@ -20,6 +20,7 @@ import { decidirInicio, puedeLocalizarSolo } from "./permiso-ubicacion.js";
 import { initPlanner, openHistory, syncPlannerSummary } from "./planner.js";
 import { textoCuandoPrecios } from "./precios-texto.js";
 import { enlaceReferencia } from "./ref-link.js";
+import { claveGasolinera, puntosRutaDetalle, urlGoogleMaps } from "./seleccion.js";
 import { initSelectorCoche } from "./selector-coche.js";
 import { leerSesion } from "./sesion.js";
 import { actualizarSesion, conectarSesionPlanificador, restaurarOrigenYDestino, restaurarPlanificador } from "./sesion-ui.js";
@@ -56,7 +57,7 @@ export var state = {
   destination: null,
   stations: null, pricesFecha: "", pricesSource: "", refreshing: false, lastRefreshTry: 0,
   lastList: [], lastDirect: null, routeLine: null, routeLineEstimated: false, seq: 0,
-  stationFilter: "", showOtherFuel: false
+  stationFilter: "", showOtherFuel: false, selectedKey: ""
 };
 var LAST_ORIGIN_KEY = "gasolinera_last_origin_v1";
 var GEO_ASKED_KEY = "gasolinera_geo_preguntado_v1";
@@ -834,10 +835,7 @@ function compute() {
 }
 
 function mapsUrl(cand) {
-  var o = state.origin, dest = state.destination, s = cand.s;
-  var fin = dest ? dest.lat + "," + dest.lon : o.lat + "," + o.lon;
-  return "https://www.google.com/maps/dir/?api=1&origin=" + o.lat + "," + o.lon +
-    "&destination=" + fin + "&waypoints=" + s.lat + "," + s.lon + "&travelmode=driving";
+  return urlGoogleMaps(state.origin, cand && cand.s, state.destination);
 }
 
 function routeDisplayMetrics(cand, direct) {
@@ -973,11 +971,10 @@ function renderFeaturedAnswer(kind, payload) {
     '<button type="button" class="go answer-go" id="answer-go" aria-expanded="false" aria-controls="answer-nav">Cómo llegar</button>' +
     "</div>" +
     '<div class="nav-options answer-nav" id="answer-nav" hidden>' +
-    '<a class="nav-opt" href="' + mapsUrl(cand) + '" target="_blank" rel="noopener">Google Maps</a>' +
-    '<a class="nav-opt" href="https://waze.com/ul?ll=' + s.lat + "," + s.lon + '&navigate=yes" target="_blank" rel="noopener">Waze</a>' +
+    '<a class="nav-opt nav-opt--wide" href="' + mapsUrl(cand) + '" target="_blank" rel="noopener">Google Maps</a>' +
+    '<a class="nav-opt nav-opt--wide" href="https://waze.com/ul?ll=' + s.lat + "," + s.lon + '&navigate=yes" target="_blank" rel="noopener">Waze</a>' +
     '<button type="button" class="nav-opt" data-copy="0">Copiar coordenadas</button>' +
     '<button type="button" class="nav-opt" data-register="0">' + etiquetaRegistrar(haySesion()) + "</button>" +
-    '<span class="coords">' + s.lat + ", " + s.lon + "</span>" +
     "</div>" +
     "</div>";
 }
@@ -1199,7 +1196,8 @@ function render(list, nearest, direct) {
         '<span class="st-col-lbl">' + esc(col.etiqueta) + "</span>" +
         '<span class="st-col-val">' + esc(col.valor) + "</span></span>";
     }).join("") + "</span>";
-    return '<article class="station' + (winner ? " winner" : "") + '" data-idx="' + i + '" tabindex="-1">' +
+    var isSelected = !!state.selectedKey && claveGasolinera(s) === state.selectedKey;
+    return '<article class="station' + (winner ? " winner" : "") + (isSelected ? " is-selected" : "") + '" data-idx="' + i + '"' + (isSelected ? ' aria-current="true"' : "") + ' tabindex="-1">' +
       '<button type="button" class="st-row-btn" data-toggle-station="' + i + '" aria-expanded="false" aria-controls="st-detail-' + i + '">' +
       '<span class="rank">' + (i + 1) + "</span>" +
       '<span class="st-main"><span class="st-name">' + esc(titleCase(s.rotulo)) + "</span>" +
@@ -1223,11 +1221,10 @@ function render(list, nearest, direct) {
       '<button type="button" class="go" data-go="' + i + '" aria-expanded="false">¿Quieres ir?</button>' +
       "</div>" +
       '<div class="nav-options" hidden>' +
-      '<a class="nav-opt" href="' + mapsUrl(cand) + '" target="_blank" rel="noopener">Google Maps</a>' +
-      '<a class="nav-opt" href="https://waze.com/ul?ll=' + s.lat + "," + s.lon + '&navigate=yes" target="_blank" rel="noopener">Waze</a>' +
+      '<a class="nav-opt nav-opt--wide" href="' + mapsUrl(cand) + '" target="_blank" rel="noopener">Google Maps</a>' +
+      '<a class="nav-opt nav-opt--wide" href="https://waze.com/ul?ll=' + s.lat + "," + s.lon + '&navigate=yes" target="_blank" rel="noopener">Waze</a>' +
       '<button type="button" class="nav-opt" data-copy="' + i + '">Copiar coordenadas</button>' +
       '<button type="button" class="nav-opt" data-register="' + i + '">' + etiquetaRegistrar(haySesion()) + "</button>" +
-      '<span class="coords">' + s.lat + ", " + s.lon + "</span>" +
       "</div>" +
       '<div class="mapwrap" hidden><div class="route-map"></div>' +
       '<div class="map-legend">' +
@@ -1279,9 +1276,9 @@ function toggleRouteMap(btn) {
   if (box._loading) return;
   box._loading = true;
   box.innerHTML = '<div class="loading"><span class="spin"></span>Cargando la ruta…</div>';
-  var o = state.origin, dest = state.destination, final = dest || o;
+  var o = state.origin, dest = state.destination;
   loadLeaflet().then(function (L) {
-    return routeSegments([o, cand.s, final]).then(function (segments) {
+    return routeSegments(puntosRutaDetalle(o, cand.s, dest)).then(function (segments) {
       box._loading = false;
       if (box._map) return;
       box.innerHTML = "";
@@ -1395,6 +1392,43 @@ function layoutOverviewPinsAndBadges() {
   layoutOverviewBadges();
 }
 
+function syncSelectedStation() {
+  var key = state.selectedKey;
+  var results = $("results");
+  if (results) {
+    Array.prototype.forEach.call(results.querySelectorAll(".station[data-idx]"), function (el) {
+      var idx = Number(el.getAttribute("data-idx"));
+      var cand = state.lastList[idx];
+      var match = !!key && !!cand && claveGasolinera(cand.s) === key;
+      el.classList.toggle("is-selected", match);
+      if (match) el.setAttribute("aria-current", "true");
+      else el.removeAttribute("aria-current");
+    });
+  }
+  Object.keys(overviewPinMarkers).forEach(function (k) {
+    var idx = Number(k);
+    var marker = overviewPinMarkers[k];
+    var cand = state.lastList[idx];
+    var match = !!key && !!cand && claveGasolinera(cand.s) === key;
+    var el = marker && marker.getElement ? marker.getElement() : null;
+    var btn = el ? el.querySelector(".map-pin") : null;
+    if (btn) btn.classList.toggle("is-selected", match);
+    if (marker && typeof marker.setZIndexOffset === "function") {
+      if (match) marker.setZIndexOffset(6000);
+      else if (!btn || !btn.classList.contains("is-hover")) marker.setZIndexOffset(marker._baseZ || 0);
+    }
+  });
+}
+
+function selectStation(idx) {
+  var cand = state.lastList[idx];
+  if (!cand || !cand.s) return;
+  var key = claveGasolinera(cand.s);
+  if (!key) return;
+  state.selectedKey = key;
+  syncSelectedStation();
+}
+
 function setHoverSync(idx, active, fromMap) {
   if (!isFinite(idx)) return;
   var marker = overviewPinMarkers[idx];
@@ -1403,7 +1437,8 @@ function setHoverSync(idx, active, fromMap) {
     var btn = el ? el.querySelector(".map-pin") : null;
     if (btn) btn.classList.toggle("is-hover", !!active);
     if (typeof marker.setZIndexOffset === "function") {
-      marker.setZIndexOffset(active ? 5000 : (marker._baseZ || 0));
+      var isSel = !!(btn && btn.classList.contains("is-selected"));
+      marker.setZIndexOffset(isSel ? 6000 : (active ? 5000 : (marker._baseZ || 0)));
     }
   }
   if (fromMap) {
@@ -1535,6 +1570,7 @@ function setStationOpen(card, open) {
 }
 
 function focusStationCard(idx) {
+  selectStation(idx);
   var results = $("results");
   if (!results) return;
   var card = results.querySelector('.station[data-idx="' + idx + '"]');
@@ -1642,9 +1678,11 @@ function renderOverviewMap(L) {
     ];
     if (badgeText) labelParts.push(trText(badgeText));
     var ariaLbl = labelParts.join(" · ");
+    var isSelected = !!state.selectedKey && claveGasolinera(s) === state.selectedKey;
     var pinCls = "map-pin" +
       (isTop ? " map-pin--top" : " map-pin--secondary") +
       (rankNum === 1 ? " is-winner" : "") +
+      (isSelected ? " is-selected" : "") +
       (showBadge ? " has-badge" : "");
     var pinHtml =
       '<button type="button" tabindex="-1" class="' + pinCls + '" data-pin-idx="' + idx +
@@ -1653,7 +1691,8 @@ function renderOverviewMap(L) {
       '<span class="map-pin-head">' + rankNum + "</span>" +
       (showBadge ? '<span class="' + badgeCls + '" aria-hidden="true">' + esc(trText(badgeText)) + "</span>" : "") +
       "</button>";
-    var zIndex = isTop ? (2500 - pos * 100) : (100 + Math.max(0, state.lastList.length - idx));
+    var baseZ = isTop ? (2500 - pos * 100) : (100 + Math.max(0, state.lastList.length - idx));
+    var zIndex = isSelected ? 6000 : baseZ;
     var marker = L.marker([s.lat, s.lon], {
       icon: L.divIcon({
         className: "map-pin-wrap",
@@ -1664,7 +1703,7 @@ function renderOverviewMap(L) {
       keyboard: false,
       zIndexOffset: zIndex
     }).addTo(overviewLayer);
-    marker._baseZ = zIndex;
+    marker._baseZ = baseZ;
     overviewPinMarkers[idx] = marker;
     overviewPinItems.push({ marker: marker, idx: idx, lat: s.lat, lon: s.lon });
     marker.bindTooltip(esc(titleCase(s.rotulo)) + " · " + esc(fmt(cand.eff, 3) + " €/l"), {
@@ -2656,6 +2695,7 @@ export function init() {
     if (toggleBtn) {
       var card = toggleBtn.closest(".station");
       var detail = card && card.querySelector(".st-detail");
+      selectStation(Number(toggleBtn.getAttribute("data-toggle-station")));
       if (card && detail) setStationOpen(card, detail.hidden);
       return;
     }
@@ -2915,6 +2955,11 @@ export function init() {
       setHoverSync(Number(pin.getAttribute("data-pin-idx")), false, true);
     });
     mapEl.addEventListener("click", function (e) {
+      var pin = e.target && e.target.closest ? e.target.closest("[data-pin-idx]") : null;
+      if (pin) {
+        selectStation(Number(pin.getAttribute("data-pin-idx")));
+        return;
+      }
       var popupBtn = e.target && e.target.closest ? e.target.closest("[data-popup-idx]") : null;
       if (!popupBtn) return;
       var idx = Number(popupBtn.getAttribute("data-popup-idx"));
