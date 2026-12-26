@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Gasolinera que sale a cuenta</string>
+    <string name="launcher_name">Gasolinera</string>
+    <string name="asset_statements" translatable="false">
+        [{
+            \"relation\": [\"delegate_permission/common.handle_all_urls\"],
+            \"target\": {
+                \"namespace\": \"web\",
+                \"site\": \"https://gasolinera.foo.ng\"
+            }
+        }]
+    </string>
+</resources>

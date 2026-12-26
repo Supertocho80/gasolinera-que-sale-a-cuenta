@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "ng.foo.gasolinera",
+      "sha256_cert_fingerprints": [
+        "93:81:3B:C4:82:5E:83:1E:CD:4A:2A:1F:C1:4B:27:74:10:27:21:B7:91:77:8A:CB:5A:98:80:C6:9D:FC:FC:8B"
+      ]
+    }
+  }
+]

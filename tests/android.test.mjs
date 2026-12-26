@@ -1,0 +1,72 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+function readRepoFile(relativePath) {
+  return readFileSync(resolve(ROOT, relativePath), 'utf8');
+}
+
+test('assetlinks.json es válido, coincide con applicationId y tiene huella SHA-256 de 32 bytes', () => {
+  const assetlinks = JSON.parse(readRepoFile('public/.well-known/assetlinks.json'));
+  assert.ok(Array.isArray(assetlinks) && assetlinks.length > 0, 'assetlinks.json debe ser un array no vacío');
+
+  const gradle = readRepoFile('android/app/build.gradle');
+  const appIdMatch = gradle.match(/applicationId\s+["']([^"']+)["']/);
+  assert.ok(appIdMatch, 'No se encontró applicationId en android/app/build.gradle');
+  const applicationId = appIdMatch[1];
+
+  const entry = assetlinks.find((item) => item?.target?.namespace === 'android_app');
+  assert.ok(entry, 'Falta una entrada con namespace android_app');
+  assert.ok(
+    Array.isArray(entry.relation) &&
+      entry.relation.includes('delegate_permission/common.handle_all_urls'),
+    'Falta la relación delegate_permission/common.handle_all_urls'
+  );
+  assert.equal(entry.target.package_name, applicationId);
+
+  const fingerprints = entry.target.sha256_cert_fingerprints;
+  assert.ok(
+    Array.isArray(fingerprints) && fingerprints.length > 0,
+    'sha256_cert_fingerprints debe contener al menos una huella'
+  );
+
+  for (const fp of fingerprints) {
+    assert.match(
+      fp,
+      /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/i,
+      `La huella SHA-256 debe tener exactamente 32 bytes en hexadecimal: ${fp}`
+    );
+  }
+});
+
+test('el workflow de Pages incluye include-hidden-files: true en upload-pages-artifact', () => {
+  const workflow = readRepoFile('.github/workflows/desplegar-pages.yml');
+  const uploadStepMatch = workflow.match(
+    /^([ \t]*)-\s+uses:\s+actions\/upload-pages-artifact@[^\n]+(?:\n(?:\1[ \t]+.*|\s*))*$/m
+  );
+  assert.ok(uploadStepMatch, 'No se encontró el paso actions/upload-pages-artifact');
+  assert.match(
+    uploadStepMatch[0],
+    /^\s+include-hidden-files:\s*true\s*$/m,
+    'El paso actions/upload-pages-artifact debe definir include-hidden-files: true'
+  );
+});
+
+test('DEFAULT_URL del AndroidManifest usa el host del fichero CNAME', () => {
+  const cnameHost = readRepoFile('CNAME').trim();
+  assert.ok(cnameHost.length > 0, 'CNAME no debe estar vacío');
+
+  const manifest = readRepoFile('android/app/src/main/AndroidManifest.xml');
+  const defaultUrlMatch = manifest.match(
+    /<meta-data\s+[^>]*android:name="android\.support\.customtabs\.trusted\.DEFAULT_URL"[^>]*android:value="([^"]+)"/
+  );
+  assert.ok(defaultUrlMatch, 'No se encontró DEFAULT_URL en AndroidManifest.xml');
+
+  const url = new URL(defaultUrlMatch[1]);
+  assert.equal(url.protocol, 'https:');
+  assert.equal(url.host, cnameHost);
+});
