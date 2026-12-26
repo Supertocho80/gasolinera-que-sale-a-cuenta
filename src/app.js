@@ -4,7 +4,7 @@ import { campoNumerico } from "./campo-numerico.js";
 import { convertirCantidad, topeCantidad } from "./cantidad.js";
 import { COCHES_MEDIOS, esPrimeraVisita, prepararCoches } from "./coche-medio.js";
 import { crearOSeleccionar } from "./coches.js";
-import { collectWithinDetour, distanceToRouteKm, fijarNetoEquivalente, findNearestWithinDetour, polylineFromSteps, radiusLabel, routeNotice } from "./corridor.js";
+import { collectWithinDetour, distanceToRouteKm, elegirReferenciaOrigen, haversineKm, polylineFromSteps, prepararRankingConReferencia, radiusLabel, resumenComparadas, routeNotice } from "./corridor.js";
 import { initCounter, prefillRefuel, sincronizarCochesPerfil } from "./counter.js";
 import { PRESETS_CUENTA, cocheVisible, etiquetaRegistrar, haySesion, indiceInicial, indiceTrasBorrar, migrarCochesCuenta } from "./cuenta.js";
 import { numero } from "./formato.js";
@@ -363,12 +363,6 @@ function syncOtherFuelVisibility() {
   if (!results) return;
   results.classList.toggle("show-other", !!state.showOtherFuel);
 }
-function haversineKm(aLat, aLon, bLat, bLon) {
-  var R = 6371, p1 = aLat * Math.PI / 180, p2 = bLat * Math.PI / 180;
-  var dp = (bLat - aLat) * Math.PI / 180, dl = (bLon - aLon) * Math.PI / 180;
-  var h = Math.sin(dp / 2) * Math.sin(dp / 2) + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) * Math.sin(dl / 2);
-  return 2 * R * Math.asin(Math.sqrt(h));
-}
 var discountCache = crearCacheDescuento();
 var filteredStationsCache = crearCacheFiltrado();
 
@@ -662,6 +656,8 @@ function compute() {
     if (computeAbort === ctl) computeAbort = null;
     setRecalculando(false);
     $("status").textContent = "";
+    var refNoteEmpty = $("ref-origin-note");
+    if (refNoteEmpty) refNoteEmpty.hidden = true;
     var noAmountMsg = "Escribe cuánto echas en euros o litros para ver el ranking.";
     $("results").innerHTML = '<div class="empty">' + noAmountMsg + "</div>";
     renderFeaturedAnswer("empty", noAmountMsg);
@@ -679,6 +675,8 @@ function compute() {
     if (computeAbort === ctl) computeAbort = null;
     setRecalculando(false);
     $("status").textContent = "";
+    var refNote = $("ref-origin-note");
+    if (refNote) refNote.hidden = true;
     if (dest) setRouteNotice(routeNotice(lineFailed, anyEstimated, capped));
     var fuelLbl = c.fuel === "diesel" ? "diésel" : "gasolina 95";
     var noCandsMsg = dest
@@ -761,28 +759,49 @@ function compute() {
           : haversineKm(o.lat, o.lon, s.lat, s.lon);
       }
     });
-    var cands = [];
-    for (var fi = 0; fi < filtered.length; fi++) {
-      var it = filtered[fi];
-      var s = it.s;
-      var pump = it.pump;
+    function buildCand(s, pump, reach, straightExtra) {
       var disc = discountFor(s.rotulo);
       var eff = pump;
       if (disc && disc.on && disc.value) {
         eff = disc.type === "percent" ? pump * (1 - disc.value / 100) : pump - disc.value / 100;
       }
       eff = Math.max(0.01, eff);
+      var tripEst = straightExtra * 1.25 * c.mixed / 100 + 0.5;
+      return { s: s, pump: pump, eff: eff, disc: disc, reach: reach, straightExtra: straightExtra, tripEst: tripEst, score: 0 };
+    }
+    var cands = [];
+    for (var fi = 0; fi < filtered.length; fi++) {
+      var it = filtered[fi];
+      var s = it.s;
       var reach = it.reach;
       var straightExtra = dest ? 2 * reach : 2 * haversineKm(o.lat, o.lon, s.lat, s.lon);
-      var tripEst = straightExtra * 1.25 * c.mixed / 100 + 0.5;
-      cands.push({ s: s, pump: pump, eff: eff, disc: disc, reach: reach, straightExtra: straightExtra, tripEst: tripEst, score: 0 });
+      cands.push(buildCand(s, it.pump, reach, straightExtra));
     }
     if (!cands.length) {
       showEmpty();
       return;
     }
-    var byReach = cands.slice().sort(function (a, b) { return a.reach - b.reach; });
-    var nearest = byReach[0];
+    var refOrigin = elegirReferenciaOrigen(state.stations, o, c.fuel);
+    var nearest = null;
+    var refInCands = false;
+    if (refOrigin) {
+      for (var ri = 0; ri < cands.length; ri++) {
+        if (cands[ri].s === refOrigin.s) {
+          nearest = cands[ri];
+          refInCands = true;
+          break;
+        }
+      }
+      if (!nearest) {
+        var refStraightExtra = dest
+          ? Math.max(0, refOrigin.distKm + haversineKm(refOrigin.s.lat, refOrigin.s.lon, dest.lat, dest.lon) - haversineKm(o.lat, o.lon, dest.lat, dest.lon))
+          : 2 * refOrigin.distKm;
+        nearest = buildCand(refOrigin.s, refOrigin.pump, refOrigin.distKm, refStraightExtra);
+      }
+    } else {
+      nearest = cands.slice().sort(function (a, b) { return a.reach - b.reach; })[0];
+      refInCands = true;
+    }
     cands.forEach(function (cand) {
       if (state.mode === "euros") {
         var repEst = repostaje(state.amount, cand.eff, c.tank);
@@ -819,9 +838,16 @@ function compute() {
 
       var doneP, pool = [];
       if (dest) {
-        pool = [nearest].concat(cands.filter(function (x) { return x !== nearest; }));
-        var wantCount = cands.indexOf(nearest) < 34 ? 34 : 35;
-        evalTotal = Math.min(pool.length, wantCount);
+        var wantCount;
+        if (refInCands) {
+          pool = [nearest].concat(cands.filter(function (x) { return x !== nearest; }));
+          wantCount = cands.indexOf(nearest) < 34 ? 34 : 35;
+          evalTotal = Math.min(pool.length, wantCount);
+        } else {
+          pool = cands;
+          wantCount = 34;
+          evalTotal = Math.min(pool.length, wantCount) + 1;
+        }
         setRecalculando(true, 0, evalTotal);
         doneP = collectWithinDetour(pool, evaluateCand, {
           maxKm: state.radiusKm,
@@ -845,25 +871,24 @@ function compute() {
           showEmpty();
           return;
         }
-        var refP = (dest && done.indexOf(nearest) < 0)
-          ? findNearestWithinDetour(byReach, evaluateCand, { maxKm: state.radiusKm, signal: signal })
+        var refP = (dest && nearest && !nearest.mix)
+          ? evaluateCand(nearest)
           : Promise.resolve(nearest);
-        return refP.then(function (ref) {
+        return refP.then(function () {
           if (seq !== state.seq || (signal && signal.aborted)) return;
-          if (ref) {
-            nearest = ref;
-            if (done.indexOf(ref) < 0) done.push(ref);
-          } else if (dest && done.indexOf(nearest) < 0) {
-            nearest = done.slice().sort(function (a, b) { return a.reach - b.reach; })[0];
+          var ranked = prepararRankingConReferencia(done, nearest, {
+            conDestino: !!dest,
+            mode: state.mode
+          });
+          if (!ranked.list.length) {
+            showEmpty();
+            return;
           }
-          /* La referencia del depósito lleno es la definitiva, tras el filtro de desvío. */
-          if (state.mode === "euros") fijarNetoEquivalente(done, nearest.eff);
-          done.sort(function (a, b) { return a.rankKey - b.rankKey; });
           if (computeAbort === ctl) computeAbort = null;
           if (dest) {
             setRouteNotice(routeNotice(lineFailed, anyEstimated || !(direct && direct.road), capped));
           }
-          render(done, nearest, direct);
+          render(ranked.list, ranked.nearest, direct);
         });
       });
     });
@@ -874,6 +899,8 @@ function compute() {
     console.error(err);
     var failMsg = "No se ha podido recalcular. Vuelve a intentarlo.";
     $("status").textContent = "";
+    var refNoteErr = $("ref-origin-note");
+    if (refNoteErr) refNoteErr.hidden = true;
     $("results").innerHTML = '<div class="empty">' + failMsg + "</div>";
     renderFeaturedAnswer("error", failMsg);
     applyStationFilter();
@@ -963,7 +990,7 @@ function renderFeaturedAnswer(kind, payload) {
   } else {
     savingHtml =
       '<div class="answer-saving is-ref">' +
-      '<span class="answer-saving-ref">Es ' + (dest ? "la más próxima a la ruta" : "la más cercana") + '</span>' +
+      '<span class="answer-saving-ref">Es ' + (dest ? "la más cercana al origen" : "la más cercana") + '</span>' +
       '<span class="answer-saving-sub">' +
       (state.mode === "euros" ? "y además la que más compensa" : "y además la más barata en total") +
       "</span></div>";
@@ -1040,8 +1067,9 @@ function render(list, nearest, direct) {
   if (refIdx < 0) refIdx = 0;
   var ref = list[refIdx];
   var refLink = enlaceReferencia(refIdx, dest);
-  var cappedAny = state.mode === "euros" && list.some(function (x) { return x.capped; });
-  var cappedAll = state.mode === "euros" && list.length > 0 && list.every(function (x) { return x.capped; });
+  var resumen = resumenComparadas(list, state.mode);
+  var cappedAny = resumen.cappedAny;
+  var cappedAll = resumen.cappedAll;
   var warn = $("tank-warn");
   if (cappedAll) {
     warn.hidden = false;
@@ -1061,7 +1089,9 @@ function render(list, nearest, direct) {
       : " (ida y vuelta)") +
     " · " + (c.fuel === "diesel" ? "Diésel" : "Gasolina 95") + " · " +
     (state.mode === "euros" ? fmt(state.amount, 0) + " €" : fmt(state.amount, 0) + " l") +
-    " · " + list.length + " gasolineras comparadas por carretera.";
+    " · " + resumen.total + " gasolineras comparadas por carretera.";
+  var refOriginNote = $("ref-origin-note");
+  if (refOriginNote) refOriginNote.hidden = !dest;
 
   var otherFuel = c.fuel === "diesel" ? "gasolina" : "diesel";
   var otherFuelLabel = otherFuel === "diesel" ? "Diésel" : "Gasolina 95";
@@ -1114,7 +1144,7 @@ function render(list, nearest, direct) {
       var safeEur = Math.abs(diffEur) < 0.005 ? 0 : diffEur;
       if (cand !== ref) {
         if (cand.capped || ref.capped) {
-          var fillTxt = cand.capped ? "Llenas el depósito: " : (dest ? "La más próxima a la ruta" : "La más cercana") + " llena el depósito: ";
+          var fillTxt = cand.capped ? "Llenas el depósito: " : (dest ? "La más cercana al origen" : "La más cercana") + " llena el depósito: ";
           if (safeEur >= 0) {
             saving = '<div class="saving">' + fillTxt + "ahorras " + fmt(safeEur, 2) + " € frente a " + refLink + ", contando precio y desvío</div>";
             savingBadge = "Ahorras " + fmt(safeEur, 2) + " €";
@@ -1136,12 +1166,15 @@ function render(list, nearest, direct) {
           }
         }
       } else if (!winner) {
-        saving = '<div class="mix">' + (dest ? "Es la más próxima a la ruta." : "Es la más cercana a tu origen.") + '</div>';
-        savingBadge = dest ? "Más próxima a la ruta" : "Más cercana";
+        saving = '<div class="mix">' +
+          (cand.soloReferencia
+            ? "Es la más cercana a tu origen (fuera del desvío máximo; se muestra solo como referencia)."
+            : "Es la más cercana a tu origen.") + '</div>';
+        savingBadge = dest ? "Más cercana al origen" : "Más cercana";
         savingBadgeRef = true;
       } else {
-        saving = '<div class="saving">Es ' + (dest ? "la más próxima a la ruta" : "la más cercana") + ' y además la que más compensa.</div>';
-        savingBadge = dest ? "Más próxima a la ruta" : "Más cercana";
+        saving = '<div class="saving">Es ' + (dest ? "la más cercana al origen" : "la más cercana") + ' y además la que más compensa.</div>';
+        savingBadge = dest ? "Más cercana al origen" : "Más cercana";
         savingBadgeRef = true;
       }
     } else {
@@ -1160,12 +1193,15 @@ function render(list, nearest, direct) {
           savingBadgeNeg = true;
         }
       } else if (!winner) {
-        saving = '<div class="mix">' + (dest ? "Es la más próxima a la ruta." : "Es la más cercana a tu origen.") + '</div>';
-        savingBadge = dest ? "Más próxima a la ruta" : "Más cercana";
+        saving = '<div class="mix">' +
+          (cand.soloReferencia
+            ? "Es la más cercana a tu origen (fuera del desvío máximo; se muestra solo como referencia)."
+            : "Es la más cercana a tu origen.") + '</div>';
+        savingBadge = dest ? "Más cercana al origen" : "Más cercana";
         savingBadgeRef = true;
       } else {
-        saving = '<div class="saving">Es ' + (dest ? "la más próxima a la ruta" : "la más cercana") + ' y además la más barata en total.</div>';
-        savingBadge = dest ? "Más próxima a la ruta" : "Más cercana";
+        saving = '<div class="saving">Es ' + (dest ? "la más cercana al origen" : "la más cercana") + ' y además la más barata en total.</div>';
+        savingBadge = dest ? "Más cercana al origen" : "Más cercana";
         savingBadgeRef = true;
       }
     }
@@ -1185,9 +1221,10 @@ function render(list, nearest, direct) {
       priceHtml += '<span class="price-saving' + (savingBadgeNeg ? " is-neg" : savingBadgeRef ? " is-ref" : "") + '">' + esc(savingBadge) + "</span>";
     }
     var tagsHtml = "";
-    if (winner || hasDisc) {
+    if (winner || hasDisc || cand.soloReferencia) {
       tagsHtml = '<div class="st-tags">' +
         (winner ? '<span class="badge best">La que sale a cuenta</span>' : "") +
+        (cand.soloReferencia ? '<span class="badge">Referencia · fuera del desvío</span>' : "") +
         (hasDisc ? '<span class="badge">' + esc(cand.disc.label) + " " + (cand.disc.value > 0 ? "−" : "+") + fmt(Math.abs(cand.disc.value), 0) + (cand.disc.type === "percent" ? " %" : " cént/l") + "</span>" : "") +
         "</div>";
     }
@@ -1250,9 +1287,9 @@ function render(list, nearest, direct) {
         '<span class="st-col-val">' + esc(col.valor) + "</span></span>";
     }).join("") + "</span>";
     var isSelected = !!state.selectedKey && claveGasolinera(s) === state.selectedKey;
-    return '<article class="station' + (winner ? " winner" : "") + (isSelected ? " is-selected" : "") + '" data-idx="' + i + '"' + (isSelected ? ' aria-current="true"' : "") + ' tabindex="-1">' +
+    return '<article class="station' + (winner ? " winner" : "") + (cand.soloReferencia ? " is-ref-only" : "") + (isSelected ? " is-selected" : "") + '" data-idx="' + i + '"' + (isSelected ? ' aria-current="true"' : "") + ' tabindex="-1">' +
       '<button type="button" class="st-row-btn" data-toggle-station="' + i + '" aria-expanded="false" aria-controls="st-detail-' + i + '">' +
-      '<span class="rank">' + (i + 1) + "</span>" +
+      '<span class="rank">' + (cand.soloReferencia ? "Ref." : (i + 1)) + "</span>" +
       '<span class="st-main"><span class="st-name">' + esc(titleCase(s.rotulo)) + "</span>" +
       '<span class="st-zone">' + esc(zoneLabel) + "</span></span>" +
       colsHtml +
@@ -1761,6 +1798,7 @@ function renderOverviewMap(L) {
   items.forEach(function (it) {
     var idx = it.idx, cand = it.cand, s = it.s, pos = it.pos;
     var rankNum = idx + 1;
+    var rankLabel = cand.soloReferencia ? "Ref." : String(rankNum);
     var isTop = pos < 5;
     var badgeText = cand._savingBadge || "";
     var showBadge = isTop && !!badgeText;
@@ -1768,7 +1806,7 @@ function renderOverviewMap(L) {
       (pos >= 3 ? " map-pin-badge--desktop" : "") +
       (cand._savingBadgeNeg ? " is-neg" : cand._savingBadgeRef ? " is-ref" : "");
     var labelParts = [
-      trText("Puesto " + rankNum + ": ") + titleCase(s.rotulo),
+      (cand.soloReferencia ? trText("Referencia: ") : trText("Puesto " + rankNum + ": ")) + titleCase(s.rotulo),
       fmt(cand.eff, 3) + " €/l"
     ];
     if (badgeText) labelParts.push(trText(badgeText));
@@ -1783,7 +1821,7 @@ function renderOverviewMap(L) {
       '<button type="button" tabindex="-1" class="' + pinCls + '" data-pin-idx="' + idx +
       '"' + (isTop ? ' data-badge-pos="' + pos + '"' : "") +
       ' aria-label="' + esc(ariaLbl) + '">' +
-      '<span class="map-pin-head">' + rankNum + "</span>" +
+      '<span class="map-pin-head">' + rankLabel + "</span>" +
       (showBadge ? '<span class="' + badgeCls + '" aria-hidden="true">' + esc(trText(badgeText)) + "</span>" : "") +
       "</button>";
     var baseZ = isTop ? (2500 - pos * 100) : (100 + Math.max(0, state.lastList.length - idx));
@@ -1810,7 +1848,7 @@ function renderOverviewMap(L) {
     var popupHtml =
       '<div class="map-popup">' +
       '<div class="map-popup-head">' +
-      '<span class="map-popup-rank">#' + rankNum + "</span>" +
+      '<span class="map-popup-rank">' + (cand.soloReferencia ? "Ref." : "#" + rankNum) + "</span>" +
       '<strong class="map-popup-name">' + esc(titleCase(s.rotulo)) + "</strong>" +
       "</div>" +
       '<div class="map-popup-price-row">' +

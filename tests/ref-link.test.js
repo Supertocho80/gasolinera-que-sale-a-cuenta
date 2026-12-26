@@ -19,10 +19,10 @@ describe("ref-link - enlace a la gasolinera de referencia", function () {
     );
   });
 
-  it("genera el enlace para la más próxima a la ruta con destino", function () {
+  it("genera el enlace para la más cercana al origen con destino", function () {
     assert.equal(
       enlaceReferencia(2, true),
-      '<a href="#st-detail-2" class="ref-link" data-ver-ref="2">la más próxima a la ruta</a>'
+      '<a href="#st-detail-2" class="ref-link" data-ver-ref="2">la más cercana al origen</a>'
     );
   });
 
@@ -32,24 +32,24 @@ describe("ref-link - enlace a la gasolinera de referencia", function () {
       '<a href="#st-detail-0" class="ref-link" data-ver-ref="0">la más cercana</a>'
     );
     assert.equal(enlaceReferencia(-1, false), "la más cercana");
-    assert.equal(enlaceReferencia(NaN, true), "la más próxima a la ruta");
+    assert.equal(enlaceReferencia(NaN, true), "la más cercana al origen");
     assert.equal(textoReferencia(false), "la más cercana");
-    assert.equal(textoReferencia(true), "la más próxima a la ruta");
+    assert.equal(textoReferencia(true), "la más cercana al origen");
   });
 });
 
 describe("i18n - fragmentos partidos por <a> en frases comparativas", function () {
-  it("traduce los nodos de texto de la tarjeta destacada (cercana y ruta)", function () {
+  it("traduce los nodos de texto de la tarjeta destacada (cercana y origen con destino)", function () {
     assert.equal(translateText("frente a "), "vs ");
     assert.equal(translateText("la más cercana"), "the nearest one");
-    assert.equal(translateText("la más próxima a la ruta"), "the one closest to the route");
+    assert.equal(translateText("la más cercana al origen"), "the nearest to your origin");
     assert.equal(
       translateText("frente a ") + translateText("la más cercana"),
       "vs the nearest one"
     );
     assert.equal(
-      translateText("frente a ") + translateText("la más próxima a la ruta"),
-      "vs the one closest to the route"
+      translateText("frente a ") + translateText("la más cercana al origen"),
+      "vs the nearest to your origin"
     );
   });
 
@@ -63,9 +63,9 @@ describe("i18n - fragmentos partidos por <a> en frases comparativas", function (
     );
     assert.equal(
       translateText("Llenas el depósito: pierdes 1.20 € frente a ") +
-        translateText("la más próxima a la ruta") +
+        translateText("la más cercana al origen") +
         translateText(", contando precio y desvío"),
-      "You fill the tank: you lose 1.20 € vs the one closest to the route, counting price and detour"
+      "You fill the tank: you lose 1.20 € vs the nearest to your origin, counting price and detour"
     );
     assert.equal(
       translateText("La más cercana llena el depósito: ahorras 2.10 € frente a ") +
@@ -74,10 +74,10 @@ describe("i18n - fragmentos partidos por <a> en frases comparativas", function (
       "The nearest one fills the tank: you save 2.10 € vs the nearest one, counting price and detour"
     );
     assert.equal(
-      translateText("La más próxima a la ruta llena el depósito: pierdes 2.10 € frente a ") +
-        translateText("la más próxima a la ruta") +
+      translateText("La más cercana al origen llena el depósito: pierdes 2.10 € frente a ") +
+        translateText("la más cercana al origen") +
         translateText(", contando precio y desvío"),
-      "The one closest to the route fills the tank: you lose 2.10 € vs the one closest to the route, counting price and detour"
+      "The nearest to your origin fills the tank: you lose 2.10 € vs the nearest to your origin, counting price and detour"
     );
   });
 
@@ -87,16 +87,16 @@ describe("i18n - fragmentos partidos por <a> en frases comparativas", function (
       "+10.96 net l (≈14.31 €) vs the nearest one"
     );
     assert.equal(
-      translateText("Menos de 0.01 l netos (≈−0.01 €) frente a ") + translateText("la más próxima a la ruta"),
-      "Less than 0.01 net l (≈−0.01 €) vs the one closest to the route"
+      translateText("Menos de 0.01 l netos (≈−0.01 €) frente a ") + translateText("la más cercana al origen"),
+      "Less than 0.01 net l (≈−0.01 €) vs the nearest to your origin"
     );
     assert.equal(
       translateText("Ahorras 4.20 € frente a ") + translateText("la más cercana"),
       "You save 4.20 € vs the nearest one"
     );
     assert.equal(
-      translateText("Te cuesta 1.80 € más que ") + translateText("la más próxima a la ruta"),
-      "It costs you 1.80 € more than the one closest to the route"
+      translateText("Te cuesta 1.80 € más que ") + translateText("la más cercana al origen"),
+      "It costs you 1.80 € more than the nearest to your origin"
     );
   });
 });
@@ -145,7 +145,7 @@ describe("ref-link - enlaceReferenciaDetallada para la tarjeta destacada", funct
     );
     assert.equal(
       enlaceReferenciaDetallada(4, null, true),
-      '<a href="#st-detail-4" class="ref-link" data-ver-ref="4">la más próxima a la ruta</a>'
+      '<a href="#st-detail-4" class="ref-link" data-ver-ref="4">la más cercana al origen</a>'
     );
     assert.equal(
       enlaceReferenciaDetallada(-1, { nombre: "Repsol", municipio: "Zaragoza", precio: "1,459 €/l" }, false),

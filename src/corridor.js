@@ -228,32 +228,67 @@ export function collectWithinDetour(pool, evaluate, opts) {
   return next();
 }
 
-export function findNearestWithinDetour(cands, evaluate, opts) {
-  opts = opts || {};
-  var maxKm = opts.maxKm;
-  var signal = opts.signal || null;
-  if (!Array.isArray(cands) || !cands.length) return Promise.resolve(null);
-  var ordered = cands.slice().sort(function (a, b) { return a.reach - b.reach; });
-  var i = 0;
+export function haversineKm(aLat, aLon, bLat, bLon) {
+  var R = 6371, p1 = aLat * Math.PI / 180, p2 = bLat * Math.PI / 180;
+  var dp = (bLat - aLat) * Math.PI / 180, dl = (bLon - aLon) * Math.PI / 180;
+  var h = Math.sin(dp / 2) * Math.sin(dp / 2) + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) * Math.sin(dl / 2);
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
 
-  function next() {
-    while (i < ordered.length) {
-      if (signal && signal.aborted) return Promise.resolve(null);
-      var cand = ordered[i++];
-      if (cand.mix) {
-        if (withinDetour(cand, maxKm)) return Promise.resolve(cand);
-        continue;
-      }
-      return Promise.resolve(evaluate(cand)).then(function () {
-        if (signal && signal.aborted) return null;
-        if (withinDetour(cand, maxKm)) return cand;
-        return next();
-      });
+export function elegirReferenciaOrigen(stations, origin, fuel) {
+  if (!Array.isArray(stations) || !stations.length || !origin || !fuel) return null;
+  if (!isFinite(origin.lat) || !isFinite(origin.lon)) return null;
+  var best = null;
+  var bestDist = Infinity;
+  for (var i = 0; i < stations.length; i++) {
+    var s = stations[i];
+    if (!s || !isFinite(s.lat) || !isFinite(s.lon)) continue;
+    var pump = s[fuel];
+    if (typeof pump !== "number" || !isFinite(pump) || pump <= 0) continue;
+    var d = haversineKm(origin.lat, origin.lon, s.lat, s.lon);
+    if (d < bestDist) {
+      bestDist = d;
+      best = { s: s, pump: pump, distKm: d };
     }
-    return Promise.resolve(null);
   }
+  return best;
+}
 
-  return next();
+export function prepararRankingConReferencia(done, refCand, opts) {
+  opts = opts || {};
+  var conDestino = !!opts.conDestino;
+  var mode = opts.mode || "euros";
+  if (!Array.isArray(done) || !done.length) {
+    return { list: [], nearest: null };
+  }
+  var ranked = done.slice();
+  var ref = refCand || null;
+  var refInDone = !!(ref && ranked.indexOf(ref) >= 0);
+  var refOnly = !!(conDestino && ref && !refInDone);
+  if (ref) ref.soloReferencia = refOnly;
+
+  if (!conDestino && ref && !refInDone) {
+    ranked.push(ref);
+  }
+  var all = refOnly ? ranked.concat([ref]) : ranked;
+  if (mode === "euros" && ref) {
+    fijarNetoEquivalente(all, ref.eff);
+  }
+  ranked.sort(function (a, b) { return a.rankKey - b.rankKey; });
+  var list = refOnly ? ranked.concat([ref]) : ranked;
+  return { list: list, nearest: ref || list[0] };
+}
+
+export function resumenComparadas(list, mode) {
+  var comparadas = Array.isArray(list)
+    ? list.filter(function (x) { return x && !x.soloReferencia; })
+    : [];
+  var euros = mode === "euros";
+  return {
+    total: comparadas.length,
+    cappedAny: euros && comparadas.some(function (x) { return !!x.capped; }),
+    cappedAll: euros && comparadas.length > 0 && comparadas.every(function (x) { return !!x.capped; })
+  };
 }
 
 export function radiusLabel(hasDest) {

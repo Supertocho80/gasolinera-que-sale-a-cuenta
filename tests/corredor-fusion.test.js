@@ -16,16 +16,16 @@ describe("depósito lleno con corredor", function () {
 
 describe("textos de referencia con destino, en inglés", function () {
   [
-    ["Es la más próxima a la ruta.", "It's the one closest to the route."],
-    ["Es la más próxima a la ruta", "It's the one closest to the route"],
-    ["frente a la más próxima a la ruta", "vs the one closest to the route"],
-    ["Es la más próxima a la ruta y además la que más compensa.", "It's the one closest to the route and also the best value."],
-    ["Es la más próxima a la ruta y además la más barata en total.", "It's the one closest to the route and also the cheapest overall."],
-    ["Ahorras 2,00 € frente a la más próxima a la ruta", "You save 2,00 € vs the one closest to the route"],
-    ["Te cuesta 2,00 € más que la más próxima a la ruta", "It costs you 2,00 € more than the one closest to the route"],
-    ["Llenas el depósito: +2,00 € frente a la más próxima a la ruta, contando precio y desvío", "You fill the tank: +2,00 € vs the one closest to the route, counting price and detour"],
-    ["La más próxima a la ruta llena el depósito: +2,00 € frente a la más próxima a la ruta, contando precio y desvío", "The one closest to the route fills the tank: +2,00 € vs the one closest to the route, counting price and detour"],
-    ["+1,00 l netos (≈2,00 €) frente a la más próxima a la ruta", "+1,00 net l (≈2,00 €) vs the one closest to the route"]
+    ["Es la más cercana al origen.", "It's the nearest to your origin."],
+    ["Es la más cercana al origen", "It's the nearest to your origin"],
+    ["frente a la más cercana al origen", "vs the nearest to your origin"],
+    ["Es la más cercana al origen y además la que más compensa.", "It's the nearest to your origin and also the best value."],
+    ["Es la más cercana al origen y además la más barata en total.", "It's the nearest to your origin and also the cheapest overall."],
+    ["Ahorras 2,00 € frente a la más cercana al origen", "You save 2,00 € vs the nearest to your origin"],
+    ["Te cuesta 2,00 € más que la más cercana al origen", "It costs you 2,00 € more than the nearest to your origin"],
+    ["Llenas el depósito: +2,00 € frente a la más cercana al origen, contando precio y desvío", "You fill the tank: +2,00 € vs the nearest to your origin, counting price and detour"],
+    ["La más cercana al origen llena el depósito: +2,00 € frente a la más cercana al origen, contando precio y desvío", "The nearest to your origin fills the tank: +2,00 € vs the nearest to your origin, counting price and detour"],
+    ["+1,00 l netos (≈2,00 €) frente a la más cercana al origen", "+1,00 net l (≈2,00 €) vs the nearest to your origin"]
   ].forEach(function (par) {
     it(par[0], function () { assert.equal(translateText(par[0]), par[1]); });
   });

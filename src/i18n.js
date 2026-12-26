@@ -23,7 +23,10 @@ var I18N_PHRASES = {
   "El mapa no está disponible en este momento.": "The map is unavailable right now.",
   "Sin gasolineras que mostrar en el mapa.": "No stations to show on the map.",
   "Más cercana": "Nearest",
-  "Más próxima a la ruta": "Closest to the route",
+  "Más cercana al origen": "Nearest to origin",
+  "Referencia · fuera del desvío": "Reference · outside detour",
+  "El ahorro se calcula frente a la gasolinera más cercana a tu punto de salida.":
+    "Savings are calculated against the station nearest to your starting point.",
   "No la más barata ni la más cercana: la que compensa tras el viaje. Solo cuenta el consumo.":
     "Not the cheapest or nearest: the one that pays off after the trip. Only fuel used counts.",
   "Iniciar sesión": "Sign in",
@@ -295,10 +298,12 @@ var I18N_PHRASES = {
   "No se ha podido cargar el histórico de esta gasolinera.": "Couldn't load this station's price history.",
   "Pon primero un destino en la pestaña Ranking, en «Desde dónde (y hacia dónde)».": "Set a destination first in the Ranking tab, under 'From where (and to where)'.",
   "No se ha podido calcular la ruta por carretera. Revisa el destino e inténtalo otra vez.": "Couldn't work out the road route. Check the destination and try again.",
-  "Es la más próxima a la ruta": "It's the one closest to the route",
-  "Es la más próxima a la ruta.": "It's the one closest to the route.",
-  "Es la más próxima a la ruta y además la que más compensa.": "It's the one closest to the route and also the best value.",
-  "Es la más próxima a la ruta y además la más barata en total.": "It's the one closest to the route and also the cheapest overall.",
+  "Es la más cercana al origen": "It's the nearest to your origin",
+  "Es la más cercana al origen.": "It's the nearest to your origin.",
+  "Es la más cercana al origen y además la que más compensa.": "It's the nearest to your origin and also the best value.",
+  "Es la más cercana al origen y además la más barata en total.": "It's the nearest to your origin and also the cheapest overall.",
+  "Es la más cercana a tu origen (fuera del desvío máximo; se muestra solo como referencia).":
+    "It's the nearest to your origin (outside the max detour; shown as reference only).",
   "La que sale a cuenta": "Best value",
   "te llevas": "you get",
   "te llevas (depósito lleno)": "you get (full tank)",
@@ -592,6 +597,7 @@ var I18N_PATTERNS = [
   [/^(\d+) en el mapa$/, "$1 on the map"],
   [/^(\s*)a ([\d.,]+ €\/[lL])(\s*)$/, "$1at $2$3"],
   [/^Puesto (\d+): /, "Rank $1: "],
+  [/^Referencia: /, "Reference: "],
   [/\(última guardada\)/g, "(last saved)"],
   [/Ubicación denegada: actívala para esta web en los ajustes del navegador y vuelve a tocar «Mi ubicación»\. Se mantiene la última ubicación guardada\./,
    "Location denied: enable it for this site in your browser settings and tap 'My location' again. Keeping your last saved location."],
@@ -614,10 +620,10 @@ export function translateText(text) {
   if (refPriceMatch) {
     return refPriceMatch[1] + "vs " + refPriceMatch[2] + " at " + refPriceMatch[3] + refPriceMatch[4];
   }
-  // Con destino la referencia es la más próxima a la ruta: mismas reglas que "la más cercana".
-  if (/a más próxima a la ruta/.test(text)) {
-    return translateText(text.replace(/([Ll])a más próxima a la ruta/g, "$1a más cercana"))
-      .replace(/([Tt])he nearest( one| to your origin)?/g, "$1he one closest to the route");
+  // Con destino la referencia es la más cercana al origen: mismas reglas que "la más cercana".
+  if (/a más cercana al origen/.test(text)) {
+    return translateText(text.replace(/([Ll])a más cercana al origen/g, "$1a más cercana"))
+      .replace(/([Tt])he nearest( one| to your origin)?/g, "$1he nearest to your origin");
   }
   var out = text;
   I18N_PATTERNS.forEach(function (pair) { out = out.replace(pair[0], pair[1]); });

@@ -7,7 +7,7 @@ function escHtml(s) {
 }
 
 export function textoReferencia(conDestino) {
-  return conDestino ? "la más próxima a la ruta" : "la más cercana";
+  return conDestino ? "la más cercana al origen" : "la más cercana";
 }
 
 export function enlaceReferencia(refIdx, conDestino) {
