@@ -5,6 +5,8 @@ var EPS = 1e-9;
    más que esta penalización (o si no hay otra forma). No entra en el ranking. */
 var KM_PEGADAS = 15;
 var PENA_PEGADA = 0.5;
+/* Penalización por parada en 'barato' para evitar microparadas por céntimos. */
+var PENA_PARADA = 1.0;
 export var UMBRAL_BARATA_EUR = 0.03;
 
 function mediana(vals) {
@@ -14,8 +16,16 @@ function mediana(vals) {
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
-function llenarEnBaratas(stops, endL, opts) {
-  if (opts.strategy !== "paradas" || !stops.length) return endL;
+function refPrecioFuturo(cands, cand) {
+  var futuras = [];
+  for (var k = 0; k < cands.length; k++) {
+    if (cands[k].km > cand.km) futuras.push(cands[k].eff);
+  }
+  return futuras.length ? mediana(futuras) : 0;
+}
+
+function marcarLlenasBaratas(stops, opts) {
+  if (!stops.length) return;
   var cands = opts.cands || [];
   var tank = opts.tank;
   var maxBuyL = opts.maxBuyL || 0;
@@ -24,34 +34,13 @@ function llenarEnBaratas(stops, endL, opts) {
 
   for (var i = 0; i < stops.length; i++) {
     var s = stops[i];
-    var futuras = [];
-    for (var k = 0; k < cands.length; k++) {
-      if (cands[k].km > s.cand.km) futuras.push(cands[k].eff);
-    }
-    if (!futuras.length) continue;
-    var ref = mediana(futuras);
-    if (s.cand.eff > ref - UMBRAL_BARATA_EUR + EPS) continue;
+    var ref = refPrecioFuturo(cands, s.cand);
+    if (!ref || s.cand.eff > ref - UMBRAL_BARATA_EUR + EPS) continue;
 
-    var maxExtraTank = Infinity;
-    for (var j = i; j < stops.length; j++) {
-      var libre = tank - stops[j].leaveL;
-      if (libre < maxExtraTank) maxExtraTank = libre;
-    }
     var hiLim = Math.min(
       maxBuyL > 0 ? maxBuyL : Infinity,
       maxBuyEur > 0 ? maxBuyEur / s.cand.eff : Infinity
     );
-    var maxExtraStop = hiLim - s.buy;
-    var extra = Math.max(0, Math.min(maxExtraTank, maxExtraStop));
-    if (extra > EPS) {
-      s.buy += extra;
-      s.leaveL += extra;
-      for (var m = i + 1; m < stops.length; m++) {
-        stops[m].arriveL += extra;
-        stops[m].leaveL += extra;
-      }
-      endL += extra;
-    }
     if (s.leaveL >= tank - 0.05 || (hayMax && s.buy >= hiLim - 0.05)) {
       s.why = "llena_barata";
       s.refPrecioResto = ref;
@@ -59,28 +48,29 @@ function llenarEnBaratas(stops, endL, opts) {
       s.topeMotivo = s.leaveL >= tank - 0.05 ? "deposito" : "maximo";
     }
   }
-  return endL;
 }
 
 function fallo(reason, detail) {
   return { ok: false, reason: reason, detail: detail || {}, stops: [] };
 }
 
-function esMejorDatos(a, cost, stops, prev, strategy) {
+function esMejorDatos(a, cost, stops, llenas, prev, strategy) {
   if (!prev) return true;
   if (strategy === "paradas") {
     if (stops !== prev.stops) return stops < prev.stops;
     if (Math.abs(cost - prev.cost) > EPS) return cost < prev.cost;
+    if (llenas !== prev.llenas) return llenas > prev.llenas;
     return a > prev.a + EPS;
   }
-  var scoreA = cost + 0.01 * stops;
-  var scoreB = prev.cost + 0.01 * prev.stops;
+  var scoreA = cost + PENA_PARADA * stops;
+  var scoreB = prev.cost + PENA_PARADA * prev.stops;
   if (Math.abs(scoreA - scoreB) > EPS) return scoreA < scoreB;
+  if (llenas !== prev.llenas) return llenas > prev.llenas;
   return a > prev.a + EPS;
 }
 
 function esMejor(a, b, strategy) {
-  return esMejorDatos(a.a, a.cost, a.stops, b, strategy);
+  return esMejorDatos(a.a, a.cost, a.stops, a.llenas, b, strategy);
 }
 
 /* DP hacia delante por estación y combustible de llegada en bloques de 0,25 l. */
@@ -99,11 +89,14 @@ function resolver(opts, strategy) {
   var rf = new Float64Array(n);
   var hd = new Float64Array(n);
   var eff = new Float64Array(n);
+  var esBarata = new Uint8Array(n);
   var rfMonotono = true;
   for (var i = 0; i < n; i++) {
     rf[i] = cands[i].routeFuel;
     hd[i] = cands[i].halfDetour || 0;
     eff[i] = cands[i].eff;
+    var refI = refPrecioFuturo(cands, cands[i]);
+    if (refI && eff[i] <= refI - UMBRAL_BARATA_EUR + EPS) esBarata[i] = 1;
     if (i > 0 && rf[i] < rf[i - 1]) rfMonotono = false;
   }
 
@@ -118,12 +111,12 @@ function resolver(opts, strategy) {
 
   // Dos por bloque: el mejor según el objetivo y el que llega con más litros,
   // porque unas décimas de más pueden ser lo que hace viable el siguiente tramo.
-  function relajar(idx, a, cost, stops, prevSt, buyPrev) {
+  function relajar(idx, a, cost, stops, llenas, prevSt, buyPrev) {
     var bloque = Math.round((a - reserveL) * 4);
     if (bloque < 0) bloque = 0;
     else if (bloque >= numBloques) bloque = numBloques - 1;
     var tabla = estados[idx];
-    var nuevo = { idx: idx, a: a, cost: cost, stops: stops, prev: prevSt, buyPrev: buyPrev };
+    var nuevo = { idx: idx, a: a, cost: cost, stops: stops, llenas: llenas, prev: prevSt, buyPrev: buyPrev };
     var par = tabla[bloque];
     if (!par) {
       tabla[bloque] = { mejor: nuevo, lleno: nuevo };
@@ -139,7 +132,7 @@ function resolver(opts, strategy) {
     var leg0 = rf[i] + hd[i];
     var arr0 = startL - leg0;
     if (arr0 >= reserveL - EPS) {
-      relajar(i, arr0, 0, 0, null, 0);
+      relajar(i, arr0, 0, 0, 0, null, 0);
     }
   }
 
@@ -195,8 +188,9 @@ function resolver(opts, strategy) {
           var compra = opciones[q];
           if (!(compra > EPS) || compra < lo - EPS || compra > hi + EPS) continue;
           if (q > 0 && Math.abs(compra - lo) <= EPS) continue;
+          var nextLlenas = st.llenas + (esBarata[i] && compra >= hi - 0.05 ? 1 : 0);
           var pena = cands[j].km - cands[i].km < KM_PEGADAS ? PENA_PEGADA : 0;
-          relajar(j, a + compra - leg, st.cost + compra * effI + pena, nextStops, st, compra);
+          relajar(j, a + compra - leg, st.cost + compra * effI + pena, nextStops, nextLlenas, st, compra);
         }
       }
 
@@ -210,11 +204,13 @@ function resolver(opts, strategy) {
           if (loDest > hi) loDest = hi;
           var endL = a + loDest - legDest;
           var costDest = st.cost + loDest * effI;
-          if (esMejorDatos(endL, costDest, nextStops, mejorDest, strategy)) {
+          var llenasDest = st.llenas + (esBarata[i] && loDest >= hi - 0.05 ? 1 : 0);
+          if (esMejorDatos(endL, costDest, nextStops, llenasDest, mejorDest, strategy)) {
             mejorDest = {
               a: endL,
               cost: costDest,
               stops: nextStops,
+              llenas: llenasDest,
               prev: st,
               buyPrev: loDest
             };
@@ -254,7 +250,7 @@ function reconstruir(dest, opts) {
   stops.reverse();
 
   var endL = ajustarCompras({ stops: stops, endL: dest.a }, opts).endL;
-  endL = llenarEnBaratas(stops, endL, opts);
+  marcarLlenasBaratas(stops, opts);
 
   // Motivo de cada parada (primera coincidencia)
   for (var i = 0; i < stops.length; i++) {

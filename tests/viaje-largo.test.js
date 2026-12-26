@@ -89,34 +89,110 @@ describe("Viaje largo (4): estrategia llenar a tope en parada barata", () => {
     assert.ok(typeof UMBRAL_BARATA_EUR === "number" && UMBRAL_BARATA_EUR > 0);
   });
 
-  it("llena a tope en una parada barata respecto al resto de la ruta (paradas)", () => {
-    // 400 km * 0.07 = 28 l total. Sale con 15 l, reserva 5 l, depósito 50 l.
-    // Parada en km 100 barata (1.30 €/l); resto de la ruta cara (1.70 €/l).
-    const cands = [
-      { km: 100, routeFuel: 7, halfDetour: 0, detourKm: 0, eff: 1.30 },
-      { km: 200, routeFuel: 14, halfDetour: 0, detourKm: 0, eff: 1.70 },
-      { km: 300, routeFuel: 21, halfDetour: 0, detourKm: 0, eff: 1.70 },
-      { km: 350, routeFuel: 24.5, halfDetour: 0, detourKm: 0, eff: 1.70 }
-    ];
-    const p = planificar({
-      cands,
-      totalFuel: 28,
-      tank: 50,
-      startL: 15,
-      reserveL: 5,
-      strategy: "paradas",
-      minBuyL: 5,
-      maxBuyL: 0,
-      maxBuyEur: 0
-    });
+  it("llena a tope en una parada barata y replanifica las posteriores (barato y paradas)", () => {
+    // 800 km * 0.07 = 56 l total. Sale con 20 l, reserva 8 l, depósito 50 l.
+    // Parada en km 150 barata (1.25 €/l); resto de la ruta cara (1.70 €/l).
+    const r = ruta(800, 50, (k) => (k === 150 ? 1.25 : 1.70));
+    for (const strategy of ["barato", "paradas"]) {
+      const p = planificar({
+        ...r,
+        tank: 50,
+        startL: 20,
+        reserveL: 8,
+        strategy,
+        minBuyL: 0,
+        maxBuyL: 0,
+        maxBuyEur: 0
+      });
+      assert.equal(p.ok, true, `${strategy}: ${p.reason}`);
+      const st = p.stops[0];
+      assert.equal(st.cand.km, 150, strategy);
+      assert.ok(Math.abs(st.leaveL - 50) < 1e-6, `${strategy}: debía llenar a 50 l, salió con ${st.leaveL}`);
+      assert.equal(st.why, "llena_barata", strategy);
+      assert.ok(st.refPrecioResto > st.cand.eff, `${strategy}: guarda precio de referencia del resto`);
+      assert.ok(st.ahorroLitro > 0, `${strategy}: guarda ahorro por litro frente al resto`);
+      assert.ok(Math.abs(p.endL - 8) < 1e-6, `${strategy}: no sobra combustible al destino (${p.endL})`);
+    }
+  });
+
+  it("en alternancia no añade litros de más sin ahorrar paradas (replanifica y llena la primera barata)", () => {
+    const r = ruta(1000, 50, (k) => (k % 150 === 0 ? 1.32 : 1.68));
+    for (const strategy of ["barato", "paradas"]) {
+      const p = planificar({ ...r, tank: 45, startL: 18, reserveL: 7, strategy });
+      assert.equal(p.ok, true, `${strategy}: ${p.reason}`);
+      assert.equal(p.stops.length, 2, strategy);
+      assert.ok(Math.abs(coste(p) - 77.88) < 0.05, `${strategy}: coste esperado ~77.88, obtuvo ${coste(p).toFixed(2)}`);
+      assert.ok(Math.abs(p.endL - 7) < 1e-6, `${strategy}: sobrante inesperado al destino (${p.endL})`);
+      assert.equal(p.stops[0].why, "llena_barata", strategy);
+      assert.ok(Math.abs(p.stops[0].leaveL - 45) < 1e-6, `${strategy}: primera barata debía llenar a 45 l`);
+    }
+  });
+
+  it("en bajada progresiva 'barato' no genera 15 microparadas", () => {
+    const r = ruta(900, 50, (k) => 1.75 - (k / 900) * 0.45);
+    const p = planificar({ ...r, tank: 50, startL: 20, reserveL: 8, strategy: "barato" });
     assert.equal(p.ok, true, p.reason);
-    assert.equal(p.stops.length, 1);
-    const st = p.stops[0];
-    assert.equal(st.cand.km, 100);
-    assert.ok(Math.abs(st.leaveL - 50) < 1e-6, `debía llenar a 50 l, salió con ${st.leaveL}`);
-    assert.equal(st.why, "llena_barata");
-    assert.ok(st.refPrecioResto > st.cand.eff, "guarda precio de referencia del resto");
-    assert.ok(st.ahorroLitro > 0, "guarda ahorro por litro frente al resto");
+    assert.ok(p.stops.length <= 5, `demasiadas microparadas en bajada progresiva: ${p.stops.length}`);
+  });
+
+  it("invariantes en 60 escenarios aleatorios (barato y paradas)", () => {
+    // PRNG determinista (LCG)
+    let seed = 4219;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 0x100000000;
+    };
+
+    for (let s = 0; s < 60; s++) {
+      const dist = 300 + Math.floor(rand() * 900);
+      const paso = 25 + Math.floor(rand() * 40);
+      const cons = 0.05 + rand() * 0.05;
+      const tank = 38 + Math.floor(rand() * 25);
+      const reserveL = 4 + Math.floor(rand() * 8);
+      const startL = reserveL + 6 + rand() * (tank - reserveL - 6);
+      const minBuyL = rand() < 0.5 ? 0 : 3 + Math.floor(rand() * 5);
+      const maxBuyL = rand() < 0.35 ? 18 + Math.floor(rand() * 15) : 0;
+      const maxBuyEur = maxBuyL === 0 && rand() < 0.35 ? 25 + Math.floor(rand() * 25) : 0;
+      const maxDetourKm = rand() < 0.4 ? 2 + rand() * 6 : 0;
+      const cands = [];
+      for (let k = paso; k < dist; k += paso) {
+        const halfDetour = rand() * 0.15;
+        const detourKm = (halfDetour * 2) / cons;
+        const eff = 1.2 + rand() * 0.7;
+        cands.push({ km: k, routeFuel: k * cons, halfDetour, detourKm, eff });
+      }
+      const opts = { cands, totalFuel: dist * cons, tank, startL, reserveL, minBuyL, maxBuyL, maxBuyEur, maxDetourKm };
+      const pBarato = planificar({ ...opts, strategy: "barato" });
+      const pParadas = planificar({ ...opts, strategy: "paradas" });
+      assert.equal(pBarato.ok, pParadas.ok, `escenario ${s}: ok distinto`);
+      if (!pBarato.ok) continue;
+
+      assert.ok(pParadas.stops.length <= pBarato.stops.length, `escenario ${s}: paradas > barato`);
+
+      for (const [nombre, p] of [["barato", pBarato], ["paradas", pParadas]]) {
+        let level = startL, pos = 0, h = 0;
+        for (const st of p.stops) {
+          const burn = h + (st.cand.routeFuel - pos) + st.cand.halfDetour;
+          assert.ok(Math.abs(st.arriveL - (level - burn)) < 1e-5, `esc ${s} ${nombre}: llegada incoherente`);
+          assert.ok(st.arriveL >= reserveL - 1e-5, `esc ${s} ${nombre}: bajo reserva al llegar`);
+          assert.ok(st.leaveL <= tank + 1e-5, `esc ${s} ${nombre}: supera depósito`);
+          assert.ok(st.buy >= minBuyL - 1e-5, `esc ${s} ${nombre}: bajo mínimo`);
+          if (maxBuyL > 0) assert.ok(st.buy <= maxBuyL + 1e-5, `esc ${s} ${nombre}: supera maxBuyL`);
+          if (maxBuyEur > 0) assert.ok(st.buy * st.cand.eff <= maxBuyEur + 1e-5, `esc ${s} ${nombre}: supera maxBuyEur`);
+          if (maxDetourKm > 0) assert.ok(st.cand.detourKm <= maxDetourKm + 1e-5, `esc ${s} ${nombre}: supera maxDetourKm`);
+          level = st.leaveL;
+          pos = st.cand.routeFuel;
+          h = st.cand.halfDetour;
+        }
+        const end = level - h - (opts.totalFuel - pos);
+        assert.ok(Math.abs(p.endL - end) < 1e-5, `esc ${s} ${nombre}: endL incoherente`);
+        assert.ok(p.endL >= reserveL - 1e-5, `esc ${s} ${nombre}: bajo reserva al destino`);
+        // Sin minBuyL forzado, el último tramo no debe dejar combustible extra desperdiciado
+        if (minBuyL === 0 && p.stops.length > 0) {
+          assert.ok(p.endL <= reserveL + 0.05, `esc ${s} ${nombre}: combustible sobrante al destino (${p.endL.toFixed(2)} > ${reserveL})`);
+        }
+      }
+    }
   });
 
   it("respeta capacidad del depósito al llenar en parada barata", () => {
