@@ -9,6 +9,19 @@ import { sanear, validar } from "./validacion.js";
 
 /* ---------- Planificador de viaje largo + histórico de precios ---------- */
 var planner = { gauge: 50, reserve: 25, strategy: "barato", detour: 3, lastPlan: null, lastSig: null, seq: 0 };
+var plannerUi = {
+  rafId: 0,
+  lastStale: null,
+  lastGaugeText: null,
+  lastLitresVal: null,
+  lastTankMax: null,
+  lastReserveText: null,
+  lastReserve: null,
+  lastStrategy: null
+};
+var rafFn = typeof requestAnimationFrame === "function"
+  ? requestAnimationFrame
+  : function (cb) { cb(); return 0; };
 var planLitresField = null;
 var planMap = null;
 var planMapLayer = null;
@@ -86,11 +99,16 @@ function checkStale() {
   var staleEl = ensureStaleEl();
   if (!out) return;
   if (!planner.lastSig) {
-    out.classList.remove("stale");
-    if (staleEl) staleEl.hidden = true;
+    if (plannerUi.lastStale !== false) {
+      out.classList.remove("stale");
+      if (staleEl) staleEl.hidden = true;
+      plannerUi.lastStale = false;
+    }
     return;
   }
   var isStale = currentPlanSignature() !== planner.lastSig;
+  if (isStale === plannerUi.lastStale) return;
+  plannerUi.lastStale = isStale;
   out.classList.toggle("stale", isStale);
   if (staleEl) {
     if (isStale) {
@@ -105,42 +123,83 @@ function checkStale() {
   }
 }
 
-function syncPlanner() {
+function syncPlannerGauge(fromGaugeInput) {
   var gaugeEl = $("plan-gauge");
   if (!gaugeEl || !state || !car()) return;
   var c = car();
   var litres = c.tank * planner.gauge / 100;
   var pctRounded = Math.round(planner.gauge);
-  gaugeEl.value = planner.gauge;
+  if (!fromGaugeInput && String(gaugeEl.value) !== String(planner.gauge)) {
+    gaugeEl.value = planner.gauge;
+  }
   var litresEl = $("plan-litres");
-  if (litresEl) litresEl.max = c.tank;
-  if (litresEl && document.activeElement !== litresEl) {
-    litresEl.value = Math.round(litres * 100) / 100;
-    if (planLitresField) planLitresField.limpiar();
+  if (litresEl) {
+    if (plannerUi.lastTankMax !== c.tank) {
+      litresEl.max = c.tank;
+      plannerUi.lastTankMax = c.tank;
+    }
+    if (document.activeElement !== litresEl) {
+      var litresRounded = Math.round(litres * 100) / 100;
+      if (plannerUi.lastLitresVal !== litresRounded) {
+        litresEl.value = litresRounded;
+        plannerUi.lastLitresVal = litresRounded;
+        if (planLitresField) planLitresField.limpiar();
+      }
+    }
   }
   var gaugeOut = $("plan-gauge-out");
   if (gaugeOut) {
-    gaugeOut.textContent = t(
+    var gaugeText = t(
       pctRounded + " % · " + fmt(litres, 2) + " l de " + c.tank + " l",
       pctRounded + " % · " + fmt(litres, 2) + " l of " + c.tank + " l"
     );
+    if (plannerUi.lastGaugeText !== gaugeText) {
+      gaugeOut.textContent = gaugeText;
+      plannerUi.lastGaugeText = gaugeText;
+    }
   }
+}
+
+function scheduleGaugeUpdate() {
+  if (plannerUi.rafId) return;
+  plannerUi.rafId = rafFn(function () {
+    plannerUi.rafId = 0;
+    syncPlannerGauge(true);
+    checkStale();
+  });
+}
+
+function syncPlanner() {
+  var gaugeEl = $("plan-gauge");
+  if (!gaugeEl || !state || !car()) return;
+  var c = car();
+  syncPlannerGauge(false);
   var resOut = $("plan-reserve-out");
   if (resOut) {
     var resL = c.tank * planner.reserve / 100;
-    resOut.textContent = planner.reserve === 0
+    var resText = planner.reserve === 0
       ? t("apurar hasta casi vacío", "run almost empty")
       : t(
           planner.reserve + " % (" + fmt(resL, 2) + " l de reserva)",
           planner.reserve + " % (" + fmt(resL, 2) + " l reserve)"
         );
+    if (plannerUi.lastReserveText !== resText) {
+      resOut.textContent = resText;
+      plannerUi.lastReserveText = resText;
+    }
   }
-  Array.prototype.forEach.call(document.querySelectorAll("[data-reserve]"), function (b) {
-    b.setAttribute("aria-pressed", String(Number(b.getAttribute("data-reserve")) === planner.reserve));
-  });
-  Array.prototype.forEach.call(document.querySelectorAll("[data-strategy]"), function (b) {
-    b.setAttribute("aria-pressed", String(b.getAttribute("data-strategy") === planner.strategy));
-  });
+  if (plannerUi.lastReserve !== planner.reserve) {
+    plannerUi.lastReserve = planner.reserve;
+    Array.prototype.forEach.call(document.querySelectorAll("[data-reserve]"), function (b) {
+      b.setAttribute("aria-pressed", String(Number(b.getAttribute("data-reserve")) === planner.reserve));
+    });
+  }
+  if (plannerUi.lastStrategy !== planner.strategy) {
+    plannerUi.lastStrategy = planner.strategy;
+    Array.prototype.forEach.call(document.querySelectorAll("[data-strategy]"), function (b) {
+      b.setAttribute("aria-pressed", String(b.getAttribute("data-strategy") === planner.strategy));
+    });
+  }
 }
 
 function fetchRouteGeometry(o, d, c) {
@@ -784,8 +843,7 @@ export function initPlanner() {
   syncPlannerSummary();
   $("plan-gauge").addEventListener("input", function (e) {
     planner.gauge = Number(e.target.value);
-    syncPlanner();
-    checkStale();
+    scheduleGaugeUpdate();
   });
   Array.prototype.forEach.call(document.querySelectorAll("[data-reserve]"), function (b) {
     b.addEventListener("click", function () {
@@ -803,10 +861,13 @@ export function initPlanner() {
   });
   var panel = $("planner-panel");
   if (panel) {
-    panel.addEventListener("input", checkStale);
+    panel.addEventListener("input", function (e) {
+      if (e.target && e.target.id === "plan-gauge") return;
+      checkStale();
+    });
     panel.addEventListener("change", checkStale);
     panel.addEventListener("click", function (e) {
-      if (e.target && e.target.closest && e.target.closest("#plan-run")) return;
+      if (e.target && e.target.closest && e.target.closest("#plan-run, [data-reserve], [data-strategy]")) return;
       checkStale();
     });
   }

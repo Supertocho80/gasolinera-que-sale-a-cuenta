@@ -38,13 +38,17 @@
 .calc-progress-fill {
   display: block;
   height: 100%;
-  width: 0%;
+  width: 100%;
   background: var(--accent);
-  transition: width 160ms var(--ease-out);
+  transform-origin: left center;
+  transform: scaleX(0);
+  transition: transform 160ms var(--ease-out);
+  will-change: transform;
 }
 
 .calc-progress.is-indeterminate .calc-progress-fill {
   width: 35%;
+  transform: none;
   animation: calcProgressSlide 1.2s ease-in-out infinite;
 }
 

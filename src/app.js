@@ -16,6 +16,7 @@ import { loadLeaflet } from "./leaflet-loader.js";
 import { classifyStep, routeMix, routeSegments, routeSteps } from "./osrm.js";
 import { renderPanelDescuentos } from "./panel-descuentos.js";
 import { claveCoche } from "./perfil-coches.js";
+import { claveLineaRuta, claveListaMapa, crearCacheDescuento, crearCacheFiltrado } from "./perf-cache.js";
 import { decidirInicio, puedeLocalizarSolo } from "./permiso-ubicacion.js";
 import { initPlanner, openHistory, syncPlannerSummary } from "./planner.js";
 import { textoCuandoPrecios } from "./precios-texto.js";
@@ -252,13 +253,34 @@ function loadSavedAmount() {
   } catch (e) {}
 }
 
-function saveAmount() {
+var saveAmountT = null;
+var saveAmountDirty = false;
+function flushSaveAmount() {
+  if (saveAmountT) {
+    clearTimeout(saveAmountT);
+    saveAmountT = null;
+  }
+  if (!saveAmountDirty) return;
+  saveAmountDirty = false;
   try {
     safeStorage("localStorage", "set", AMOUNT_KEY, JSON.stringify({
       mode: state.mode,
       amount: state.amount
     }));
   } catch (e) {}
+}
+function saveAmount() {
+  saveAmountDirty = true;
+  if (saveAmountT) clearTimeout(saveAmountT);
+  saveAmountT = setTimeout(flushSaveAmount, 250);
+}
+if (typeof window !== "undefined" && window.addEventListener) {
+  window.addEventListener("pagehide", flushSaveAmount);
+}
+if (typeof document !== "undefined" && document.addEventListener) {
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "hidden") flushSaveAmount();
+  });
 }
 
 function saveDiscounts() {
@@ -347,13 +369,11 @@ function haversineKm(aLat, aLon, bLat, bLon) {
   var h = Math.sin(dp / 2) * Math.sin(dp / 2) + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) * Math.sin(dl / 2);
   return 2 * R * Math.asin(Math.sqrt(h));
 }
+var discountCache = crearCacheDescuento();
+var filteredStationsCache = crearCacheFiltrado();
+
 export function discountFor(rotulo) {
-  var up = String(rotulo || "").toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  for (var i = 0; i < state.discounts.length; i++) {
-    var d = state.discounts[i];
-    for (var j = 0; j < d.terms.length; j++) if (up.indexOf(d.terms[j]) >= 0) return d;
-  }
-  return null;
+  return discountCache.buscar(rotulo, state.discounts);
 }
 
 /* ---------- Precios oficiales ----------
@@ -600,7 +620,9 @@ function setRecalculando(active, hechas, total) {
       var hasTot = (total || 0) > 0;
       prog.classList.toggle("is-indeterminate", !hasTot);
       if (fill) {
-        fill.style.width = hasTot ? Math.min(100, Math.round(((hechas || 0) / total) * 100)) + "%" : "";
+        fill.style.transform = hasTot
+          ? "scaleX(" + Math.min(1, Math.round(((hechas || 0) / total) * 100) / 100) + ")"
+          : "";
       }
     }
   } else {
@@ -723,24 +745,37 @@ function compute() {
     if (seq !== state.seq || (signal && signal.aborted)) return;
     state.routeLine = (dest && Array.isArray(line) && line.length >= 2) ? line : null;
     state.routeLineEstimated = !!(dest && lineFailed);
+    var filtered = filteredStationsCache.obtener({
+      stations: state.stations,
+      pricesFecha: state.pricesFecha,
+      origin: o,
+      dest: dest,
+      radiusKm: state.radiusKm,
+      fuel: c.fuel,
+      line: line,
+      routeLineEstimated: state.routeLineEstimated,
+      distanceFn: function (s) {
+        return dest
+          ? distanceToRouteKm(s.lat, s.lon, line, state.radiusKm)
+          : haversineKm(o.lat, o.lon, s.lat, s.lon);
+      }
+    });
     var cands = [];
-    state.stations.forEach(function (s) {
-      var pump = s[c.fuel];
-      if (!pump) return;
-      var reach = dest
-        ? distanceToRouteKm(s.lat, s.lon, line, state.radiusKm)
-        : haversineKm(o.lat, o.lon, s.lat, s.lon);
-      if (reach > state.radiusKm) return;
+    for (var fi = 0; fi < filtered.length; fi++) {
+      var it = filtered[fi];
+      var s = it.s;
+      var pump = it.pump;
       var disc = discountFor(s.rotulo);
       var eff = pump;
       if (disc && disc.on && disc.value) {
         eff = disc.type === "percent" ? pump * (1 - disc.value / 100) : pump - disc.value / 100;
       }
       eff = Math.max(0.01, eff);
+      var reach = it.reach;
       var straightExtra = dest ? 2 * reach : 2 * haversineKm(o.lat, o.lon, s.lat, s.lon);
       var tripEst = straightExtra * 1.25 * c.mixed / 100 + 0.5;
       cands.push({ s: s, pump: pump, eff: eff, disc: disc, reach: reach, straightExtra: straightExtra, tripEst: tripEst, score: 0 });
-    });
+    }
     if (!cands.length) {
       showEmpty();
       return;
@@ -1330,6 +1365,7 @@ var overviewLeaflet = null;
 var overviewLoading = false;
 var overviewPinMarkers = Object.create(null);
 var overviewPinItems = [];
+var overviewMapSig = null;
 var focusCardTimer = null;
 var backToMapBtn = null;
 var backToMapTimer = null;
@@ -1597,6 +1633,43 @@ function renderOverviewMap(L) {
     return;
   }
   var idxs = Array.isArray(overviewLastIdxs) ? overviewLastIdxs : [];
+  var o = state.origin;
+  var dest = state.destination;
+  var items = [];
+  var sigItems = [];
+  for (var pos = 0; pos < idxs.length; pos++) {
+    var idx = idxs[pos];
+    var cand = state.lastList[idx];
+    if (!cand || !cand.s || !isFinite(cand.s.lat) || !isFinite(cand.s.lon)) continue;
+    var rmItem = routeDisplayMetrics(cand, state.lastDirect);
+    items.push({ pos: items.length, idx: idx, cand: cand, s: cand.s, rm: rmItem });
+    sigItems.push({
+      idx: idx,
+      key: claveGasolinera(cand.s),
+      eff: cand.eff,
+      badge: cand._savingBadge || "",
+      badgeNeg: !!cand._savingBadgeNeg,
+      badgeRef: !!cand._savingBadgeRef,
+      totalText: rmItem.totalText,
+      extraText: rmItem.extraText
+    });
+  }
+  var nextSig = claveListaMapa({
+    origin: o,
+    dest: dest,
+    routeKey: dest ? claveLineaRuta(state.routeLine, state.routeLineEstimated) : "",
+    lang: currentLang ? currentLang() : "es",
+    items: sigItems
+  });
+  if (overviewMapSig === nextSig && overviewPinItems.length === items.length) {
+    if (meta) {
+      meta.textContent = items.length > 0 ? trText(items.length + " en el mapa") : trText("Sin gasolineras que mostrar en el mapa.");
+    }
+    syncSelectedStation();
+    return;
+  }
+  overviewMapSig = nextSig;
+
   overviewLayer.clearLayers();
   overviewPinMarkers = Object.create(null);
   overviewPinItems = [];
@@ -1610,7 +1683,6 @@ function renderOverviewMap(L) {
       interactive: false
     }).addTo(overviewLayer);
   }
-  var o = state.origin;
   if (o && isFinite(o.lat) && isFinite(o.lon)) {
     L.marker([o.lat, o.lon], {
       icon: L.divIcon({
@@ -1624,7 +1696,6 @@ function renderOverviewMap(L) {
     }).addTo(overviewLayer).bindTooltip(trText("Tu origen") + ": " + o.label);
     fitBoundsPts.push([o.lat, o.lon]);
   }
-  var dest = state.destination;
   if (dest && isFinite(dest.lat) && isFinite(dest.lon)) {
     L.marker([dest.lat, dest.lon], {
       icon: L.divIcon({
@@ -1638,13 +1709,8 @@ function renderOverviewMap(L) {
     }).addTo(overviewLayer).bindTooltip(trText("Tu destino") + ": " + dest.label);
     fitBoundsPts.push([dest.lat, dest.lon]);
   }
-  var items = [];
-  for (var pos = 0; pos < idxs.length; pos++) {
-    var idx = idxs[pos];
-    var cand = state.lastList[idx];
-    if (!cand || !cand.s || !isFinite(cand.s.lat) || !isFinite(cand.s.lon)) continue;
-    items.push({ pos: items.length, idx: idx, cand: cand, s: cand.s });
-    if (items.length <= 5) fitBoundsPts.push([cand.s.lat, cand.s.lon]);
+  for (var bi = 0; bi < items.length && bi < 5; bi++) {
+    fitBoundsPts.push([items[bi].s.lat, items[bi].s.lon]);
   }
 
   var box = $("ranking-map");
@@ -1711,7 +1777,7 @@ function renderOverviewMap(L) {
       offset: [0, -18],
       className: "map-pin-tooltip"
     });
-    var rm = routeDisplayMetrics(cand, state.lastDirect);
+    var rm = it.rm;
     var popupHtml =
       '<div class="map-popup">' +
       '<div class="map-popup-head">' +
