@@ -195,3 +195,13 @@ describe("Cabecera: (3) botón de tema solo icono sol/luna, aria-label y persist
     assert.equal(dom2.themeBtn.textContent, "\u2600\uFE0F");
   });
 });
+
+describe("Cabecera: (4) aire entre el texto y las líneas", () => {
+  const pad = (css) => Number(getBlock(css, ".topbar").join("\n").match(/padding\s*:\s*(\d+)px\s+0\s*;/)?.[1] ?? 0);
+
+  it(".topbar deja margen arriba y abajo en todos los tamaños", () => {
+    assert.ok(pad(STYLES_CSS) >= 10, "base");
+    assert.ok(pad(getMediaBlock(LAYOUT_CSS, "@media (min-width: 1000px)")) >= 12, "escritorio");
+    assert.ok(pad(getMediaBlock(LAYOUT_CSS, "@media (min-width: 1000px) and (max-height: 900px)")) >= 8, "escritorio bajo");
+  });
+});
