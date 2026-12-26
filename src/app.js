@@ -20,7 +20,7 @@ import { claveLineaRuta, claveListaMapa, crearCacheDescuento, crearCacheFiltrado
 import { decidirInicio, puedeLocalizarSolo } from "./permiso-ubicacion.js";
 import { checkStale, initPlanner, openHistory, restaurarPlanGuardado, syncPlannerSummary } from "./planner.js";
 import { textoCuandoPrecios } from "./precios-texto.js";
-import { enlaceReferencia } from "./ref-link.js";
+import { enlaceReferencia, enlaceReferenciaDetallada } from "./ref-link.js";
 import { claveGasolinera, puntosRutaDetalle, urlGoogleMaps } from "./seleccion.js";
 import { initSelectorCoche } from "./selector-coche.js";
 import { leerSesion } from "./sesion.js";
@@ -949,10 +949,17 @@ function renderFeaturedAnswer(kind, payload) {
   var hasDisc = !!(cand.disc && cand.disc.on && cand.disc.value !== 0);
   var savingHtml;
   if (cand !== ref && cand._savingBadge) {
+    var refDetalle = ref && ref.s
+      ? {
+        nombre: titleCase(ref.s.rotulo),
+        municipio: titleCase(ref.s.municipio || ref.s.direccion),
+        precio: typeof ref.eff === "number" && isFinite(ref.eff) ? fmt(ref.eff, 3) + " €/l" : ""
+      }
+      : null;
     savingHtml =
       '<div class="answer-saving">' +
       '<span class="answer-saving-val' + (cand._savingBadgeNeg ? " is-neg" : "") + '">' + esc(cand._savingBadge) + "</span>" +
-      '<span class="answer-saving-sub">frente a ' + enlaceReferencia(refIdx, dest) + '</span></div>';
+      '<span class="answer-saving-sub">frente a ' + enlaceReferenciaDetallada(refIdx, refDetalle, dest) + '</span></div>';
   } else {
     savingHtml =
       '<div class="answer-saving is-ref">' +
