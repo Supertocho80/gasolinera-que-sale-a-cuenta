@@ -99,6 +99,72 @@ export function motores(datos, marca, modelo, anio) {
   return out;
 }
 
+const INDICE_BUSQUEDA = new WeakMap();
+
+const SIGLA_MOTOR_RE = /\b(\d\.\d{1,2})\s*(cdti|dti)\b/gi;
+const SIGLA_BUSQUEDA_RE = /\b(\d\.\d{1,2})(cdti|dti|tdi|hdi|tsi|tfsi|dci|tdci|crdi|jtd|cdi)\b/g;
+
+function normalizarCilindradaYSiglas(s) {
+  return s
+    .replace(/\b(\d),(\d{1,2})(?!\d)/g, '$1.$2')
+    .replace(/\b(\d\.\d{1,2})L\b/gi, '$1')
+    .replace(SIGLA_MOTOR_RE, (_, cil, sigla) => `${cil} ${sigla.toUpperCase()}`)
+    .replace(/\b(cdti|dti)\b/gi, (m) => m.toUpperCase());
+}
+
+function normalizarTokensBusqueda(s) {
+  return normalizarTexto(s)
+    .replace(/\b(\d),(\d{1,2})(?!\d)/g, '$1.$2')
+    .replace(/\b(\d\.\d{1,2})l\b/g, '$1')
+    .replace(SIGLA_BUSQUEDA_RE, '$1 $2');
+}
+
+function construirIndiceItem(marca, modelo, entradas, eeaAnios) {
+  const extras = aliasPara(marca, modelo);
+  const nombre = normalizarTexto(
+    extras ? `${marca} ${modelo} ${extras.join(' ')}` : `${marca} ${modelo}`
+  );
+  const nombreSinGuion = nombre.replace(/-/g, '');
+
+  const tokensMotor = new Set();
+  const aniosSet = new Set();
+
+  if (Array.isArray(entradas)) {
+    for (const [motor, fuelCode, desde, hasta] of entradas) {
+      if (fuelCode === 'd') tokensMotor.add('diesel');
+      else if (fuelCode === 'g') tokensMotor.add('gasolina');
+
+      if (typeof motor === 'string' && motor) {
+        if (BIFUEL_MOTOR_RE.test(motor)) {
+          tokensMotor.add('glp');
+          tokensMotor.add('bifuel');
+        }
+        const norm = normalizarTokensBusqueda(motor);
+        for (const tok of norm.split(/[\s/(),]+/)) {
+          if (tok) tokensMotor.add(tok);
+        }
+      }
+
+      if (Number.isInteger(desde) && Number.isInteger(hasta)) {
+        for (let y = desde; y <= hasta; y++) aniosSet.add(y);
+      }
+    }
+  }
+
+  if (Array.isArray(eeaAnios)) {
+    for (const y of eeaAnios) {
+      if (Number.isInteger(y)) aniosSet.add(y);
+    }
+  }
+
+  return {
+    nombre,
+    nombreSinGuion,
+    motores: tokensMotor.size > 0 ? ` ${[...tokensMotor].join(' ')} ` : '',
+    anios: aniosSet.size > 0 ? aniosSet : null,
+  };
+}
+
 export function catalogoModelos(datos, indice) {
   const porMarca = new Map();
   const agregar = (obj) => {
@@ -123,7 +189,17 @@ export function catalogoModelos(datos, indice) {
   for (const marca of listaMarcas) {
     const listaModelos = [...porMarca.get(marca)].sort(collator.compare);
     for (const modelo of listaModelos) {
-      out.push({ marca, modelo });
+      const item = { marca, modelo };
+      INDICE_BUSQUEDA.set(
+        item,
+        construirIndiceItem(
+          marca,
+          modelo,
+          datos?.marcas?.[marca]?.[modelo],
+          indice?.[marca]?.[modelo]
+        )
+      );
+      out.push(item);
     }
   }
   return out;
@@ -152,25 +228,66 @@ function aliasPara(marca, modelo) {
 
 export function buscarModelos(cat, texto, max = 8) {
   if (!Array.isArray(cat) || typeof texto !== 'string') return [];
-  const tokens = normalizarTexto(texto)
-    .split(/\s+/)
-    .filter((t) => t && !/^\d{4}$/.test(t));
+  const rawTokens = normalizarTokensBusqueda(texto).split(/\s+/).filter(Boolean);
+  const tokens = [];
+  const aniosQuery = [];
+  for (const t of rawTokens) {
+    if (/^\d{4}$/.test(t)) {
+      aniosQuery.push(Number(t));
+    } else {
+      tokens.push(t);
+    }
+  }
   if (tokens.length === 0) return [];
+
+  const tokensSinGuion = tokens.map((t) => t.replace(/-/g, ''));
+  const tokensPrefijo = tokens.map((t) => ` ${t}`);
 
   const matches = [];
   for (let i = 0; i < cat.length; i++) {
     const item = cat[i];
     if (!item || typeof item.marca !== 'string' || typeof item.modelo !== 'string') continue;
-    const extras = aliasPara(item.marca, item.modelo);
-    const hay = normalizarTexto(
-      extras ? `${item.marca} ${item.modelo} ${extras.join(' ')}` : `${item.marca} ${item.modelo}`
-    );
-    const haySinGuion = hay.replace(/-/g, '');
-    if (tokens.every((t) => hay.includes(t) || haySinGuion.includes(t.replace(/-/g, '')))) {
-      matches.push({ marca: item.marca, modelo: item.modelo, idx: i });
+
+    let meta = INDICE_BUSQUEDA.get(item);
+    if (!meta) {
+      meta = construirIndiceItem(item.marca, item.modelo, null, null);
     }
+
+    let ok = true;
+    let soloNombre = true;
+    for (let j = 0; j < tokens.length; j++) {
+      if (meta.nombre.includes(tokens[j]) || meta.nombreSinGuion.includes(tokensSinGuion[j])) {
+        continue;
+      }
+      if (meta.motores && meta.motores.includes(tokensPrefijo[j])) {
+        soloNombre = false;
+        continue;
+      }
+      ok = false;
+      break;
+    }
+    if (!ok) continue;
+
+    const faltaAnio =
+      aniosQuery.length > 0 && (!meta.anios || !aniosQuery.every((y) => meta.anios.has(y)))
+        ? 1
+        : 0;
+
+    matches.push({
+      marca: item.marca,
+      modelo: item.modelo,
+      soloNombre: soloNombre ? 0 : 1,
+      faltaAnio,
+      idx: i,
+    });
   }
-  matches.sort((a, b) => prioridadMarca(a.marca) - prioridadMarca(b.marca) || a.idx - b.idx);
+  matches.sort(
+    (a, b) =>
+      a.soloNombre - b.soloNombre ||
+      a.faltaAnio - b.faltaAnio ||
+      prioridadMarca(a.marca) - prioridadMarca(b.marca) ||
+      a.idx - b.idx
+  );
   return matches.slice(0, max).map(({ marca, modelo }) => ({ marca, modelo }));
 }
 
@@ -227,6 +344,14 @@ function esHibridoCurado(marca, modelo, motor, fuel, anio) {
   return false;
 }
 
+function claveRangoMotor(motor, fuelCode) {
+  const base = nombreMotor(motor, 'es')
+    .replace(/\b16V\b/gi, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  return `${normalizarTexto(base)}\0${fuelCode}`;
+}
+
 export function motoresPara(datos, eea, marca, modelo, anio) {
   const y = Number(anio);
   if (!Number.isInteger(y)) return [];
@@ -236,7 +361,7 @@ export function motoresPara(datos, eea, marca, modelo, anio) {
     const rangos = new Map();
     for (const [motor, fuelCode, desde, hasta] of entradas) {
       if (!Number.isInteger(desde) || !Number.isInteger(hasta)) continue;
-      const k = `${motor}\0${fuelCode}`;
+      const k = claveRangoMotor(motor, fuelCode);
       const prev = rangos.get(k);
       if (!prev) {
         rangos.set(k, { desde, hasta });
@@ -250,7 +375,7 @@ export function motoresPara(datos, eea, marca, modelo, anio) {
     const ciclo = y >= 2019 ? 'WLTP' : 'NEDC';
     for (const [motor, fuelCode, desde, hasta, city, hw] of entradas) {
       if (y < desde || y > hasta) continue;
-      const span = rangos.get(`${motor}\0${fuelCode}`) || { desde, hasta };
+      const span = rangos.get(claveRangoMotor(motor, fuelCode)) || { desde, hasta };
       const fuel = fuelCode === 'd' ? 'diesel' : 'gasolina';
       const hibrido =
         HIBRIDO_MOTOR_RE.test(motor) || esHibridoCurado(marca, modelo, motor, fuel, y);
@@ -338,7 +463,8 @@ export function nombreMotor(raw, lang = 'es') {
     });
   }
 
-  // Normalizar erratas de cilindrada y "Auto automático" / "Auto" final
+  // Normalizar erratas de cilindrada, siglas CDTI/DTI y "Auto automático" / "Auto" final
+  s = normalizarCilindradaYSiglas(s);
   s = s.replace(/\b18L\b/g, '1.8');
   s = s.replace(/\bAuto\s+autom[aá]tico\b/gi, 'automático');
   s = s.replace(/\bAuto\s*$/i, 'automático');
@@ -415,6 +541,7 @@ const TRIM_PATTERNS = [
   /\(\s*TRK\s*\)/gi,
   /\bTREK\b/gi,
   /\bHilti\b/gi,
+  /\b16V\b/gi,
   /\bHB\b/g,
   /\bTS\b/g,
 ];
@@ -590,6 +717,13 @@ export function faltaPara(estado = {}) {
 const MAX_COCHES = 50;
 const MAX_NOMBRE = 120;
 
+function claveNombreGuardado(nombre) {
+  const s = normalizarCilindradaYSiglas(String(nombre ?? ''))
+    .replace(/\bmanual(?:\s+manual)+\b/gi, 'manual')
+    .replace(/\b16V\b/gi, ' ');
+  return normalizarTexto(s).replace(/\s{2,}/g, ' ').trim();
+}
+
 export function crearOSeleccionar(cars, datos) {
   if (!Array.isArray(cars) || !datos || typeof datos !== 'object') return null;
   const { nombre, fuel, city, hw, tank } = datos;
@@ -601,8 +735,14 @@ export function crearOSeleccionar(cars, datos) {
   if (typeof hw !== 'number' || !Number.isFinite(hw) || hw <= 0) return null;
   if (typeof tank !== 'number' || !Number.isFinite(tank) || tank < 5 || tank > 200) return null;
 
+  const claveBuscada = claveNombreGuardado(name);
   const existenteIdx = cars.findIndex(
-    (c) => c && c.name === name && c.fuel === fuel && c.city === city && c.hw === hw
+    (c) =>
+      c &&
+      c.fuel === fuel &&
+      c.city === city &&
+      c.hw === hw &&
+      (c.name === name || claveNombreGuardado(c.name) === claveBuscada)
   );
 
   if (existenteIdx >= 0) {

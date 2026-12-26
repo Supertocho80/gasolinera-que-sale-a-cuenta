@@ -18,7 +18,7 @@ import { renderPanelDescuentos } from "./panel-descuentos.js";
 import { claveCoche } from "./perfil-coches.js";
 import { claveLineaRuta, claveListaMapa, crearCacheDescuento, crearCacheFiltrado } from "./perf-cache.js";
 import { decidirInicio, puedeLocalizarSolo } from "./permiso-ubicacion.js";
-import { initPlanner, openHistory, syncPlannerSummary } from "./planner.js";
+import { checkStale, initPlanner, openHistory, restaurarPlanGuardado, syncPlannerSummary } from "./planner.js";
 import { textoCuandoPrecios } from "./precios-texto.js";
 import { enlaceReferencia } from "./ref-link.js";
 import { claveGasolinera, puntosRutaDetalle, urlGoogleMaps } from "./seleccion.js";
@@ -56,7 +56,7 @@ export var state = {
   mode: "euros", amount: 50, radiusKm: 15,
   origin: { lat: HOME.lat, lon: HOME.lon, label: HOME.label, manual: false, reserva: true, esZona: false },
   destination: null,
-  stations: null, pricesFecha: "", pricesSource: "", refreshing: false, lastRefreshTry: 0,
+  stations: null, pricesFecha: "", pricesSource: "", pricesError: false, refreshing: false, lastRefreshTry: 0,
   lastList: [], lastDirect: null, routeLine: null, routeLineEstimated: false, seq: 0,
   stationFilter: "", showOtherFuel: false, selectedKey: ""
 };
@@ -535,6 +535,7 @@ function refreshPricesWhen() {
 function applyPrices(res) {
   state.stations = res.stations;
   state.pricesFecha = res.fecha; state.pricesSource = res.source;
+  state.pricesError = false;
   refreshPricesWhen();
   if (typeof syncPlannerSummary === "function") syncPlannerSummary();
 }
@@ -3100,6 +3101,7 @@ export function init() {
   initTabs();
   initTheme();
   initI18n();
+  restaurarPlanGuardado();
   syncResponsiveMap();
   if (savedOrigin) updateMastheadCity();
   var originReadyP = startInitialLocate(savedOrigin);
@@ -3110,6 +3112,8 @@ export function init() {
   }).then(function () {
     compute();
   }).catch(function () {
+    state.pricesError = true;
+    if (typeof checkStale === "function") checkStale();
     setRecalculando(false);
     $("status").textContent = "";
     var errMsg = "No se han podido cargar los precios oficiales ahora mismo. Comprueba tu conexión y recarga la página en un momento.";

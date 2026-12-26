@@ -19,6 +19,7 @@ const CLAVES_VISITA = [
   "gasolinera_city_cache_v1",
   "gasolinera_city_cache_v2",
   "gasolinera_osrm_cache_v1",
+  "gasolinera_osrm_cache_v2",
   "planDetourKm",
   "counter-token",
   "counter-user",

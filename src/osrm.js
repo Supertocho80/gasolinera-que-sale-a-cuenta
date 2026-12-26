@@ -4,7 +4,8 @@
    localStorage con tope de tamaño (~1,5 MB) y caducidad (7 días), y
    aísla la cancelación entre llamantes que comparten una petición. */
 
-var STORAGE_KEY = "gasolinera_osrm_cache_v1";
+var STORAGE_KEY = "gasolinera_osrm_cache_v2";
+var OLD_STORAGE_KEY = "gasolinera_osrm_cache_v1";
 var TTL_MS = 7 * 24 * 60 * 60 * 1000;
 var MAX_CACHE_BYTES = 1500000;
 
@@ -16,7 +17,8 @@ var inflightGeo = Object.create(null);
 
 function isHighwayRef(ref) {
   return String(ref || "").split(";").some(function (t) {
-    return /^(AP|A|R)-\d{1,2}$/.test(t.trim());
+    var s = t.trim();
+    return /^(AP|A|R)-\d{1,2}$/.test(s) || /^M-(30|40|45|50)$/.test(s);
   });
 }
 
@@ -64,7 +66,10 @@ function ensureLoaded() {
   cache = Object.create(null);
   var raw = null;
   try {
-    if (typeof localStorage !== "undefined") raw = localStorage.getItem(STORAGE_KEY);
+    if (typeof localStorage !== "undefined") {
+      try { localStorage.removeItem(OLD_STORAGE_KEY); } catch (err) {}
+      raw = localStorage.getItem(STORAGE_KEY);
+    }
   } catch (e) {
     return cache;
   }

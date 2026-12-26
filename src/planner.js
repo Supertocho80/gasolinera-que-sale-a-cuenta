@@ -1,10 +1,12 @@
-import { $, car, discountFor, esc, fetchJson, fmt, state, titleCase } from "./app.js";
+import { $, car, esc, fetchJson, fmt, state, titleCase } from "./app.js";
 import { avisoZona } from "./buscador-ui.js";
 import { currentLang, translateText } from "./i18n.js";
 import { campoNumerico } from "./campo-numerico.js";
 import { loadLeaflet } from "./leaflet-loader.js";
-import { routeSteps } from "./osrm.js";
-import { adelgazar, consumoViaje, firmaPlan, litrosMostrados, planificar } from "./plan-viaje.js";
+import { classifyStep, routeSteps } from "./osrm.js";
+import { consumoViaje, firmaPlan, litrosMostrados } from "./plan-viaje.js";
+import { CLAVE_PLAN_CACHE, borrarPlanCache, guardarPlanCache, leerPlanCache } from "./plan-cache.js";
+import { calcularPlanRuta, construirRutaDesdeSteps, crearClienteWorkerPlan, textoResumenRuta } from "./planner-engine.js";
 import { sanear, validar } from "./validacion.js";
 
 /* ---------- Planificador de viaje largo + histórico de precios ---------- */
@@ -26,22 +28,17 @@ var planLitresField = null;
 var planMap = null;
 var planMapLayer = null;
 var planMapBounds = null;
+var planWorkerClient = crearClienteWorkerPlan({
+  createWorker: function () {
+    if (typeof Worker !== "function") throw new Error("Worker no disponible");
+    return new Worker(new URL("./planner.worker.js", import.meta.url), { type: "module" });
+  },
+  runSync: calcularPlanRuta
+});
 
 function t(es, en) {
   return currentLang() === "en" ? en : es;
 }
-
-function effPrice(s, c) {
-  var pump = s[(c || car()).fuel];
-  if (!pump) return null;
-  var disc = discountFor(s.rotulo);
-  var eff = pump;
-  if (disc && disc.on && disc.value) {
-    eff = disc.type === "percent" ? pump * (1 - disc.value / 100) : pump - disc.value / 100;
-  }
-  return Math.max(0.01, eff);
-}
-function is24h(s) { return /24\s*H/i.test(s.horario || ""); }
 
 function currentPlanSignature() {
   var c = car();
@@ -94,7 +91,7 @@ function ensureStaleEl() {
   return el;
 }
 
-function checkStale() {
+export function checkStale() {
   var out = $("plan-out");
   var staleEl = ensureStaleEl();
   if (!out) return;
@@ -106,7 +103,8 @@ function checkStale() {
     }
     return;
   }
-  var isStale = currentPlanSignature() !== planner.lastSig;
+  if (!state.stations && !state.pricesError) return;
+  var isStale = Boolean(state.pricesError) || currentPlanSignature() !== planner.lastSig;
   if (isStale === plannerUi.lastStale) return;
   plannerUi.lastStale = isStale;
   out.classList.toggle("stale", isStale);
@@ -205,49 +203,10 @@ function syncPlanner() {
 function fetchRouteGeometry(o, d, c) {
   var carData = c || car();
   return routeSteps([o, d]).then(function (steps) {
-    var points = [], cumKm = 0, cumFuel = 0;
-    steps.forEach(function (step) {
-      var cons = consumoViaje(carData);
-      var coords = step.coords || [];
-      var stepKm = step.distance / 1000;
-      coords.forEach(function (xy, i) {
-        var frac = coords.length > 1 ? i / (coords.length - 1) : 0;
-        points.push({
-          lat: xy[1], lon: xy[0],
-          km: cumKm + stepKm * frac,
-          fuel: cumFuel + stepKm * frac * cons / 100
-        });
-      });
-      cumKm += stepKm;
-      cumFuel += stepKm * cons / 100;
-    });
-    return { points: points, totalKm: cumKm, totalFuel: cumFuel };
+    var route = construirRutaDesdeSteps(steps, carData, classifyStep);
+    if (!isFinite(route.consumoAplicado)) route.consumoAplicado = consumoViaje(carData);
+    return route;
   });
-}
-
-function projectOnRoute(route, lat, lon) {
-  // Proyección en km locales sobre cada segmento; devuelve km de ruta y
-  // distancia perpendicular (desvío de ida) a la gasolinera.
-  var kx = 111 * Math.cos(lat * Math.PI / 180), ky = 111;
-  var best = null;
-  for (var i = 0; i + 1 < route.points.length; i++) {
-    var a = route.points[i], b = route.points[i + 1];
-    var ax = (a.lon - lon) * kx, ay = (a.lat - lat) * ky;
-    var bx = (b.lon - lon) * kx, by = (b.lat - lat) * ky;
-    var dx = bx - ax, dy = by - ay;
-    var len2 = dx * dx + dy * dy;
-    var frac = len2 === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2));
-    var px = ax + dx * frac, py = ay + dy * frac;
-    var dist = Math.hypot(px, py);
-    if (!best || dist < best.dist) {
-      best = {
-        dist: dist,
-        km: a.km + (b.km - a.km) * frac,
-        fuel: a.fuel + (b.fuel - a.fuel) * frac
-      };
-    }
-  }
-  return best;
 }
 
 function whyText(st) {
@@ -475,6 +434,7 @@ function renderPlanMap(plan, route, ctx) {
 function showPlanError(cls, msg, errCode) {
   planner.lastSig = null;
   planner.lastPlan = null;
+  try { borrarPlanCache(window.sessionStorage); } catch (e) {}
   checkStale();
   hidePlanMap();
   var attr = errCode ? ' data-plan-error="' + errCode + '"' : "";
@@ -572,58 +532,57 @@ function runPlanner() {
 
   fetchRouteGeometry(o, d, c).then(function (route) {
     if (seq !== planner.seq) return;
-    var cands = [];
-    state.stations.forEach(function (s) {
-      var eff = effPrice(s, c);
-      if (!eff) return;
-      if (only24 && !is24h(s)) return;
-      // Prefiltro barato por caja antes de proyectar.
-      if (Math.abs(s.lat - o.lat) > 12 || Math.abs(s.lon - o.lon) > 12) return;
-      var p = projectOnRoute(route, s.lat, s.lon);
-      if (!p || 2 * p.dist > maxDetour) return;
-      if (p.km < 1 || p.km > route.totalKm - 1) return;
-      cands.push({
-        s: s,
-        eff: eff,
-        km: p.km,
-        routeFuel: p.fuel,
-        halfDetour: p.dist * consumoViaje(c) / 100,
-        detourKm: 2 * p.dist
-      });
+    var discountsSnap = (state.discounts || []).map(function (disc) {
+      return {
+        label: disc.label,
+        terms: disc.terms ? disc.terms.slice() : [],
+        type: disc.type,
+        value: disc.value,
+        on: !!disc.on
+      };
     });
-    cands.sort(function (a, b) { return a.km - b.km; });
-    var slim = adelgazar(cands);
+    var s0 = state.stations && state.stations.length ? state.stations[0] : null;
+    var stationsKey = (state.pricesFecha || "") + ":" + (state.stations ? state.stations.length : 0) + ":" +
+      (s0 ? (s0.diesel || s0.gasolina || "") : "");
 
-    var plan = planificar({
-      cands: slim,
-      totalFuel: route.totalFuel,
-      tank: c.tank,
+    return planWorkerClient.planificarAsync(seq, {
+      stations: state.stations,
+      stationsKey: stationsKey,
+      route: route,
+      car: c,
+      origin: o,
+      discounts: discountsSnap,
+      only24: only24,
+      maxDetour: maxDetour,
       startL: startL,
       reserveL: reserveL,
       strategy: strategy,
       minBuyL: minBuyL,
       maxBuyL: maxBuyL,
-      maxBuyEur: maxBuyEur,
-      maxDetourKm: maxDetour
+      maxBuyEur: maxBuyEur
+    }).then(function (plan) {
+      if (seq !== planner.seq) return;
+      var ctx = {
+        origin: o,
+        destination: d,
+        tank: c.tank,
+        fuel: c.fuel,
+        startL: startL,
+        reserveL: reserveL,
+        minBuyL: minBuyL,
+        maxBuyL: maxBuyL,
+        maxBuyEur: maxBuyEur,
+        maxDetour: maxDetour,
+        only24: only24
+      };
+      planner.lastPlan = { plan: plan, route: route, ctx: ctx };
+      planner.lastSig = sig;
+      try {
+        guardarPlanCache(window.sessionStorage, { plan: plan, route: route, ctx: ctx, sig: sig });
+      } catch (e) {}
+      renderPlan(plan, route, ctx);
+      checkStale();
     });
-
-    var ctx = {
-      origin: o,
-      destination: d,
-      tank: c.tank,
-      fuel: c.fuel,
-      startL: startL,
-      reserveL: reserveL,
-      minBuyL: minBuyL,
-      maxBuyL: maxBuyL,
-      maxBuyEur: maxBuyEur,
-      maxDetour: maxDetour,
-      only24: only24
-    };
-    planner.lastPlan = { plan: plan, route: route };
-    planner.lastSig = sig;
-    renderPlan(plan, route, ctx);
-    checkStale();
   }).catch(function () {
     if (seq !== planner.seq) return;
     showPlanError(
@@ -638,10 +597,7 @@ function runPlanner() {
 
 function renderPlan(plan, route, ctx) {
   var o = ctx.origin, d = ctx.destination;
-  var headerRoute = t(
-    "Ruta " + esc(o.label) + " → " + esc(d.label) + ": <b>" + fmt(route.totalKm, 2) + " km</b>, gasto estimado <b>" + fmt(route.totalFuel, 2) + " l</b>.",
-    "Route " + esc(o.label) + " → " + esc(d.label) + ": <b>" + fmt(route.totalKm, 2) + " km</b>, estimated fuel <b>" + fmt(route.totalFuel, 2) + " l</b>."
-  );
+  var headerRoute = textoResumenRuta(route, esc(o.label), esc(d.label), currentLang(), fmt);
 
   // Los mismos avisos que Ranking: origen de ejemplo y zona entera.
   var avisos = [];
@@ -915,4 +871,29 @@ export function initPlanner() {
     });
   });
   $("history-close").addEventListener("click", function () { $("history-modal").close(); });
+}
+
+export function restaurarPlanGuardado() {
+  try {
+    if (!$("plan-out") || !state || !state.destination) return false;
+    var cached = leerPlanCache(window.sessionStorage);
+    if (!cached || !cached.plan || !cached.route || !cached.ctx) {
+      try {
+        if (window.sessionStorage && window.sessionStorage.getItem(CLAVE_PLAN_CACHE) !== null) {
+          borrarPlanCache(window.sessionStorage);
+        }
+      } catch (err) {}
+      return false;
+    }
+    planner.lastPlan = { plan: cached.plan, route: cached.route, ctx: cached.ctx };
+    planner.lastSig = cached.sig || null;
+    renderPlan(cached.plan, cached.route, cached.ctx);
+    checkStale();
+    return true;
+  } catch (e) {
+    planner.lastPlan = null;
+    planner.lastSig = null;
+    try { borrarPlanCache(window.sessionStorage); } catch (err) {}
+    return false;
+  }
 }

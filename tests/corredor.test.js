@@ -1,7 +1,10 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   polylineFromSteps,
+  prepararIndiceLinea,
   distanceToRouteKm,
   collectWithinDetour,
   radiusLabel,
@@ -193,5 +196,122 @@ describe("OSRM caído", function () {
       cand.estimated = true;
     }, { maxKm: 10, want: 5, batchSize: 1 });
     assert.deepEqual(accepted, []);
+  });
+});
+
+function distanceToRouteKmNaive(lat, lon, line, maxKm) {
+  if (!Array.isArray(line) || !line.length) return Infinity;
+  var hasMax = typeof maxKm === "number" && isFinite(maxKm);
+  var ky = 111;
+  var kx = 111 * Math.cos(lat * Math.PI / 180);
+  if (line.length === 1) {
+    var d0 = Math.hypot((lon - line[0][1]) * kx, (lat - line[0][0]) * ky);
+    return (hasMax && d0 > maxKm) ? Infinity : d0;
+  }
+  var latMargin = hasMax ? maxKm / ky : Infinity;
+  var lonMargin = hasMax ? (kx > 1e-6 ? maxKm / kx : Infinity) : Infinity;
+  var best = Infinity;
+  for (var i = 0; i < line.length - 1; i++) {
+    var a = line[i], b = line[i + 1];
+    if (hasMax) {
+      var minLat = a[0] < b[0] ? a[0] : b[0];
+      var maxLat = a[0] > b[0] ? a[0] : b[0];
+      if (lat < minLat - latMargin || lat > maxLat + latMargin) continue;
+      var minLon = a[1] < b[1] ? a[1] : b[1];
+      var maxLon = a[1] > b[1] ? a[1] : b[1];
+      if (lon < minLon - lonMargin || lon > maxLon + lonMargin) continue;
+    }
+    var px = (lon - a[1]) * kx;
+    var py = (lat - a[0]) * ky;
+    var dx = (b[1] - a[1]) * kx;
+    var dy = (b[0] - a[0]) * ky;
+    var len2 = dx * dx + dy * dy;
+    var t = len2 === 0 ? 0 : Math.max(0, Math.min(1, (px * dx + py * dy) / len2));
+    var d = Math.hypot(px - t * dx, py - t * dy);
+    if (d < best) best = d;
+  }
+  return (hasMax && best > maxKm) ? Infinity : best;
+}
+
+describe("distanceToRouteKm — poda espacial exacta y equivalencia", function () {
+  it("prepararIndiceLinea construye y cachea el índice sin mutar la polilínea", function () {
+    var line = [[41.0, 0.0], [41.0, 1.0], [42.0, 1.0]];
+    var idx1 = prepararIndiceLinea(line);
+    var idx2 = prepararIndiceLinea(line);
+    assert.ok(idx1 && idx1.numSegs === 2);
+    assert.strictEqual(idx1, idx2, "debe reutilizar el índice cacheado para la misma referencia");
+    assert.deepEqual(Object.keys(line), ["0", "1", "2"], "no debe añadir propiedades enumerables a line");
+  });
+
+  it("resultado bit a bit idéntico al algoritmo ingenuo en todas las estaciones reales y casos límite", function () {
+    var raw = JSON.parse(readFileSync(join(process.cwd(), "precios.json"), "utf8"));
+    var stations = raw.estaciones.map(function (e) { return { lat: e[0], lon: e[1] }; });
+    var line = [];
+    var nPts = 5000;
+    for (var i = 0; i < nPts; i++) {
+      var t = i / (nPts - 1);
+      line.push([
+        43.36 + (36.84 - 43.36) * t + Math.sin(t * 25) * 0.15,
+        -8.41 + (-2.46 + 8.41) * t + Math.cos(t * 20) * 0.15
+      ]);
+    }
+    var mid = line[Math.floor(nPts / 2)];
+    var ky = 111;
+    var extras = [
+      { lat: mid[0] + (10 - 1e-5) / ky, lon: mid[1] },
+      { lat: mid[0] + 10 / ky, lon: mid[1] },
+      { lat: mid[0] + (10 + 1e-5) / ky, lon: mid[1] },
+      { lat: mid[0], lon: mid[1] }
+    ];
+    var all = stations.concat(extras);
+
+    var inside = 0;
+    for (var k = 0; k < all.length; k++) {
+      var s = all[k];
+      if (!isFinite(s.lat) || !isFinite(s.lon)) continue;
+      var ref = distanceToRouteKmNaive(s.lat, s.lon, line, 10);
+      var fast = distanceToRouteKm(s.lat, s.lon, line, 10);
+      assert.strictEqual(fast, ref, "difiere en estación " + k + " con maxKm=10");
+      if (isFinite(fast)) inside++;
+    }
+    assert.ok(inside > 50, "debe haber suficientes estaciones dentro del corredor (" + inside + ")");
+
+    // Muestra sin maxKm (ilimitado)
+    for (var m = 0; m < 150; m++) {
+      var sm = all[(m * 73) % all.length];
+      if (!isFinite(sm.lat) || !isFinite(sm.lon)) continue;
+      assert.strictEqual(
+        distanceToRouteKm(sm.lat, sm.lon, line),
+        distanceToRouteKmNaive(sm.lat, sm.lon, line),
+        "difiere sin maxKm en muestra " + m
+      );
+    }
+
+    // Segmentos degenerados y maxKm negativo
+    var deg = [[40.0, -3.0], [40.0, -3.0], [40.1, -3.0]];
+    assert.strictEqual(distanceToRouteKm(40.05, -3.005, deg, 5), distanceToRouteKmNaive(40.05, -3.005, deg, 5));
+    assert.strictEqual(distanceToRouteKm(40.05, -3.0, deg, -1), Infinity);
+  });
+
+  it("elimina el bloqueo del hilo principal: 11k estaciones x 5000 puntos en < 50 ms", function () {
+    var raw = JSON.parse(readFileSync(join(process.cwd(), "precios.json"), "utf8"));
+    var stations = raw.estaciones.map(function (e) { return { lat: e[0], lon: e[1], diesel: e[7] }; });
+    var line = [];
+    for (var i = 0; i < 5000; i++) {
+      var t = i / 4999;
+      line.push([
+        43.36 + (36.84 - 43.36) * t + Math.sin(t * 25) * 0.15,
+        -8.41 + (-2.46 + 8.41) * t + Math.cos(t * 20) * 0.15
+      ]);
+    }
+    var t0 = performance.now();
+    var matched = 0;
+    for (var j = 0; j < stations.length; j++) {
+      if (!stations[j].diesel) continue;
+      if (distanceToRouteKm(stations[j].lat, stations[j].lon, line, 10) <= 10) matched++;
+    }
+    var dt = performance.now() - t0;
+    assert.ok(matched > 50);
+    assert.ok(dt < 50, "tardó " + dt.toFixed(1) + " ms, debe bajar de 50 ms");
   });
 });
