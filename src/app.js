@@ -4,7 +4,7 @@ import { campoNumerico } from "./campo-numerico.js";
 import { convertirCantidad, topeCantidad } from "./cantidad.js";
 import { COCHES_MEDIOS, esPrimeraVisita, prepararCoches } from "./coche-medio.js";
 import { crearOSeleccionar } from "./coches.js";
-import { collectWithinDetour, distanceToRouteKm, fijarNetoEquivalente, polylineFromSteps, radiusLabel, routeNotice } from "./corridor.js";
+import { collectWithinDetour, distanceToRouteKm, fijarNetoEquivalente, findNearestWithinDetour, polylineFromSteps, radiusLabel, routeNotice } from "./corridor.js";
 import { initCounter, prefillRefuel, sincronizarCochesPerfil } from "./counter.js";
 import { PRESETS_CUENTA, cocheVisible, etiquetaRegistrar, haySesion, indiceInicial, indiceTrasBorrar, migrarCochesCuenta } from "./cuenta.js";
 import { numero } from "./formato.js";
@@ -781,7 +781,8 @@ function compute() {
       showEmpty();
       return;
     }
-    var nearest = cands.slice().sort(function (a, b) { return a.reach - b.reach; })[0];
+    var byReach = cands.slice().sort(function (a, b) { return a.reach - b.reach; });
+    var nearest = byReach[0];
     cands.forEach(function (cand) {
       if (state.mode === "euros") {
         var repEst = repostaje(state.amount, cand.eff, c.tank);
@@ -844,17 +845,26 @@ function compute() {
           showEmpty();
           return;
         }
-        if (dest && done.indexOf(nearest) < 0) {
-          nearest = done.slice().sort(function (a, b) { return a.reach - b.reach; })[0];
-        }
-        /* La referencia del depósito lleno es la definitiva, tras el filtro de desvío. */
-        if (state.mode === "euros") fijarNetoEquivalente(done, nearest.eff);
-        done.sort(function (a, b) { return a.rankKey - b.rankKey; });
-        if (computeAbort === ctl) computeAbort = null;
-        if (dest) {
-          setRouteNotice(routeNotice(lineFailed, anyEstimated || !(direct && direct.road), capped));
-        }
-        render(done, nearest, direct);
+        var refP = (dest && done.indexOf(nearest) < 0)
+          ? findNearestWithinDetour(byReach, evaluateCand, { maxKm: state.radiusKm, signal: signal })
+          : Promise.resolve(nearest);
+        return refP.then(function (ref) {
+          if (seq !== state.seq || (signal && signal.aborted)) return;
+          if (ref) {
+            nearest = ref;
+            if (done.indexOf(ref) < 0) done.push(ref);
+          } else if (dest && done.indexOf(nearest) < 0) {
+            nearest = done.slice().sort(function (a, b) { return a.reach - b.reach; })[0];
+          }
+          /* La referencia del depósito lleno es la definitiva, tras el filtro de desvío. */
+          if (state.mode === "euros") fijarNetoEquivalente(done, nearest.eff);
+          done.sort(function (a, b) { return a.rankKey - b.rankKey; });
+          if (computeAbort === ctl) computeAbort = null;
+          if (dest) {
+            setRouteNotice(routeNotice(lineFailed, anyEstimated || !(direct && direct.road), capped));
+          }
+          render(done, nearest, direct);
+        });
       });
     });
   }).catch(function (err) {

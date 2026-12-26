@@ -193,6 +193,10 @@ export function distanceToRouteKm(lat, lon, line, maxKm) {
   return (hasMax && best > maxKm) ? Infinity : best;
 }
 
+function withinDetour(cand, maxKm) {
+  return cand.noDetourData === true || cand.extraKm <= maxKm + 1e-9;
+}
+
 export function collectWithinDetour(pool, evaluate, opts) {
   opts = opts || {};
   var maxKm = opts.maxKm;
@@ -215,10 +219,38 @@ export function collectWithinDetour(pool, evaluate, opts) {
     })).then(function (res) {
       if (signal && signal.aborted) return accepted;
       for (var j = 0; j < res.length && accepted.length < want; j++) {
-        if (res[j].noDetourData === true || res[j].extraKm <= maxKm + 1e-9) accepted.push(res[j]);
+        if (withinDetour(res[j], maxKm)) accepted.push(res[j]);
       }
       return next();
     });
+  }
+
+  return next();
+}
+
+export function findNearestWithinDetour(cands, evaluate, opts) {
+  opts = opts || {};
+  var maxKm = opts.maxKm;
+  var signal = opts.signal || null;
+  if (!Array.isArray(cands) || !cands.length) return Promise.resolve(null);
+  var ordered = cands.slice().sort(function (a, b) { return a.reach - b.reach; });
+  var i = 0;
+
+  function next() {
+    while (i < ordered.length) {
+      if (signal && signal.aborted) return Promise.resolve(null);
+      var cand = ordered[i++];
+      if (cand.mix) {
+        if (withinDetour(cand, maxKm)) return Promise.resolve(cand);
+        continue;
+      }
+      return Promise.resolve(evaluate(cand)).then(function () {
+        if (signal && signal.aborted) return null;
+        if (withinDetour(cand, maxKm)) return cand;
+        return next();
+      });
+    }
+    return Promise.resolve(null);
   }
 
   return next();

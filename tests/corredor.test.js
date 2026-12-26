@@ -7,6 +7,7 @@ import {
   prepararIndiceLinea,
   distanceToRouteKm,
   collectWithinDetour,
+  findNearestWithinDetour,
   radiusLabel,
   routeNotice
 } from "../src/corridor.js";
@@ -313,5 +314,110 @@ describe("distanceToRouteKm — poda espacial exacta y equivalencia", function (
     var dt = performance.now() - t0;
     assert.ok(matched > 50);
     assert.ok(dt < 50, "tardó " + dt.toFixed(1) + " ms, debe bajar de 50 ms");
+  });
+});
+
+describe("findNearestWithinDetour", function () {
+  it("con descuento y sin él devuelve la misma referencia de menor reach aunque nearest se descarte y la referencia no esté en done", async function () {
+    function runScenario(withDiscount) {
+      var cands = [
+        { id: "A", reach: 0.5, eff: 1.60, _detour: 8.0 },
+        { id: "B", reach: 1.0, eff: 1.70, _detour: 2.0 },
+        { id: "C", reach: 2.0, eff: 1.55, _detour: 2.0 },
+        { id: "D", reach: 3.0, eff: 1.50, _detour: 2.0 },
+        { id: "E", reach: 4.0, eff: withDiscount ? 1.48 : 1.58, _detour: 2.0 }
+      ];
+      var evalCounts = {};
+      function evaluate(cand) {
+        evalCounts[cand.id] = (evalCounts[cand.id] || 0) + 1;
+        cand.mix = { km: 10 + cand._detour, cityKm: 2, hwKm: 8 + cand._detour, road: true };
+        cand.extraKm = cand._detour;
+        return Promise.resolve(cand);
+      }
+      var nearest = cands.slice().sort(function (a, b) { return a.reach - b.reach; })[0];
+      var byScore = cands.slice().sort(function (a, b) { return a.eff - b.eff; });
+      var pool = [nearest].concat(byScore.filter(function (x) { return x !== nearest; }));
+      return collectWithinDetour(pool, evaluate, {
+        maxKm: 5,
+        want: 2,
+        maxTries: 5,
+        batchSize: 2
+      }).then(function (done) {
+        return findNearestWithinDetour(cands, evaluate, { maxKm: 5 }).then(function (ref) {
+          return { done: done, ref: ref, evalCounts: evalCounts };
+        });
+      });
+    }
+
+    var sinDesc = await runScenario(false);
+    var conDesc = await runScenario(true);
+
+    // Con la lógica antigua (elegir entre done), activar descuento en E cambiaba la referencia de C a D.
+    assert.deepEqual(sinDesc.done.map(function (c) { return c.id; }), ["D", "C"]);
+    assert.deepEqual(conDesc.done.map(function (c) { return c.id; }), ["E", "D"]);
+
+    // Con la regla correcta, la referencia es B (menor reach aceptada) en ambos casos.
+    assert.equal(sinDesc.ref && sinDesc.ref.id, "B");
+    assert.equal(conDesc.ref && conDesc.ref.id, "B");
+
+    // No re-evalúa candidatas que ya tenían mix (A fue evaluada en collectWithinDetour).
+    assert.equal(sinDesc.evalCounts.A, 1);
+    assert.equal(sinDesc.evalCounts.B, 1);
+    assert.equal(conDesc.evalCounts.A, 1);
+    assert.equal(conDesc.evalCounts.B, 1);
+  });
+
+  it("reutiliza el criterio de aceptación (noDetourData y tolerancia maxKm) y devuelve null si ninguna cumple", async function () {
+    var cands = [
+      { id: "descartada", reach: 0.5, _detour: 5.1 },
+      { id: "sinDatos", reach: 1.0, _detour: 20, _noDetourData: true },
+      { id: "lejana", reach: 2.0, _detour: 1.0 }
+    ];
+    var ref = await findNearestWithinDetour(cands, function (cand) {
+      cand.mix = { km: 10, cityKm: 0, hwKm: 10, road: false };
+      cand.extraKm = cand._detour;
+      if (cand._noDetourData) cand.noDetourData = true;
+      return Promise.resolve(cand);
+    }, { maxKm: 5 });
+    assert.equal(ref && ref.id, "sinDatos");
+
+    var none = await findNearestWithinDetour([
+      { id: "x", reach: 1.0, _detour: 10 },
+      { id: "y", reach: 2.0, _detour: 12 }
+    ], function (cand) {
+      cand.mix = { km: 20, cityKm: 0, hwKm: 20, road: true };
+      cand.extraKm = cand._detour;
+      return Promise.resolve(cand);
+    }, { maxKm: 5 });
+    assert.equal(none, null);
+  });
+
+  it("respeta signal si ya está abortado o se aborta durante la búsqueda", async function () {
+    var ctl1 = new AbortController();
+    ctl1.abort();
+    var calls1 = 0;
+    var r1 = await findNearestWithinDetour([{ id: "a", reach: 1 }], function (cand) {
+      calls1++;
+      cand.mix = { km: 1, road: true };
+      cand.extraKm = 1;
+      return Promise.resolve(cand);
+    }, { maxKm: 5, signal: ctl1.signal });
+    assert.equal(calls1, 0);
+    assert.equal(r1, null);
+
+    var ctl2 = new AbortController();
+    var calls2 = 0;
+    var r2 = await findNearestWithinDetour([
+      { id: "a", reach: 1, _detour: 10 },
+      { id: "b", reach: 2, _detour: 1 }
+    ], function (cand) {
+      calls2++;
+      cand.mix = { km: 10, road: true };
+      cand.extraKm = cand._detour;
+      if (cand.id === "a") ctl2.abort();
+      return Promise.resolve(cand);
+    }, { maxKm: 5, signal: ctl2.signal });
+    assert.equal(calls2, 1);
+    assert.equal(r2, null);
   });
 });
