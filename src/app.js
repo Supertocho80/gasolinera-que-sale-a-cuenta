@@ -1817,6 +1817,7 @@ function updateSummaryLine() {
   if (sumFuel) sumFuel.textContent = c.fuel === "diesel" ? "Diésel" : "Gasolina 95";
   if (sumRadius) sumRadius.textContent = state.destination ? state.radiusKm + " km de desvío" : state.radiusKm + " km";
   if (typeof syncPlannerSummary === "function") syncPlannerSummary();
+  if (typeof syncGlobalCarBar === "function") syncGlobalCarBar();
   if (sumDisc) sumDisc.textContent = resumenDescuentos(state.discounts);
 }
 
@@ -1869,6 +1870,50 @@ function schedule() {
   debounceT = setTimeout(compute, 250);
 }
 
+export function selectCarByIndex(idx) {
+  if (idx < 0 || idx >= state.cars.length) return;
+  if (carEditor) carEditor.onSelectCar(idx);
+  else state.carIdx = idx;
+  saveCars(false);
+  syncCarEdit(); renderCars(); syncMyCar(); syncAmount(); schedule();
+}
+
+function syncGlobalCarBar() {
+  var info = $("global-car-info");
+  var c = car();
+  if (!info || !c) return;
+  info.textContent = c.name + " · " + (c.fuel === "diesel" ? "Diésel" : "Gasolina 95") +
+    " · " + fmt(c.mixed, 1) + " l/100 km · " + c.tank + " l";
+}
+
+function renderCarModal() {
+  var list = $("car-modal-list");
+  if (!list) return;
+  var conSesion = haySesion();
+  list.innerHTML = state.cars.map(function (c, i) {
+    if (!cocheVisible(c, { conSesion: conSesion, seleccionado: i === state.carIdx })) return "";
+    return '<button type="button" class="car' + (c.custom ? " custom" : "") + '" data-car-modal-i="' + i + '" aria-pressed="' + (i === state.carIdx) + '">' +
+      '<span class="nm">' + esc(c.name) + (c.custom ? " ✎" : "") + '</span>' +
+      '<span class="meta">' + (c.custom ? "Pon tu combustible y tus consumos" :
+        (c.fuel === "diesel" ? "Diésel" : "Gasolina 95") + " · " + fmt(c.mixed, 1) + " l/100 km · depósito " + c.tank + " l") + "</span></button>";
+  }).join("");
+  Array.prototype.forEach.call(list.children, function (btn) {
+    btn.addEventListener("click", function () {
+      var idx = Number(btn.getAttribute("data-car-modal-i"));
+      selectCarByIndex(idx);
+      var modal = $("car-modal");
+      if (modal && modal.open) modal.close();
+    });
+  });
+}
+
+function openCarModal() {
+  var modal = $("car-modal");
+  if (!modal) return;
+  renderCarModal();
+  if (!modal.open) modal.showModal();
+}
+
 function renderCars() {
   var conSesion = haySesion();
   $("cars").innerHTML = state.cars.map(function (c, i) {
@@ -1880,11 +1925,7 @@ function renderCars() {
   }).join("");
   Array.prototype.forEach.call($("cars").children, function (btn) {
     btn.addEventListener("click", function () {
-      var idx = Number(btn.getAttribute("data-i"));
-      if (carEditor) carEditor.onSelectCar(idx);
-      else state.carIdx = idx;
-      saveCars(false);
-      syncCarEdit(); renderCars(); syncMyCar(); syncAmount(); schedule();
+      selectCarByIndex(Number(btn.getAttribute("data-i")));
     });
   });
   var c = car();
@@ -2937,6 +2978,22 @@ export function init() {
   window.addEventListener("hashchange", hideBackToMapBtn);
   initCounter();
   initPlanner();
+  var globalCarBtn = $("global-car-btn");
+  if (globalCarBtn) globalCarBtn.addEventListener("click", openCarModal);
+  var planChangeCarBtn = $("plan-change-car");
+  if (planChangeCarBtn) planChangeCarBtn.addEventListener("click", openCarModal);
+  var carModalClose = $("car-modal-close");
+  if (carModalClose) carModalClose.addEventListener("click", function () {
+    var m = $("car-modal");
+    if (m && m.open) m.close();
+  });
+  var carModalEdit = $("car-modal-edit");
+  if (carModalEdit) carModalEdit.addEventListener("click", function () {
+    var m = $("car-modal");
+    if (m && m.open) m.close();
+    location.hash = "ranking";
+    requestAnimationFrame(function () { openControls(true); });
+  });
   restaurarPlanificador(document, sesionInicial);
   conectarSesionPlanificador(document, window.sessionStorage);
   initTabs();

@@ -1,6 +1,6 @@
 import { openControls, refreshAllMaps } from "./app.js";
 import { loadCounter } from "./counter.js";
-import { syncPlannerSummary } from "./planner.js";
+import { refreshPlanMap, syncPlannerSummary } from "./planner.js";
 import { loadSuggestions } from "./suggestions.js";
 
 /* ---------- Pestañas: Ranking / Viaje largo / Contador / Sugerencias ----------
@@ -26,7 +26,10 @@ export function showView(view, focusTab) {
       if (focusTab && v === view) tab.focus();
     }
   });
-  if (view === "viaje" && syncPlannerSummary) syncPlannerSummary();
+  if (view === "viaje") {
+    if (syncPlannerSummary) syncPlannerSummary();
+    if (refreshPlanMap) requestAnimationFrame(function () { refreshPlanMap(); });
+  }
   if (view === "contador" && loadCounter) loadCounter();
   if (view === "sugerencias" && loadSuggestions) loadSuggestions();
   if (view === "ranking" && refreshAllMaps) {
