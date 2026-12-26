@@ -1910,7 +1910,7 @@ function setControlsOpen(open) {
   if (!drawer || !btn) return;
   drawer.hidden = !open;
   btn.setAttribute("aria-expanded", String(open));
-  btn.textContent = open ? "Cerrar" : "Coche y ajustes";
+  btn.textContent = open ? "Cerrar" : "Descuentos";
 }
 
 export function openControls(scroll) {
@@ -2003,31 +2003,9 @@ function syncGlobalCarBar() {
     " · " + fmt(c.mixed, 1) + " l/100 km · " + c.tank + " l";
 }
 
-function renderCarModal() {
-  var list = $("car-modal-list");
-  if (!list) return;
-  var conSesion = haySesion();
-  list.innerHTML = state.cars.map(function (c, i) {
-    if (!cocheVisible(c, { conSesion: conSesion, seleccionado: i === state.carIdx })) return "";
-    return '<button type="button" class="car' + (c.custom ? " custom" : "") + '" data-car-modal-i="' + i + '" aria-pressed="' + (i === state.carIdx) + '">' +
-      '<span class="nm">' + esc(c.name) + (c.custom ? " ✎" : "") + '</span>' +
-      '<span class="meta">' + (c.custom ? "Pon tu combustible y tus consumos" :
-        (c.fuel === "diesel" ? "Diésel" : "Gasolina 95") + " · " + fmt(c.mixed, 1) + " l/100 km · depósito " + c.tank + " l") + "</span></button>";
-  }).join("");
-  Array.prototype.forEach.call(list.children, function (btn) {
-    btn.addEventListener("click", function () {
-      var idx = Number(btn.getAttribute("data-car-modal-i"));
-      selectCarByIndex(idx);
-      var modal = $("car-modal");
-      if (modal && modal.open) modal.close();
-    });
-  });
-}
-
 function openCarModal() {
   var modal = $("car-modal");
   if (!modal) return;
-  renderCarModal();
   if (!modal.open) modal.showModal();
 }
 
@@ -2043,6 +2021,8 @@ function renderCars() {
   Array.prototype.forEach.call($("cars").children, function (btn) {
     btn.addEventListener("click", function () {
       selectCarByIndex(Number(btn.getAttribute("data-i")));
+      var modal = $("car-modal");
+      if (modal && modal.open && !car().custom) modal.close();
     });
   });
   var c = car();
@@ -3116,17 +3096,18 @@ export function init() {
   if (globalCarBtn) globalCarBtn.addEventListener("click", openCarModal);
   var planChangeCarBtn = $("plan-change-car");
   if (planChangeCarBtn) planChangeCarBtn.addEventListener("click", openCarModal);
+  var carModal = $("car-modal");
+  if (carModal) {
+    carModal.addEventListener("close", function () {
+      if (carEditor) carEditor.close();
+    });
+    carModal.addEventListener("click", function (e) {
+      if (e.target === carModal) carModal.close();
+    });
+  }
   var carModalClose = $("car-modal-close");
   if (carModalClose) carModalClose.addEventListener("click", function () {
-    var m = $("car-modal");
-    if (m && m.open) m.close();
-  });
-  var carModalEdit = $("car-modal-edit");
-  if (carModalEdit) carModalEdit.addEventListener("click", function () {
-    var m = $("car-modal");
-    if (m && m.open) m.close();
-    location.hash = "ranking";
-    requestAnimationFrame(function () { openControls(true); });
+    if (carModal && carModal.open) carModal.close();
   });
   restaurarPlanificador(document, sesionInicial);
   conectarSesionPlanificador(document, window.sessionStorage);

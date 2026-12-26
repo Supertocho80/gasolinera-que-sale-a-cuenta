@@ -8,6 +8,8 @@ var PENA_PEGADA = 0.5;
 /* Penalización por parada en 'barato' para evitar microparadas por céntimos. */
 var PENA_PARADA = 1.0;
 export var UMBRAL_BARATA_EUR = 0.03;
+export var MARGEN_CONSUMO_VIAJE = 0.5;
+export function consumoViaje(c) { return c.hw + MARGEN_CONSUMO_VIAJE; }
 
 function mediana(vals) {
   if (!vals.length) return 0;

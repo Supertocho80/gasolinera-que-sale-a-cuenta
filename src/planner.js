@@ -3,8 +3,8 @@ import { avisoZona } from "./buscador-ui.js";
 import { currentLang, translateText } from "./i18n.js";
 import { campoNumerico } from "./campo-numerico.js";
 import { loadLeaflet } from "./leaflet-loader.js";
-import { classifyStep, routeSteps } from "./osrm.js";
-import { adelgazar, firmaPlan, litrosMostrados, planificar } from "./plan-viaje.js";
+import { routeSteps } from "./osrm.js";
+import { adelgazar, consumoViaje, firmaPlan, litrosMostrados, planificar } from "./plan-viaje.js";
 import { sanear, validar } from "./validacion.js";
 
 /* ---------- Planificador de viaje largo + histórico de precios ---------- */
@@ -207,8 +207,7 @@ function fetchRouteGeometry(o, d, c) {
   return routeSteps([o, d]).then(function (steps) {
     var points = [], cumKm = 0, cumFuel = 0;
     steps.forEach(function (step) {
-      var kind = classifyStep(step.distance, step.duration, step.ref || "");
-      var cons = kind === "city" ? carData.city : carData.hw;
+      var cons = consumoViaje(carData);
       var coords = step.coords || [];
       var stepKm = step.distance / 1000;
       coords.forEach(function (xy, i) {
@@ -588,7 +587,7 @@ function runPlanner() {
         eff: eff,
         km: p.km,
         routeFuel: p.fuel,
-        halfDetour: p.dist * c.mixed / 100,
+        halfDetour: p.dist * consumoViaje(c) / 100,
         detourKm: 2 * p.dist
       });
     });
