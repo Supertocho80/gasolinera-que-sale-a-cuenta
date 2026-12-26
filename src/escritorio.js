@@ -3,12 +3,10 @@
 
 /**
  * Devuelve el orden de bloques de `.ranking-layout` para que el orden DOM
- * coincida con el visual en móvil (<1000px), escritorio (1000-1599px) y
- * escritorio ancho (>=1600px).
+ * coincida con el visual en una columna (<720px) y en dos (>=720px).
  */
-export function ordenBloques(esEscritorio, esAncho) {
+export function ordenBloques(esEscritorio) {
   if (!esEscritorio) return ["answer", "map", "summary", "results"];
-  if (esAncho) return ["summary", "answer", "results", "map"];
   return ["answer", "summary", "results", "map"];
 }
 

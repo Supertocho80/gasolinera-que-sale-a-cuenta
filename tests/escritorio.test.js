@@ -9,17 +9,13 @@ import {
 import { translateText } from "../src/i18n.js";
 
 describe("escritorio.js - ordenBloques", function () {
-  it("devuelve el orden móvil (<1000px) cuando esEscritorio es false", function () {
-    assert.deepEqual(ordenBloques(false, false), ["answer", "map", "summary", "results"]);
-    assert.deepEqual(ordenBloques(false, true), ["answer", "map", "summary", "results"]);
+  it("devuelve el orden móvil (<720px) cuando esEscritorio es false", function () {
+    assert.deepEqual(ordenBloques(false), ["answer", "map", "summary", "results"]);
+    assert.deepEqual(ordenBloques(false), ["answer", "map", "summary", "results"]);
   });
 
-  it("devuelve el orden escritorio estándar (1000-1599px)", function () {
-    assert.deepEqual(ordenBloques(true, false), ["answer", "summary", "results", "map"]);
-  });
-
-  it("devuelve el orden escritorio ancho (>=1600px)", function () {
-    assert.deepEqual(ordenBloques(true, true), ["summary", "answer", "results", "map"]);
+  it("devuelve el orden escritorio estándar (>=720px)", function () {
+    assert.deepEqual(ordenBloques(true), ["answer", "summary", "results", "map"]);
   });
 });
 

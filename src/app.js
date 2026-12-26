@@ -1863,17 +1863,11 @@ export function refreshAllMaps() {
 
 /* ---------- Controles desplegables, línea resumen y mapa responsivo ---------- */
 var desktopMapMql = (typeof window !== "undefined" && window.matchMedia)
-  ? window.matchMedia("(min-width: 1000px)") : null;
-var wideDesktopMql = (typeof window !== "undefined" && window.matchMedia)
-  ? window.matchMedia("(min-width: 1600px)") : null;
+  ? window.matchMedia("(min-width: 720px)") : null;
 var mobileMapOpen = false;
 
 function isDesktopViewport() {
-  return desktopMapMql ? desktopMapMql.matches : (typeof window !== "undefined" && window.innerWidth >= 1000);
-}
-
-function isWideViewport() {
-  return wideDesktopMql ? wideDesktopMql.matches : (typeof window !== "undefined" && window.innerWidth >= 1600);
+  return desktopMapMql ? desktopMapMql.matches : (typeof window !== "undefined" && window.innerWidth >= 720);
 }
 
 function syncRankingDomOrder() {
@@ -1885,7 +1879,7 @@ function syncRankingDomOrder() {
     summary: layout.querySelector(":scope > .summary-block") || layout.querySelector(".summary-block"),
     results: layout.querySelector(":scope > .results-col") || layout.querySelector(".results-col")
   };
-  var keys = ordenBloques(isDesktopViewport(), isWideViewport());
+  var keys = ordenBloques(isDesktopViewport());
   var desired = [];
   for (var i = 0; i < keys.length; i++) {
     if (map[keys[i]]) desired.push(map[keys[i]]);
@@ -2907,13 +2901,6 @@ export function init() {
       desktopMapMql.addListener(syncResponsiveMap);
     }
   }
-  if (wideDesktopMql) {
-    if (typeof wideDesktopMql.addEventListener === "function") {
-      wideDesktopMql.addEventListener("change", syncResponsiveMap);
-    } else if (typeof wideDesktopMql.addListener === "function") {
-      wideDesktopMql.addListener(syncResponsiveMap);
-    }
-  }
   try {
     var savedRadius = localStorage.getItem("radiusKm");
     if (savedRadius !== null) {
@@ -3079,8 +3066,7 @@ export function init() {
       if (pin) {
         var pinIdx = Number(pin.getAttribute("data-pin-idx"));
         selectStation(pinIdx);
-        var isDesktop = window.matchMedia && window.matchMedia("(min-width: 1000px)").matches;
-        if (isDesktop) {
+        if (isDesktopViewport()) {
           var resultsBox = $("results");
           var targetCard = resultsBox ? resultsBox.querySelector('.station[data-idx="' + pinIdx + '"]') : null;
           if (targetCard && !targetCard.hidden && targetCard.scrollIntoView) {
