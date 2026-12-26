@@ -88,7 +88,7 @@
     font-size: clamp(2rem, 11vw, 2.7rem);
     line-height: 0.94;
     letter-spacing: -0.03em;
-    margin: 8px 0 6px;
+    margin: 8px 0;
     text-wrap: initial;
   }
 
@@ -324,25 +324,21 @@
     padding-bottom: 6px;
   }
 
-  .theme-btn-txt {
-    display: inline;
-  }
-
   .topbar {
     flex-direction: row;
-    align-items: flex-end;
+    align-items: center;
     justify-content: space-between;
     gap: 24px;
   }
 
   .masthead-title {
     font-size: clamp(2rem, 2.8vw, 2.85rem);
-    margin: 6px 0 6px;
+    margin: 6px 0;
   }
 
   .sub {
-    max-width: 44ch;
-    margin: 0 0 6px;
+    max-width: 48ch;
+    margin: 0;
     font-size: 0.9rem;
     line-height: 1.32;
     border-left: 1px solid var(--line);
@@ -536,13 +532,13 @@
 
   .masthead-title {
     font-size: clamp(1.75rem, 2.3vw, 2.35rem);
-    margin: 4px 0 4px;
+    margin: 4px 0;
   }
 
   .sub {
     font-size: 0.86rem;
     line-height: 1.28;
-    margin: 0 0 4px;
+    margin: 0;
   }
 
   .tabs {

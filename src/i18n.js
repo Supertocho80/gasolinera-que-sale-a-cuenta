@@ -24,8 +24,8 @@ var I18N_PHRASES = {
   "Sin gasolineras que mostrar en el mapa.": "No stations to show on the map.",
   "Más cercana": "Nearest",
   "Más próxima a la ruta": "Closest to the route",
-  "No la más barata ni la más cercana: la que más te compensa después de gastar combustible en ir (y volver, o desviarte). El tiempo no cuenta, solo el consumo.":
-    "Not the cheapest nor the nearest: the one that pays off after the fuel you burn getting there (and back, or detouring). Time doesn't count, only consumption.",
+  "No la más barata ni la más cercana: la que compensa tras el viaje. Solo cuenta el consumo.":
+    "Not the cheapest or nearest: the one that pays off after the trip. Only fuel used counts.",
   "Iniciar sesión": "Sign in",
   "Secciones": "Sections",
   "Cambiar a modo claro": "Switch to light mode",

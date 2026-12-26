@@ -20,9 +20,6 @@ function updateThemeButton(theme) {
   var en = isEnglish();
   var isDark = theme === "dark";
   var icon = isDark ? "\u2600\uFE0F" : "\u{1F319}";
-  var txt = isDark
-    ? (en ? "Light" : "Claro")
-    : (en ? "Dark (OLED)" : "Oscuro (OLED)");
   var label = isDark
     ? (en ? "Switch to light mode" : "Cambiar a modo claro")
     : (en ? "Switch to Dark (OLED) mode" : "Cambiar a modo Oscuro (OLED)");
@@ -30,11 +27,7 @@ function updateThemeButton(theme) {
   var icoEl = document.createElement("span");
   icoEl.setAttribute("aria-hidden", "true");
   icoEl.textContent = icon;
-  var txtEl = document.createElement("span");
-  txtEl.className = "theme-btn-txt";
-  txtEl.textContent = txt;
   btn.appendChild(icoEl);
-  btn.appendChild(txtEl);
   btn.setAttribute("aria-label", label);
   btn.title = label;
 }
