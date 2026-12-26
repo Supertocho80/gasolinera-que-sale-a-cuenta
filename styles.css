@@ -2647,21 +2647,86 @@ details.panel summary {
   overflow-wrap: anywhere;
 }
 
+.quick-radius-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.quick-radius-row input {
+  width: 96px;
+  flex: 0 0 96px;
+}
+
 dialog#car-modal {
   border: 1px solid var(--line-strong);
   border-radius: 4px;
-  padding: 20px;
-  width: min(540px, calc(100vw - 28px));
+  padding: 0 20px 20px;
+  width: min(560px, calc(100vw - 28px));
   max-height: 90vh;
   overflow: auto;
   background: var(--bg);
   color: var(--ink);
+  opacity: 0;
+  transform: translateY(10px) scale(0.98);
+  transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out), overlay 200ms allow-discrete, display 200ms allow-discrete;
 }
 
-.car-modal-list {
-  display: grid;
-  gap: 8px;
-  margin: 12px 0;
+dialog#car-modal[open] {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+@starting-style {
+  dialog#car-modal[open] {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+}
+
+dialog#car-modal::backdrop {
+  background: rgba(0, 0, 0, 0);
+  transition: background-color 200ms var(--ease-out), overlay 200ms allow-discrete, display 200ms allow-discrete;
+}
+
+dialog#car-modal[open]::backdrop {
+  background: rgba(0, 0, 0, 0.72);
+}
+
+@starting-style {
+  dialog#car-modal[open]::backdrop {
+    background: rgba(0, 0, 0, 0);
+  }
+}
+
+dialog#car-modal .modal-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg);
+  padding: 18px 0 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+dialog#car-modal .cars {
+  margin-bottom: 8px;
+}
+
+dialog#car-modal .mycar {
+  margin-top: 12px;
+}
+
+dialog#car-modal .row {
+  margin-top: 10px;
+}
+
+@media (max-width: 520px) {
+  dialog#car-modal .grid2 {
+    grid-template-columns: 1fr;
+  }
 }
 
 #plan-out.stale {
@@ -2847,6 +2912,11 @@ footer a {
 
 /* ---------- Preferencia de movimiento reducido ---------- */
 @media (prefers-reduced-motion: reduce) {
+  dialog#car-modal,
+  dialog#car-modal::backdrop {
+    transition: none !important;
+  }
+
   *,
   *::before,
   *::after {

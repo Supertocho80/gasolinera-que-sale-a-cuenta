@@ -283,14 +283,9 @@
 
   .controls-col {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0 24px;
+    grid-template-columns: 1fr;
+    gap: 0;
     align-items: start;
-  }
-
-  .controls-col .panel:nth-child(2) {
-    border-top: 0;
-    padding-top: 12px;
   }
 
   .ranking-map {
@@ -347,9 +342,6 @@
     display: inline-block;
   }
 
-  .summary-block .controls-col {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
-  }
 }
 
 /* Escritorio (>=1000px): cabecera, paneles y formularios */
@@ -396,14 +388,9 @@
 
   .controls-col {
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0 22px;
+    grid-template-columns: 1fr;
+    gap: 0;
     align-items: start;
-  }
-
-  .controls-col .panel:nth-child(2) {
-    border-top: 0;
-    padding-top: 12px;
   }
 
   .answer-actions {

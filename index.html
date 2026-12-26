@@ -149,6 +149,13 @@
         </div>
         <p class="hint" id="amount-hint"></p>
       </div>
+
+      <div class="quick-group quick-radius-group">
+        <h2 class="quick-title">Radio de búsqueda</h2>
+        <label class="fld quick-radius-row" for="radius"><span id="radius-label">Buscar en un radio de (km)</span>
+          <input type="number" id="radius" value="15" min="1" max="500" step="1" inputmode="numeric">
+        </label>
+      </div>
     </section>
 
     <div class="summary-bar">
@@ -158,65 +165,13 @@
         <span class="summary-item" id="sum-radius"></span>
         <span class="summary-item" id="sum-disc"></span>
       </div>
-      <button type="button" class="btn ghost summary-edit-btn" id="controls-toggle" aria-expanded="false" aria-controls="controls-drawer">Coche y ajustes</button>
+      <button type="button" class="btn ghost summary-edit-btn" id="controls-toggle" aria-expanded="false" aria-controls="controls-drawer">Descuentos</button>
     </div>
     <div class="warn summary-notice" id="location-warn" role="status" aria-live="polite" hidden></div>
     <div class="warn summary-notice" id="tank-warn" role="status" aria-live="polite" hidden></div>
 
     <div class="controls-drawer" id="controls-drawer" hidden>
       <div class="controls-col">
-        <section class="panel" aria-labelledby="h-coche">
-          <h2 id="h-coche">Tu coche</h2>
-          <div class="cars" id="cars"></div>
-          <p class="hint" id="car-hint"></p>
-          <div id="car-picker"></div>
-          <div class="mycar" id="my-car" hidden>
-            <h3>Pon los datos de tu coche</h3>
-            <p class="hint" style="margin-top:0">Búscalo arriba o escribe tu combustible y tus consumos reales. El ranking se recalcula al instante.</p>
-            <div class="seg" role="group" aria-label="Combustible de tu coche">
-              <button type="button" id="mc-fuel-diesel" aria-pressed="false">Diésel</button>
-              <button type="button" id="mc-fuel-gasolina" aria-pressed="true">Gasolina 95</button>
-            </div>
-            <div class="grid2">
-              <label class="fld"><span>Consumo urbano (l/100 km)</span><input type="number" id="mc-city" step="0.1" min="1" max="30" inputmode="decimal"></label>
-              <label class="fld"><span>Consumo autovía (l/100 km)</span><input type="number" id="mc-hw" step="0.1" min="1" max="30" inputmode="decimal"></label>
-              <label class="fld"><span>Depósito (litros)</span><input type="number" id="mc-tank" step="1" min="5" max="200" inputmode="numeric"></label>
-              <label class="fld"><span>Consumo mixto (media, solo)</span><output class="mixed-out" id="mc-mixed">7,0 l/100 km</output></label>
-            </div>
-          </div>
-          <div class="row" id="car-actions">
-            <button class="btn ghost" id="toggle-car-edit" type="button">Editar coche</button>
-            <button class="btn ghost" id="add-car" type="button">+ Añadir coche</button>
-          </div>
-          <div id="car-edit" hidden>
-            <div class="grid2" style="margin-top:10px">
-              <label class="fld"><span>Nombre</span><input type="text" id="ce-name"></label>
-              <label class="fld"><span>Combustible</span>
-                <select id="ce-fuel"><option value="diesel">Diésel</option><option value="gasolina">Gasolina 95</option></select>
-              </label>
-              <label class="fld"><span>Consumo ciudad (l/100 km)</span><input type="number" id="ce-city" step="0.1" min="1" max="30" inputmode="decimal"></label>
-              <label class="fld"><span>Consumo autovía (l/100 km)</span><input type="number" id="ce-hw" step="0.1" min="1" max="30" inputmode="decimal"></label>
-              <label class="fld"><span>Consumo mixto (media al editar urbano/autovía)</span><input type="number" id="ce-mixed" step="0.1" readonly aria-readonly="true"></label>
-              <label class="fld"><span>Depósito (litros)</span><input type="number" id="ce-tank" step="1" min="5" max="200" inputmode="numeric"></label>
-            </div>
-            <div class="row car-edit-actions">
-              <button class="btn" id="save-car" type="button">Guardar</button>
-              <button class="btn ghost" id="cancel-car" type="button">Cancelar</button>
-              <button class="btn ghost" id="delete-car" type="button">Quitar este coche</button>
-            </div>
-          </div>
-          <p class="hint car-notice" id="car-notice" role="status" aria-live="polite" hidden></p>
-        </section>
-
-        <section class="panel" aria-labelledby="h-radio">
-          <h2 id="h-radio">Radio de búsqueda</h2>
-          <div class="row">
-            <label class="fld" style="flex:0 1 220px"><span id="radius-label">Buscar en un radio de (km)</span>
-              <input type="number" id="radius" value="15" min="1" max="500" step="1" inputmode="numeric">
-            </label>
-          </div>
-        </section>
-
         <details class="panel" id="discounts-panel">
           <summary>Descuentos por marca: marca los programas que tienes</summary>
           <div id="discounts" style="margin-top:6px"></div>
@@ -274,6 +229,7 @@
     <div class="plan-form">
     <div class="plan-summary"><span id="plan-summary-text" data-no-i18n></span>
       <button type="button" class="btn ghost" id="plan-change-car">Cambiar coche</button></div>
+    <p class="hint">El viaje largo se calcula con el consumo de autovía de tu coche (no el de ciudad) más 0,5 l/100 km de margen sobre el homologado.</p>
     <div class="plan-places">
       <div class="placewrap">
         <label class="fld" for="plan-origin-input"><span>Origen</span></label>
@@ -438,10 +394,45 @@
   <dialog id="car-modal">
     <div class="modal-head"><h3 id="car-modal-title">Cambiar coche</h3>
       <button type="button" class="preset reset" id="car-modal-close">Cerrar</button></div>
-    <div class="car-modal-list" id="car-modal-list"></div>
-    <div class="counter-actions">
-      <button type="button" class="btn ghost" id="car-modal-edit">Editar o añadir coche</button>
+    <div class="cars" id="cars"></div>
+    <p class="hint" id="car-hint"></p>
+    <div id="car-picker"></div>
+    <div class="mycar" id="my-car" hidden>
+      <h3>Pon los datos de tu coche</h3>
+      <p class="hint" style="margin-top:0">Búscalo arriba o escribe tu combustible y tus consumos reales. El ranking se recalcula al instante.</p>
+      <div class="seg" role="group" aria-label="Combustible de tu coche">
+        <button type="button" id="mc-fuel-diesel" aria-pressed="false">Diésel</button>
+        <button type="button" id="mc-fuel-gasolina" aria-pressed="true">Gasolina 95</button>
+      </div>
+      <div class="grid2">
+        <label class="fld"><span>Consumo urbano (l/100 km)</span><input type="number" id="mc-city" step="0.1" min="1" max="30" inputmode="decimal"></label>
+        <label class="fld"><span>Consumo autovía (l/100 km)</span><input type="number" id="mc-hw" step="0.1" min="1" max="30" inputmode="decimal"></label>
+        <label class="fld"><span>Depósito (litros)</span><input type="number" id="mc-tank" step="1" min="5" max="200" inputmode="numeric"></label>
+        <label class="fld"><span>Consumo mixto (media, solo)</span><output class="mixed-out" id="mc-mixed">7,0 l/100 km</output></label>
+      </div>
     </div>
+    <div class="row" id="car-actions">
+      <button class="btn ghost" id="toggle-car-edit" type="button">Editar coche</button>
+      <button class="btn ghost" id="add-car" type="button">+ Añadir coche</button>
+    </div>
+    <div id="car-edit" hidden>
+      <div class="grid2" style="margin-top:10px">
+        <label class="fld"><span>Nombre</span><input type="text" id="ce-name"></label>
+        <label class="fld"><span>Combustible</span>
+          <select id="ce-fuel"><option value="diesel">Diésel</option><option value="gasolina">Gasolina 95</option></select>
+        </label>
+        <label class="fld"><span>Consumo ciudad (l/100 km)</span><input type="number" id="ce-city" step="0.1" min="1" max="30" inputmode="decimal"></label>
+        <label class="fld"><span>Consumo autovía (l/100 km)</span><input type="number" id="ce-hw" step="0.1" min="1" max="30" inputmode="decimal"></label>
+        <label class="fld"><span>Consumo mixto (media al editar urbano/autovía)</span><input type="number" id="ce-mixed" step="0.1" readonly aria-readonly="true"></label>
+        <label class="fld"><span>Depósito (litros)</span><input type="number" id="ce-tank" step="1" min="5" max="200" inputmode="numeric"></label>
+      </div>
+      <div class="row car-edit-actions">
+        <button class="btn" id="save-car" type="button">Guardar</button>
+        <button class="btn ghost" id="cancel-car" type="button">Cancelar</button>
+        <button class="btn ghost" id="delete-car" type="button">Quitar este coche</button>
+      </div>
+    </div>
+    <p class="hint car-notice" id="car-notice" role="status" aria-live="polite" hidden></p>
   </dialog>
 
   <dialog id="refuel-modal">
@@ -473,7 +464,7 @@
   </dialog>
 
   <footer>
-    <p><b>Cómo se calcula:</b> para cada gasolinera se mide la ruta por carretera desde tu origen exacto (ida y vuelta, o solo el desvío si pones destino). Cada tramo gasta según sea ciudad o autovía, con los consumos de tu coche, y se suma medio litro de margen. En modo euros gana quien más litros netos te deja (si llenas el depósito, lo que no gastas cuenta como ahorro); en modo litros, quien menos te cuesta en total.</p>
+    <p><b>Cómo se calcula:</b> para cada gasolinera se mide la ruta por carretera desde tu origen exacto (ida y vuelta, o solo el desvío si pones destino). Cada tramo gasta según sea ciudad o autovía, con los consumos de tu coche, y se suma medio litro de margen. En Viaje largo se usa el consumo de autovía más 0,5 l/100 km de margen. En modo euros gana quien más litros netos te deja (si llenas el depósito, lo que no gastas cuenta como ahorro); en modo litros, quien menos te cuesta en total.</p>
     <p>Precios oficiales del Ministerio para la Transición Ecológica (Geoportal de Gasolineras), que se publican cada media hora. Al abrir la página se piden en directo a la API pública de <a href="https://davito.es/api/gasolineras/docs">davito.es</a>, que los descarga del Ministerio cada 30 minutos; si esa API no responde, se usa la copia de respaldo guardada en el repositorio. Búsqueda de lugares: <a href="https://photon.komoot.io" target="_blank" rel="noopener">Photon</a> y, si no responde, Nominatim (datos OpenStreetMap). Rutas por carretera: OSRM / OpenStreetMap. Los coches y descuentos que edites se guardan en este navegador.</p>
   </footer>
 </main>
