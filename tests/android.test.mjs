@@ -70,3 +70,28 @@ test('DEFAULT_URL del AndroidManifest usa el host del fichero CNAME', () => {
   assert.equal(url.protocol, 'https:');
   assert.equal(url.host, cnameHost);
 });
+
+test('AndroidManifest declara ManageDataLauncherActivity con MANAGE_SPACE_URL del host CNAME', () => {
+  const cnameHost = readRepoFile('CNAME').trim();
+  const manifest = readRepoFile('android/app/src/main/AndroidManifest.xml');
+
+  const activityMatch = manifest.match(
+    /<activity\b[^>]*android:name="com\.google\.androidbrowserhelper\.trusted\.ManageDataLauncherActivity"[^>]*>[\s\S]*?<\/activity>/
+  );
+  assert.ok(
+    activityMatch,
+    'Falta declarar com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity en AndroidManifest.xml'
+  );
+
+  const manageSpaceUrlMatch = activityMatch[0].match(
+    /<meta-data\s+[^>]*android:name="android\.support\.customtabs\.trusted\.MANAGE_SPACE_URL"[^>]*android:value="([^"]+)"/
+  );
+  assert.ok(
+    manageSpaceUrlMatch,
+    'Falta meta-data android.support.customtabs.trusted.MANAGE_SPACE_URL en ManageDataLauncherActivity'
+  );
+
+  const url = new URL(manageSpaceUrlMatch[1]);
+  assert.equal(url.protocol, 'https:');
+  assert.equal(url.host, cnameHost);
+});
