@@ -172,15 +172,10 @@ var I18N_PHRASES = {
   "Buscar en un radio de (km)": "Search within a radius of (km)",
   "Euros": "Euros",
   "Euros o litros": "Euros or litres",
-  "Cantidades como en el surtidor: se van sumando": "Amounts like at the pump: they add up",
   "Litros": "Litres",
-  "Reiniciar": "Reset",
-  "↺ Reiniciar": "↺ Reset",
-  "Los botones suman, como en el surtidor.": "Buttons add up, just like at the pump.",
-  "Los botones suman, como en el surtidor. Máximo 500 €.": "Buttons add up, just like at the pump. Maximum 500 €.",
-  "Los botones suman, como en el surtidor. Máximo 500 €. Has llegado al máximo.":
-    "Buttons add up, just like at the pump. Maximum 500 €. You've reached the maximum.",
-  "Descuentos por marca: marca los programas que tienes": "Brand discounts: tick the programmes you have",
+  "Máximo 500 €.": "Maximum 500 €.",
+  "Máximo 500 €. Has llegado al máximo.": "Maximum 500 €. You've reached the maximum.",
+  "Descuentos a aplicar": "Discounts to apply",
   "Se aplican antes de ordenar: el ranking ya cuenta con ellos. Vienen desactivados: marca los programas que tengas y edita el valor si tu oferta es otra. Ojo: algunos son saldo o ChequeAhorro, no descuento directo en surtidor.":
     "Applied before ranking: the order already includes them. They start off: tick the programmes you have and edit the value if your offer differs. Note: some are balance or vouchers, not a direct pump discount.",
   "Se aplican antes de ordenar: el ranking ya cuenta con ellos. Desmarca los programas que no tengas y edita el valor si tu oferta es otra. Ojo: algunos son saldo o ChequeAhorro, no descuento directo en surtidor.":
@@ -218,8 +213,8 @@ var I18N_PHRASES = {
   "Ruta total": "Total route",
   "Ruta directa": "Direct route",
   "— sin destino": "— no destination",
-  "Elige cuánto echas: pulsa +5, +10 o +50 como en el surtidor, o escribe la cantidad a mano.":
-    "Choose how much to fill: tap +5, +10 or +50 like at the pump, or type the amount.",
+  "Escribe cuánto echas en euros o litros para ver el ranking.":
+    "Enter how much to fill in euros or litres to see the ranking.",
   "No se han podido cargar los precios oficiales ahora mismo. Comprueba tu conexión y recarga la página en un momento.":
     "Official prices couldn't be loaded right now. Check your connection and reload in a moment.",
   "Actualizar precios ahora": "Update prices now",
@@ -571,10 +566,10 @@ var I18N_PATTERNS = [
   [/Combustible automático según el coche: gasolina 95/, "Fuel set automatically from the car: petrol 95"],
   [/Medias orientativas del parque español, no las de tu coche: ciudad ([\d.,]+) · autovía ([\d.,]+) · mixto ([\d.,]+) l\/100 km \(depósito estimado\)\. Para afinar usa «Mi coche»\./,
    "Indicative Spanish fleet averages, not your car: city $1 · motorway $2 · combined $3 l/100 km (estimated tank). To fine-tune, use “My car”."],
-  [/Los botones suman, como en el surtidor\. Máximo el depósito: (\d+) l\. Has llegado al máximo\./,
-   "Buttons add up, just like at the pump. Maximum is the tank: $1 l. You've reached the maximum."],
-  [/Los botones suman, como en el surtidor\. Máximo el depósito: (\d+) l\./,
-   "Buttons add up, just like at the pump. Maximum is the tank: $1 l."],
+  [/^Máximo el depósito: (\d+) l\. Has llegado al máximo\.$/,
+   "Maximum is the tank: $1 l. You've reached the maximum."],
+  [/^Máximo el depósito: (\d+) l\.$/,
+   "Maximum is the tank: $1 l."],
   [/depósito (\d+) l/, "tank $1 l"],
   [/con descuento de ([\d.,]+) cént\/l/, "with $1 cents/l discount"],
   [/con descuento del ([\d.,]+) %/, "with $1% discount"],

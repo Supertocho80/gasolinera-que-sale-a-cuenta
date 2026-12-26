@@ -874,6 +874,23 @@ input[type="search"]::-webkit-search-cancel-button {
   color: var(--ink-fill-text);
 }
 
+.discounts-block {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  min-width: 0;
+}
+
+.discounts-block .quick-title {
+  margin-bottom: 6px;
+}
+
+.discounts-block > .hint {
+  margin-top: 6px;
+  font-size: 0.78rem;
+}
+
 .summary-bar {
   display: flex;
   align-items: center;
@@ -901,26 +918,6 @@ input[type="search"]::-webkit-search-cancel-button {
   font-weight: 600;
   min-width: 0;
   overflow-wrap: anywhere;
-}
-
-.summary-edit-btn {
-  flex: 0 0 auto;
-  min-height: 44px;
-  min-width: 68px;
-  border-color: var(--line-strong);
-  color: var(--accent);
-  font-weight: 700;
-}
-
-.controls-drawer {
-  margin-top: 10px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  padding: 4px 14px 14px;
-}
-
-.controls-drawer:not([hidden]) {
-  animation: panelFadeIn 150ms var(--ease-out);
 }
 
 /* ---------- Controles y paneles ---------- */
@@ -1102,39 +1099,6 @@ label.fld span {
   background: var(--ink-fill);
   color: var(--ink-fill-text);
   border-color: var(--ink-fill);
-}
-
-.presets {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
-  margin-top: 8px;
-}
-
-.preset {
-  width: 100%;
-  border: 1px solid var(--line-strong);
-  background: var(--bg);
-  color: var(--ink);
-  border-radius: 3px;
-  padding: 8px 4px;
-  font-weight: 700;
-  font-size: 0.92rem;
-  min-height: 44px;
-  font-variant-numeric: tabular-nums;
-}
-
-.preset.reset {
-  border-color: var(--line-strong);
-  background: var(--chip);
-  color: var(--ink);
-  font-size: 0.84rem;
-}
-
-.preset:disabled {
-  border-style: dashed;
-  opacity: 0.42;
-  cursor: not-allowed;
 }
 
 .campo-error {
@@ -1323,13 +1287,19 @@ details.panel summary {
   gap: 10px;
 }
 
+.disc-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0 14px;
+}
+
 .disc {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
-  padding: 6px 0;
-  min-height: 48px;
+  gap: 4px 8px;
+  padding: 4px 0;
+  min-height: 40px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -1338,48 +1308,51 @@ details.panel summary {
 }
 
 .disc .lbl {
-  flex: 1 1 160px;
+  flex: 1 1 150px;
   min-width: 0;
-  line-height: 1.32;
+  line-height: 1.25;
   overflow-wrap: anywhere;
 }
 
 .disc .lbl label {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  padding: 4px 0;
+  gap: 8px;
+  min-height: 32px;
+  padding: 2px 0;
   cursor: pointer;
   white-space: normal;
   overflow-wrap: anywhere;
+  font-size: 0.88rem;
 }
 
 .disc .lbl small {
   display: block;
   color: var(--muted);
-  font-size: 0.78rem;
-  padding-bottom: 4px;
+  font-size: 0.74rem;
+  line-height: 1.28;
+  padding-bottom: 2px;
   overflow-wrap: anywhere;
 }
 
 .disc-legend {
-  margin: 0 0 8px;
+  margin: 0 0 6px;
+  font-size: 0.78rem;
 }
 
 .disc-others {
-  margin-top: 8px;
+  margin-top: 6px;
   border-top: 1px solid var(--line);
-  padding-top: 4px;
+  padding-top: 2px;
 }
 
 .disc-others summary {
   cursor: pointer;
   font-weight: 600;
-  font-size: 0.86rem;
+  font-size: 0.82rem;
   color: var(--muted);
-  padding: 12px 0;
-  line-height: 1.35;
+  padding: 8px 0;
+  line-height: 1.3;
   overflow-wrap: anywhere;
 }
 
@@ -1556,7 +1529,8 @@ details.panel summary {
 
 /* Filtro de teselas SOLO en .leaflet-tile-pane */
 .ranking-map.leaflet-container,
-.route-map.leaflet-container {
+.route-map.leaflet-container,
+.plan-map.leaflet-container {
   background: var(--chip);
   font-family: var(--font-sans);
 }
@@ -2600,17 +2574,21 @@ details.panel summary {
 
 .plan-map-wrap {
   margin-top: 12px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  padding: 10px;
+  border: 0;
+  background: transparent;
+  padding: 0;
 }
 
 .plan-map {
   width: 100%;
-  height: 300px;
+  height: clamp(340px, 68svh, 540px);
+  max-height: calc(100svh - 140px);
   margin-top: 8px;
   border: 1px solid var(--line);
-  background: var(--bg);
+  background: var(--chip);
+  overflow: hidden;
+  position: relative;
+  z-index: 0;
 }
 
 .plan-pin {
@@ -2776,7 +2754,7 @@ dialog#history-modal::backdrop {
   margin: 0;
 }
 
-.modal-head .preset {
+.modal-head .modal-close {
   width: auto;
   padding: 8px 16px;
   min-height: 44px;
@@ -2844,7 +2822,6 @@ footer a {
   .refresh:hover,
   .map-btn:hover,
   .nav-opt:hover,
-  .preset:hover:not(:disabled),
   .car:hover,
   .map-toggle:hover {
     border-color: var(--line-strong);
@@ -2887,7 +2864,6 @@ footer a {
   .btn,
   .seg button,
   .unit-seg button,
-  .preset,
   .tabs button,
   .nav-opt,
   .go,

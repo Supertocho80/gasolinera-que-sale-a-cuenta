@@ -1,7 +1,7 @@
 import { ahorroEuros, netoEquivalente, repostaje } from "./ahorro.js";
 import { avisoZona, conectarBuscador } from "./buscador-ui.js";
 import { campoNumerico } from "./campo-numerico.js";
-import { convertirCantidad, estadoBotones, sumarCantidad, topeCantidad } from "./cantidad.js";
+import { convertirCantidad, topeCantidad } from "./cantidad.js";
 import { COCHES_MEDIOS, esPrimeraVisita, prepararCoches } from "./coche-medio.js";
 import { crearOSeleccionar } from "./coches.js";
 import { collectWithinDetour, distanceToRouteKm, fijarNetoEquivalente, polylineFromSteps, radiusLabel, routeNotice } from "./corridor.js";
@@ -662,7 +662,7 @@ function compute() {
     if (computeAbort === ctl) computeAbort = null;
     setRecalculando(false);
     $("status").textContent = "";
-    var noAmountMsg = "Elige cuánto echas: pulsa +5, +10 o +50 como en el surtidor, o escribe la cantidad a mano.";
+    var noAmountMsg = "Escribe cuánto echas en euros o litros para ver el ranking.";
     $("results").innerHTML = '<div class="empty">' + noAmountMsg + "</div>";
     renderFeaturedAnswer("empty", noAmountMsg);
     applyStationFilter();
@@ -1899,19 +1899,9 @@ function syncRankingDomOrder() {
   return true;
 }
 
-function setControlsOpen(open) {
-  var drawer = $("controls-drawer");
-  var btn = $("controls-toggle");
-  if (!drawer || !btn) return;
-  drawer.hidden = !open;
-  btn.setAttribute("aria-expanded", String(open));
-  btn.textContent = open ? "Cerrar" : "Descuentos";
-}
-
 export function openControls(scroll) {
-  setControlsOpen(true);
   if (scroll) {
-    var el = document.querySelector(".summary-block");
+    var el = $("discounts-panel") || document.querySelector(".summary-block");
     if (el && el.scrollIntoView) {
       var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       el.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
@@ -2068,23 +2058,16 @@ function syncAmount() {
   var c = car(), input = $("amount");
   var cap = topeCantidad(state.mode, c.tank);
   if (state.mode === "litros" && state.amount > c.tank) state.amount = c.tank;
-  var eb = estadoBotones(state.amount, state.mode, c.tank);
-  var suffix = eb.enTope ? " Has llegado al máximo." : "";
+  var enTope = state.amount >= cap;
+  var suffix = enTope ? " Has llegado al máximo." : "";
   $("amount-hint").textContent = state.mode === "litros"
-    ? "Los botones suman, como en el surtidor. Máximo el depósito: " + c.tank + " l." + suffix
-    : "Los botones suman, como en el surtidor. Máximo 500 €." + suffix;
+    ? "Máximo el depósito: " + c.tank + " l." + suffix
+    : "Máximo 500 €." + suffix;
   input.max = String(cap);
   if (document.activeElement !== input) {
     input.value = state.amount;
     if (amountField) amountField.limpiar();
   }
-  var unit = state.mode === "euros" ? " €" : " l";
-  Array.prototype.forEach.call(document.querySelectorAll(".preset[data-add]"), function (btn) {
-    btn.textContent = "+" + btn.getAttribute("data-add") + unit;
-    btn.disabled = !eb.sumar;
-  });
-  var resetBtn = $("amount-reset");
-  if (resetBtn) resetBtn.disabled = !eb.reiniciar;
   $("mode-euros").setAttribute("aria-pressed", state.mode === "euros");
   $("mode-litros").setAttribute("aria-pressed", state.mode === "litros");
   updateSummaryLine();
@@ -2755,21 +2738,6 @@ export function init() {
       schedule();
     }
   });
-  Array.prototype.forEach.call(document.querySelectorAll(".preset[data-add]"), function (btn) {
-    btn.addEventListener("click", function () {
-      var add = Number(btn.getAttribute("data-add"));
-      state.amount = sumarCantidad(state.amount, add, state.mode, car().tank);
-      saveAmount();
-      syncAmount();
-      schedule();
-    });
-  });
-  $("amount-reset").addEventListener("click", function () {
-    state.amount = 0;
-    saveAmount();
-    syncAmount();
-    schedule();
-  });
   function irAReferencia(idx) {
     if (!Number.isInteger(idx) || idx < 0) return;
     var results = $("results");
@@ -2859,13 +2827,6 @@ export function init() {
       if (copyBtn) {
         copyStationCoords(copyBtn, Number(copyBtn.getAttribute("data-copy")));
       }
-    });
-  }
-  var controlsToggle = $("controls-toggle");
-  if (controlsToggle) {
-    controlsToggle.addEventListener("click", function () {
-      var drawer = $("controls-drawer");
-      setControlsOpen(drawer ? drawer.hidden : false);
     });
   }
   var mapToggle = $("map-toggle");

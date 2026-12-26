@@ -28,6 +28,8 @@ var planLitresField = null;
 var planMap = null;
 var planMapLayer = null;
 var planMapBounds = null;
+var planMapResizeObserver = null;
+var planMapResizeRaf = 0;
 var planWorkerClient = crearClienteWorkerPlan({
   createWorker: function () {
     if (typeof Worker !== "function") throw new Error("Worker no disponible");
@@ -370,8 +372,27 @@ export function refreshPlanMap() {
   var box = $("plan-map");
   var wrap = $("plan-map-wrap");
   if (!planMap || !box || !wrap || wrap.hidden || box.offsetWidth === 0 || box.offsetHeight === 0) return;
-  planMap.invalidateSize();
-  if (planMapBounds) planMap.fitBounds(planMapBounds, { padding: [32, 32], maxZoom: 14, animate: false });
+  planMap.invalidateSize({ animate: false });
+  if (planMapBounds) planMap.fitBounds(planMapBounds, { padding: [20, 20], maxZoom: 14, animate: false });
+}
+
+function schedulePlanMapRefresh() {
+  if (planMapResizeRaf) return;
+  planMapResizeRaf = rafFn(function () {
+    planMapResizeRaf = 0;
+    refreshPlanMap();
+  });
+}
+
+function observePlanMapResize(box) {
+  if (planMapResizeObserver || !box) return;
+  if (typeof ResizeObserver === "function") {
+    planMapResizeObserver = new ResizeObserver(schedulePlanMapRefresh);
+    planMapResizeObserver.observe(box);
+  } else if (typeof window !== "undefined" && window.addEventListener) {
+    planMapResizeObserver = true;
+    window.addEventListener("resize", schedulePlanMapRefresh);
+  }
 }
 
 function renderPlanMap(plan, route, ctx) {
@@ -390,16 +411,17 @@ function renderPlanMap(plan, route, ctx) {
     }
     if (!planMap) {
       box.innerHTML = "";
-      planMap = L.map(box, { scrollWheelZoom: false }).setView([ctx.origin.lat, ctx.origin.lon], 7);
+      planMap = L.map(box, { scrollWheelZoom: false, zoomSnap: 0.25, zoomDelta: 0.5 }).setView([ctx.origin.lat, ctx.origin.lon], 7);
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19,
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'
       }).addTo(planMap);
       planMapLayer = L.layerGroup().addTo(planMap);
+      observePlanMapResize(box);
     }
     planMapLayer.clearLayers();
     var latlngs = route.points.map(function (p) { return [p.lat, p.lon]; });
-    L.polyline(latlngs, { color: "#1d4ed8", weight: 4, opacity: 0.8 }).addTo(planMapLayer);
+    var routeLine = L.polyline(latlngs, { color: "#1d4ed8", weight: 4, opacity: 0.8 }).addTo(planMapLayer);
     var fitPts = [[ctx.origin.lat, ctx.origin.lon], [ctx.destination.lat, ctx.destination.lon]];
     L.circleMarker([ctx.origin.lat, ctx.origin.lon], {
       radius: 7, color: "#1d4ed8", weight: 3, fillColor: "#fff", fillOpacity: 1
@@ -424,8 +446,9 @@ function renderPlanMap(plan, route, ctx) {
       L.marker([lat, lon], { icon: icon }).bindPopup(popupHtml).addTo(planMapLayer);
     });
 
-    planMapBounds = L.latLngBounds(fitPts.concat([latlngs[0], latlngs[latlngs.length - 1]]));
-    requestAnimationFrame(refreshPlanMap);
+    planMapBounds = routeLine.getBounds();
+    fitPts.forEach(function (pt) { planMapBounds.extend(pt); });
+    schedulePlanMapRefresh();
   }).catch(function () {
     box.innerHTML = '<div class="map-fallback">' + esc(t("El mapa no está disponible en este momento.", "The map is not available right now.")) + "</div>";
   });

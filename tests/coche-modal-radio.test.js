@@ -47,9 +47,9 @@ describe("Cambiar coche en modal", () => {
 });
 
 describe("Radio de búsqueda siempre visible", () => {
-  it("#radius está en el bloque visible, antes del desplegable", () => {
+  it("#radius está en el bloque visible, antes de descuentos", () => {
     const i = HTML.indexOf('id="radius"');
     assert.ok(i > HTML.indexOf('id="amount"'));
-    assert.ok(i < HTML.indexOf('id="controls-drawer"'));
+    assert.ok(i < HTML.indexOf('id="discounts-panel"'));
   });
 });

@@ -251,15 +251,6 @@
     grid-template-columns: 1fr;
   }
 
-  .preset {
-    font-size: 0.82rem;
-    padding: 6px 2px;
-  }
-
-  .preset.reset {
-    font-size: 0.78rem;
-  }
-
   .unit-seg button {
     padding: 0 10px;
     font-size: 0.86rem;
@@ -290,6 +281,15 @@
 
   .ranking-map {
     height: 380px;
+  }
+
+  .plan-map {
+    height: clamp(420px, calc(100vh - 180px), 640px);
+    max-height: calc(100vh - 140px);
+  }
+
+  .disc-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -336,6 +336,10 @@
 
   .ranking-map {
     height: clamp(300px, calc(100vh - 140px), 1200px);
+  }
+
+  .disc-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .map-pin-badge--desktop {
@@ -445,6 +449,15 @@
     position: sticky;
     top: 16px;
     min-width: 0;
+  }
+
+  #planner-panel .plan-map-wrap {
+    margin-top: 0;
+  }
+
+  #planner-panel .plan-map {
+    height: clamp(420px, calc(100vh - 180px), 820px);
+    max-height: calc(100vh - 140px);
   }
 
   #plan-out:empty + .plan-placeholder {

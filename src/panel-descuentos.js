@@ -32,10 +32,10 @@ export function renderPanelDescuentos(container, discounts, factoryValues, onCha
   });
 
   let html = '<p class="hint disc-legend">cént/l: céntimos menos por litro. %: porcentaje del precio. Un número negativo es un recargo.</p>';
-  html += principales.map(({ d, i }) => rowHtml(d, i)).join('');
+  html += '<div class="disc-grid">' + principales.map(({ d, i }) => rowHtml(d, i)).join('') + '</div>';
   if (otras.length) {
     html += '<details class="disc-others"><summary>Otras marcas sin descuento general (pon el tuyo)</summary>' +
-      '<div class="disc-others-list">' +
+      '<div class="disc-others-list disc-grid">' +
       otras.map(({ d, i }) => rowHtml(d, i)).join('') +
       '</div></details>';
   }

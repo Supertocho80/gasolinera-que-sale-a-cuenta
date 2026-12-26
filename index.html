@@ -141,12 +141,6 @@
             <button type="button" id="mode-litros" aria-pressed="false" aria-label="Litros">Litros</button>
           </div>
         </div>
-        <div class="presets" role="group" aria-label="Cantidades como en el surtidor: se van sumando">
-          <button type="button" class="preset" data-add="5">+5 €</button>
-          <button type="button" class="preset" data-add="10">+10 €</button>
-          <button type="button" class="preset" data-add="50">+50 €</button>
-          <button type="button" class="preset reset" id="amount-reset">↺ Reiniciar</button>
-        </div>
         <p class="hint" id="amount-hint"></p>
       </div>
 
@@ -158,6 +152,12 @@
       </div>
     </section>
 
+    <section class="discounts-block" id="discounts-panel" aria-labelledby="discounts-title">
+      <h2 class="quick-title" id="discounts-title">Descuentos a aplicar</h2>
+      <div id="discounts"></div>
+      <p class="hint">Se aplican antes de ordenar: el ranking ya cuenta con ellos. Vienen desactivados: marca los programas que tengas y edita el valor si tu oferta es otra. Ojo: algunos son saldo o ChequeAhorro, no descuento directo en surtidor.</p>
+    </section>
+
     <div class="summary-bar">
       <div class="summary-items" id="summary-line">
         <span class="summary-item" id="sum-car"></span>
@@ -165,20 +165,9 @@
         <span class="summary-item" id="sum-radius"></span>
         <span class="summary-item" id="sum-disc"></span>
       </div>
-      <button type="button" class="btn ghost summary-edit-btn" id="controls-toggle" aria-expanded="false" aria-controls="controls-drawer">Descuentos</button>
     </div>
     <div class="warn summary-notice" id="location-warn" role="status" aria-live="polite" hidden></div>
     <div class="warn summary-notice" id="tank-warn" role="status" aria-live="polite" hidden></div>
-
-    <div class="controls-drawer" id="controls-drawer" hidden>
-      <div class="controls-col">
-        <details class="panel" id="discounts-panel">
-          <summary>Descuentos por marca: marca los programas que tienes</summary>
-          <div id="discounts" style="margin-top:6px"></div>
-          <p class="hint">Se aplican antes de ordenar: el ranking ya cuenta con ellos. Vienen desactivados: marca los programas que tengas y edita el valor si tu oferta es otra. Ojo: algunos son saldo o ChequeAhorro, no descuento directo en surtidor.</p>
-        </details>
-      </div>
-    </div>
   </section>
 
   <section class="results-col" aria-labelledby="results-title">
@@ -393,7 +382,7 @@
 
   <dialog id="car-modal">
     <div class="modal-head"><h3 id="car-modal-title">Cambiar coche</h3>
-      <button type="button" class="preset reset" id="car-modal-close">Cerrar</button></div>
+      <button type="button" class="btn ghost modal-close" id="car-modal-close">Cerrar</button></div>
     <div class="cars" id="cars"></div>
     <p class="hint" id="car-hint"></p>
     <div id="car-picker"></div>
@@ -437,7 +426,7 @@
 
   <dialog id="refuel-modal">
     <div class="modal-head"><h3 id="modal-title">Registrar repostaje</h3>
-      <button type="button" class="preset reset" id="modal-close">Cerrar</button></div>
+      <button type="button" class="btn ghost modal-close" id="modal-close">Cerrar</button></div>
     <p class="hint" id="modal-status"></p>
     <div id="modal-login">
       <div class="counter-grid">
@@ -453,7 +442,7 @@
 
   <dialog id="history-modal">
     <div class="modal-head"><h3 id="history-title">Histórico de precio</h3>
-      <button type="button" class="preset reset" id="history-close">Cerrar</button></div>
+      <button type="button" class="btn ghost modal-close" id="history-close">Cerrar</button></div>
     <p class="hint">Precio de surtidor, sin descuento.</p>
     <div class="seg" role="group" aria-label="Periodo">
       <button type="button" data-days="1" aria-pressed="false">Último día</button>
