@@ -8,4 +8,4 @@ database_name = "gasolinera-contador"
 database_id = "35c872a7-a3aa-4c46-9093-f3c5d35b468b"
 
 [vars]
-GOOGLE_CLIENT_ID = "" # ID de cliente web de Google (público). Vacío = solo PIN.
+GOOGLE_CLIENT_ID = "431426497715-ak1f39l26km106mjqcm1h2rm0mgpfjvo.apps.googleusercontent.com" # ID de cliente web de Google (público). Vacío = solo PIN.
