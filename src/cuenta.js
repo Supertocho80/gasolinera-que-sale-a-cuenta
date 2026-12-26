@@ -111,6 +111,19 @@ export function etiquetaBotonSesion({ token = "", user = "", name = "" } = {}) {
     : "Hola, " + nombre + " · Contador";
 }
 
+export const MSG_GOOGLE_NO_CONFIGURADO =
+  "El acceso con Google aún no está activado: falta el ID de cliente OAuth (GOOGLE_CLIENT_ID). Entra con usuario y PIN.";
+export const MSG_GOOGLE_ERROR_RED =
+  "No se pudo cargar Google. Reintenta.";
+
+export const GOOGLE_G_SVG =
+  '<svg class="google-g-icon" viewBox="0 0 18 18" width="18" height="18" aria-hidden="true" focusable="false">' +
+  '<path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.71v2.26h2.92a8.78 8.78 0 0 0 2.68-6.61Z"/>' +
+  '<path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.8.54-1.84.86-3.04.86-2.34 0-4.33-1.58-5.04-3.71H.96v2.33A9 9 0 0 0 9 18Z"/>' +
+  '<path fill="#FBBC05" d="M3.96 10.71a5.41 5.41 0 0 1 0-3.42V4.96H.96a9 9 0 0 0 0 8.08l3-2.33Z"/>' +
+  '<path fill="#EA4335" d="M9 3.58c1.32 0 2.5.45 3.44 1.35l2.58-2.58A8.96 8.96 0 0 0 9 0 9 9 0 0 0 .96 4.96l3 2.33C4.67 5.16 6.66 3.58 9 3.58Z"/>' +
+  "</svg>";
+
 export async function obtenerGoogleClientId(fetchFn, apiBase) {
   if (typeof fetchFn !== "function" || !apiBase) return null;
   try {
@@ -122,6 +135,168 @@ export async function obtenerGoogleClientId(fetchFn, apiBase) {
   } catch {
     return null;
   }
+}
+
+export function crearControladorBotonGoogle({
+  getClientId,
+  loadGsi,
+  getGsi,
+  onCredential,
+  isDark = () => false,
+  doc = typeof document !== "undefined" ? document : null,
+} = {}) {
+  let cachedClientId = null;
+  let clientIdInFlight = null;
+  let gsiInFlight = null;
+  let gsiInitialized = false;
+  const slotStates = new WeakMap();
+
+  function getState(slot) {
+    let st = slotStates.get(slot);
+    if (!st) {
+      st = { seq: 0, mode: "none", reason: "loading", lastOpts: null };
+      slotStates.set(slot, st);
+    }
+    return st;
+  }
+
+  function showMessage(msgEl, msg) {
+    if (!msgEl) return;
+    if (msg) {
+      msgEl.textContent = msg;
+      msgEl.hidden = false;
+    } else {
+      msgEl.textContent = "";
+      msgEl.hidden = true;
+    }
+  }
+
+  function resolveClientId() {
+    if (cachedClientId) return Promise.resolve(cachedClientId);
+    if (clientIdInFlight) return clientIdInFlight;
+    clientIdInFlight = Promise.resolve()
+      .then(() => (typeof getClientId === "function" ? getClientId() : null))
+      .catch(() => null)
+      .then((id) => {
+        const clean = typeof id === "string" ? id.trim() : "";
+        clientIdInFlight = null;
+        if (clean) cachedClientId = clean;
+        return clean || null;
+      });
+    return clientIdInFlight;
+  }
+
+  function resolveGsi() {
+    const existing = typeof getGsi === "function" ? getGsi() : null;
+    if (existing) return Promise.resolve(true);
+    if (gsiInFlight) return gsiInFlight;
+    gsiInFlight = Promise.resolve()
+      .then(() => (typeof loadGsi === "function" ? loadGsi() : false))
+      .catch(() => false)
+      .then((ok) => {
+        const ready = Boolean(ok && typeof getGsi === "function" && getGsi());
+        gsiInFlight = null;
+        return ready;
+      });
+    return gsiInFlight;
+  }
+
+  function renderFallback(slot, state) {
+    slot.hidden = false;
+    if (state.mode === "fallback" && slot.querySelector && slot.querySelector(".google-fallback-btn")) {
+      return;
+    }
+    slot.innerHTML = "";
+    if (!doc) return;
+    const btn = doc.createElement("button");
+    btn.type = "button";
+    btn.className = "google-fallback-btn";
+    btn.innerHTML = GOOGLE_G_SVG + "<span>Continuar con Google</span>";
+    btn.addEventListener("click", () => {
+      const opts = state.lastOpts;
+      if (!opts) return;
+      if (state.reason === "no_client_id") {
+        showMessage(opts.msgEl, MSG_GOOGLE_NO_CONFIGURADO);
+      } else if (state.reason === "gsi_error") {
+        showMessage(opts.msgEl, MSG_GOOGLE_ERROR_RED);
+      }
+      ensureButton({ ...opts, fromClick: true });
+    });
+    slot.appendChild(btn);
+    state.mode = "fallback";
+  }
+
+  function ensureButton({ wrap, slot, msgEl = null, text = "continue_with", alwaysShow = false, fromClick = false } = {}) {
+    if (!wrap || !slot) return Promise.resolve({ ok: false, reason: "missing_dom" });
+    const state = getState(slot);
+    const seq = ++state.seq;
+    state.lastOpts = { wrap, slot, msgEl, text, alwaysShow };
+
+    if (alwaysShow) {
+      wrap.hidden = false;
+      slot.hidden = false;
+      if (!fromClick) showMessage(msgEl, "");
+      if (state.mode !== "gsi") {
+        renderFallback(slot, state);
+      }
+    }
+
+    return resolveClientId().then((clientId) => {
+      if (seq !== state.seq) return { ok: false, reason: "stale" };
+      if (!clientId) {
+        state.reason = "no_client_id";
+        if (alwaysShow) {
+          wrap.hidden = false;
+          renderFallback(slot, state);
+          if (fromClick) showMessage(msgEl, MSG_GOOGLE_NO_CONFIGURADO);
+        } else {
+          wrap.hidden = true;
+        }
+        return { ok: false, reason: "no_client_id" };
+      }
+
+      return resolveGsi().then((ok) => {
+        if (seq !== state.seq) return { ok: false, reason: "stale" };
+        const gsi = typeof getGsi === "function" ? getGsi() : null;
+        if (!ok || !gsi) {
+          state.reason = "gsi_error";
+          if (alwaysShow) {
+            wrap.hidden = false;
+            renderFallback(slot, state);
+            if (fromClick) showMessage(msgEl, MSG_GOOGLE_ERROR_RED);
+          }
+          return { ok: false, reason: "gsi_error" };
+        }
+
+        if (!gsiInitialized) {
+          gsi.initialize({
+            client_id: clientId,
+            callback: onCredential,
+            ux_mode: "popup",
+            auto_select: false,
+          });
+          gsiInitialized = true;
+        }
+
+        slot.hidden = false;
+        slot.innerHTML = "";
+        gsi.renderButton(slot, {
+          type: "standard",
+          theme: isDark() ? "filled_black" : "outline",
+          size: "large",
+          text: text || "continue_with",
+          shape: "pill",
+        });
+        state.mode = "gsi";
+        state.reason = "ready";
+        showMessage(msgEl, "");
+        wrap.hidden = false;
+        return { ok: true, reason: "ready" };
+      });
+    });
+  }
+
+  return { ensureButton };
 }
 
 export async function refrescarSesion({ fetchFn, apiBase, storage, onInvalid } = {}) {

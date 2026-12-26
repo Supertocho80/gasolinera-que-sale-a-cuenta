@@ -387,6 +387,10 @@ var I18N_PHRASES = {
   "No se ha podido enviar la sugerencia. Inténtalo más tarde.":
     "Couldn't send the suggestion. Please try again later.",
   "O entra con usuario y PIN": "Or sign in with username and PIN",
+  "Continuar con Google": "Continue with Google",
+  "El acceso con Google aún no está activado: falta el ID de cliente OAuth (GOOGLE_CLIENT_ID). Entra con usuario y PIN.":
+    "Google sign-in is not enabled yet: OAuth client ID (GOOGLE_CLIENT_ID) is missing. Sign in with username and PIN.",
+  "No se pudo cargar Google. Reintenta.": "Could not load Google. Try again.",
   "Sesión iniciada con Google.": "Signed in with Google.",
   "Tus coches del perfil se sincronizan con tu cuenta. El contador compartido de repostajes es privado.":
     "Your profile cars sync with your account. The shared refuel counter is private.",

@@ -2563,7 +2563,46 @@ details.panel summary {
 .google-btn-slot {
   display: flex;
   justify-content: flex-start;
-  min-height: 40px;
+  min-height: 44px;
+}
+
+.google-fallback-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 10px 18px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 0.94rem;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background-color 140ms var(--ease-out), border-color 140ms var(--ease-out);
+}
+
+.google-fallback-btn:hover {
+  background: var(--chip);
+  border-color: var(--line-strong);
+}
+
+.google-fallback-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.google-g-icon {
+  flex: 0 0 auto;
+  display: block;
+}
+
+.google-auth-msg {
+  margin: 8px 0 0;
+  color: var(--ink);
 }
 
 .google-auth-sep {
