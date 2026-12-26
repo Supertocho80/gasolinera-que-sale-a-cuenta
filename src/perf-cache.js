@@ -1,0 +1,157 @@
+/* ---------- Cachés puras de rendimiento (sin DOM) ---------- */
+
+const MAX_ROTULO_CACHE = 4000;
+const rotuloCache = new Map();
+
+export function normalizarRotulo(rotulo) {
+  const raw = rotulo == null ? "" : String(rotulo);
+  const hit = rotuloCache.get(raw);
+  if (hit !== undefined) return hit;
+  const norm = raw.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  if (rotuloCache.size >= MAX_ROTULO_CACHE) rotuloCache.clear();
+  rotuloCache.set(raw, norm);
+  return norm;
+}
+
+export function claveDescuentos(discounts) {
+  if (!Array.isArray(discounts) || !discounts.length) return "";
+  let out = "";
+  for (let i = 0; i < discounts.length; i++) {
+    const d = discounts[i];
+    out += i + ":" + (d.label || "") + ":" + (d.on ? 1 : 0) + ":" + (d.type || "") + ":" + (d.value || 0) + ":" + (Array.isArray(d.terms) ? d.terms.join(",") : "") + "|";
+  }
+  return out;
+}
+
+export function crearCacheDescuento() {
+  let lastKey = null;
+  let lastArr = null;
+  const byRotulo = new Map();
+
+  function buscar(rotulo, discounts) {
+    const arr = Array.isArray(discounts) ? discounts : [];
+    const key = claveDescuentos(arr);
+    if (key !== lastKey || arr !== lastArr) {
+      byRotulo.clear();
+      lastKey = key;
+      lastArr = arr;
+    }
+    const raw = rotulo == null ? "" : String(rotulo);
+    if (byRotulo.has(raw)) return byRotulo.get(raw);
+    const up = normalizarRotulo(raw);
+    let found = null;
+    for (let i = 0; i < arr.length; i++) {
+      const d = arr[i];
+      const terms = d.terms || [];
+      let match = false;
+      for (let j = 0; j < terms.length; j++) {
+        if (up.indexOf(terms[j]) >= 0) {
+          match = true;
+          break;
+        }
+      }
+      if (match) {
+        found = d;
+        break;
+      }
+    }
+    if (byRotulo.size >= MAX_ROTULO_CACHE) byRotulo.clear();
+    byRotulo.set(raw, found);
+    return found;
+  }
+
+  function limpiar() {
+    byRotulo.clear();
+    lastKey = null;
+    lastArr = null;
+  }
+
+  return { buscar, limpiar };
+}
+
+export function claveLineaRuta(line, estimated) {
+  if (!Array.isArray(line) || !line.length) return "";
+  const first = line[0];
+  const last = line[line.length - 1];
+  const mid = line[line.length >> 1];
+  return (estimated ? "e" : "r") + ":" + line.length + ":" +
+    first[0] + "," + first[1] + ":" +
+    mid[0] + "," + mid[1] + ":" +
+    last[0] + "," + last[1];
+}
+
+export function crearCacheFiltrado() {
+  let lastKey = null;
+  let lastStations = null;
+  let lastLine = null;
+  let lastResult = null;
+
+  function obtener({ stations, pricesFecha, origin, dest, radiusKm, fuel, line, routeLineEstimated, distanceFn }) {
+    if (!Array.isArray(stations) || !origin) return [];
+    const lineKey = dest ? claveLineaRuta(line, routeLineEstimated) : "";
+    const key = [
+      pricesFecha || "",
+      stations.length,
+      origin.lat,
+      origin.lon,
+      dest ? dest.lat : "",
+      dest ? dest.lon : "",
+      radiusKm,
+      fuel || "",
+      lineKey,
+    ].join("|");
+
+    if (
+      lastResult !== null &&
+      key === lastKey &&
+      stations === lastStations &&
+      line === lastLine
+    ) {
+      return lastResult;
+    }
+
+    const out = [];
+    for (let i = 0; i < stations.length; i++) {
+      const s = stations[i];
+      const pump = s[fuel];
+      if (!pump) continue;
+      const reach = distanceFn(s);
+      if (reach > radiusKm) continue;
+      const straightExtra = 2 * reach;
+      out.push({ s, pump, reach, straightExtra });
+    }
+
+    lastKey = key;
+    lastStations = stations;
+    lastLine = line;
+    lastResult = out;
+    return out;
+  }
+
+  function limpiar() {
+    lastKey = null;
+    lastStations = null;
+    lastLine = null;
+    lastResult = null;
+  }
+
+  return { obtener, limpiar };
+}
+
+export function claveListaMapa({ origin, dest, routeKey, lang, items }) {
+  const parts = [
+    lang || "",
+    origin ? origin.lat + "," + origin.lon + "," + (origin.label || "") : "",
+    dest ? dest.lat + "," + dest.lon + "," + (dest.label || "") : "",
+    routeKey || "",
+  ];
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    parts.push(
+      it.idx + ":" + (it.key || "") + ":" + (it.eff ?? "") + ":" +
+      (it.badge || "") + ":" + (it.badgeNeg ? 1 : 0) + ":" + (it.badgeRef ? 1 : 0) + ":" +
+      (it.totalText || "") + ":" + (it.extraText || "")
+    );
+  }
+  return parts.join("|");
+}
