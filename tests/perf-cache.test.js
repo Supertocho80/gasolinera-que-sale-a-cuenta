@@ -6,6 +6,7 @@ import {
   normalizarRotulo,
   crearCacheDescuento,
   crearCacheFiltrado,
+  claveDescuentos,
   claveLineaRuta,
   claveListaMapa,
 } from "../src/perf-cache.js";
@@ -256,5 +257,24 @@ describe("perf-cache: invalidación de caché", () => {
     const c = { origin: { lat: 1, lon: 2, label: "O" }, dest: null, routeKey: "", lang: "es", items: [{ idx: 0, key: "A", eff: 1.49, badge: "0 €" }] };
     assert.equal(claveListaMapa(a), claveListaMapa(b));
     assert.notEqual(claveListaMapa(a), claveListaMapa(c));
+  });
+
+  it("claveLineaRuta distingue rutas con misma longitud y extremos/centro pero puntos interiores distintos", () => {
+    const l1 = [[41.65, -0.86], [41.70, -0.80], [41.75, -0.75], [41.80, -0.70], [41.85, -0.65]];
+    const l2 = [[41.65, -0.86], [41.66, -0.60], [41.75, -0.75], [41.84, -0.90], [41.85, -0.65]];
+    assert.notEqual(claveLineaRuta(l1, false), claveLineaRuta(l2, false));
+  });
+
+  it("claveListaMapa incluye rotulo, lat y lon y evita colisiones de delimitador", () => {
+    const base = { origin: { lat: 41.65, lon: -0.86, label: "Zaragoza" }, dest: null, routeKey: "", lang: "es" };
+    const k1 = claveListaMapa({ ...base, items: [{ idx: 0, key: "id:101", rotulo: "REPSOL", lat: 41.652, lon: -0.862, eff: 1.45, badge: "Ahorras" }] });
+    const k2 = claveListaMapa({ ...base, items: [{ idx: 0, key: "id:101", rotulo: "PLENERGY", lat: 41.999, lon: -0.111, eff: 1.45, badge: "Ahorras" }] });
+    assert.notEqual(k1, k2);
+  });
+
+  it("claveDescuentos evita colisiones por comas o separadores en terms y campos", () => {
+    const d1 = [{ label: "A", on: true, type: "cent", value: 5, terms: ["FOO", "BAR"] }];
+    const d2 = [{ label: "A", on: true, type: "cent", value: 5, terms: ["FOO,BAR"] }];
+    assert.notEqual(claveDescuentos(d1), claveDescuentos(d2));
   });
 });

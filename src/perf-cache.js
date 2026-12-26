@@ -15,12 +15,18 @@ export function normalizarRotulo(rotulo) {
 
 export function claveDescuentos(discounts) {
   if (!Array.isArray(discounts) || !discounts.length) return "";
-  let out = "";
+  const arr = [];
   for (let i = 0; i < discounts.length; i++) {
     const d = discounts[i];
-    out += i + ":" + (d.label || "") + ":" + (d.on ? 1 : 0) + ":" + (d.type || "") + ":" + (d.value || 0) + ":" + (Array.isArray(d.terms) ? d.terms.join(",") : "") + "|";
+    arr.push([
+      d.label || "",
+      d.on ? 1 : 0,
+      d.type || "",
+      d.value || 0,
+      Array.isArray(d.terms) ? d.terms : [],
+    ]);
   }
-  return out;
+  return JSON.stringify(arr);
 }
 
 export function crearCacheDescuento() {
@@ -71,13 +77,25 @@ export function crearCacheDescuento() {
 
 export function claveLineaRuta(line, estimated) {
   if (!Array.isArray(line) || !line.length) return "";
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  for (let i = 0; i < line.length; i++) {
+    const p = line[i];
+    const lat = Number(p[0]);
+    const lon = Number(p[1]);
+    const a = Math.imul(Math.round(lat * 1e5), 2654435761);
+    const b = Math.imul(Math.round(lon * 1e5), 2246822519);
+    h1 = Math.imul(h1 ^ a, 0x01000193);
+    h1 = Math.imul(h1 ^ b, 0x01000193);
+    h2 = Math.imul(h2 ^ ((a >>> 0) + i), 0x85ebca6b);
+    h2 = Math.imul(h2 ^ ((b >>> 0) + i * 31), 0xc2b2ae35);
+  }
   const first = line[0];
   const last = line[line.length - 1];
-  const mid = line[line.length >> 1];
   return (estimated ? "e" : "r") + ":" + line.length + ":" +
     first[0] + "," + first[1] + ":" +
-    mid[0] + "," + mid[1] + ":" +
-    last[0] + "," + last[1];
+    last[0] + "," + last[1] + ":" +
+    (h1 >>> 0).toString(36) + ":" + (h2 >>> 0).toString(36);
 }
 
 export function crearCacheFiltrado() {
@@ -139,19 +157,27 @@ export function crearCacheFiltrado() {
 }
 
 export function claveListaMapa({ origin, dest, routeKey, lang, items }) {
-  const parts = [
+  const arr = [
     lang || "",
-    origin ? origin.lat + "," + origin.lon + "," + (origin.label || "") : "",
-    dest ? dest.lat + "," + dest.lon + "," + (dest.label || "") : "",
+    origin ? [origin.lat, origin.lon, origin.label || ""] : null,
+    dest ? [dest.lat, dest.lon, dest.label || ""] : null,
     routeKey || "",
   ];
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
-    parts.push(
-      it.idx + ":" + (it.key || "") + ":" + (it.eff ?? "") + ":" +
-      (it.badge || "") + ":" + (it.badgeNeg ? 1 : 0) + ":" + (it.badgeRef ? 1 : 0) + ":" +
-      (it.totalText || "") + ":" + (it.extraText || "")
-    );
+    arr.push([
+      it.idx,
+      it.key || "",
+      it.rotulo || "",
+      it.lat ?? "",
+      it.lon ?? "",
+      it.eff ?? "",
+      it.badge || "",
+      it.badgeNeg ? 1 : 0,
+      it.badgeRef ? 1 : 0,
+      it.totalText || "",
+      it.extraText || "",
+    ]);
   }
-  return parts.join("|");
+  return JSON.stringify(arr);
 }

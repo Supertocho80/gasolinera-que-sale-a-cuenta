@@ -115,16 +115,20 @@ describe("Viaje largo (4): estrategia llenar a tope en parada barata", () => {
     }
   });
 
-  it("en alternancia no añade litros de más sin ahorrar paradas (replanifica y llena la primera barata)", () => {
+  it("en alternancia replanifica en 2 paradas y llena ambas baratas a tope (barato y paradas)", () => {
     const r = ruta(1000, 50, (k) => (k % 150 === 0 ? 1.32 : 1.68));
     for (const strategy of ["barato", "paradas"]) {
       const p = planificar({ ...r, tank: 45, startL: 18, reserveL: 7, strategy });
       assert.equal(p.ok, true, `${strategy}: ${p.reason}`);
       assert.equal(p.stops.length, 2, strategy);
-      assert.ok(Math.abs(coste(p) - 77.88) < 0.05, `${strategy}: coste esperado ~77.88, obtuvo ${coste(p).toFixed(2)}`);
-      assert.ok(Math.abs(p.endL - 7) < 1e-6, `${strategy}: sobrante inesperado al destino (${p.endL})`);
       assert.equal(p.stops[0].why, "llena_barata", strategy);
+      assert.equal(p.stops[1].why, "llena_barata", strategy);
       assert.ok(Math.abs(p.stops[0].leaveL - 45) < 1e-6, `${strategy}: primera barata debía llenar a 45 l`);
+      assert.ok(Math.abs(p.stops[1].leaveL - 45) < 1e-6, `${strategy}: segunda barata debía llenar a 45 l`);
+      assert.ok(Math.abs(coste(p) - 91.08) < 0.05, `${strategy}: coste esperado ~91.08, obtuvo ${coste(p).toFixed(2)}`);
+      assert.ok(Math.abs(p.endL - 17) < 1e-6, `${strategy}: debía llegar con 17 l (${p.endL})`);
+      assert.ok(Math.abs(p.sobraL - 10) < 1e-6, `${strategy}: debían sobrar 10 l sobre reserva (${p.sobraL})`);
+      assert.ok(p.valorSobrante > 0, `${strategy}: guarda valor del sobrante`);
     }
   });
 
@@ -187,9 +191,12 @@ describe("Viaje largo (4): estrategia llenar a tope en parada barata", () => {
         const end = level - h - (opts.totalFuel - pos);
         assert.ok(Math.abs(p.endL - end) < 1e-5, `esc ${s} ${nombre}: endL incoherente`);
         assert.ok(p.endL >= reserveL - 1e-5, `esc ${s} ${nombre}: bajo reserva al destino`);
-        // Sin minBuyL forzado, el último tramo no debe dejar combustible extra desperdiciado
-        if (minBuyL === 0 && p.stops.length > 0) {
+        // Sin minBuyL forzado ni parada barata llena a tope, no debe sobrar combustible al destino
+        if (minBuyL === 0 && p.stops.length > 0 && !p.llenoPorBarata) {
           assert.ok(p.endL <= reserveL + 0.05, `esc ${s} ${nombre}: combustible sobrante al destino (${p.endL.toFixed(2)} > ${reserveL})`);
+        }
+        if (p.llenoPorBarata && p.sobraL > 0.05) {
+          assert.ok(p.valorSobrante > 0, `esc ${s} ${nombre}: falta valorSobrante`);
         }
       }
     }
@@ -307,5 +314,189 @@ describe("Viaje largo (4): estrategia llenar a tope en parada barata", () => {
         `ahorro_paradas=${b.stops.length - p.stops.length} | coste_extra=${(cp - cb).toFixed(2)} €`
       );
     }
+  });
+
+  it("con maxBuyL considera compras intermedias para que 'barato' no pierda contra 'paradas' (t=4516 y t=4117)", () => {
+    let seed = 314159;
+    const rand = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 0x100000000);
+    const cases = [];
+    for (let t = 0; t <= 4516; t++) {
+      const n = 5 + Math.floor(rand() * 25);
+      const dist = 300 + Math.floor(rand() * 1200);
+      const cons = 0.05 + rand() * 0.06;
+      const tank = 35 + Math.floor(rand() * 45);
+      const reserveL = 3 + Math.floor(rand() * 10);
+      const startL = reserveL + rand() * (tank - reserveL);
+      const minBuyL = rand() < 0.4 ? 0 : 2 + Math.floor(rand() * 8);
+      const maxBuyL = rand() < 0.35 ? 12 + Math.floor(rand() * 25) : 0;
+      const maxBuyEur = maxBuyL === 0 && rand() < 0.35 ? 18 + Math.floor(rand() * 35) : 0;
+      const kms = [];
+      for (let i = 0; i < n; i++) kms.push(1 + Math.floor(rand() * (dist - 2)));
+      kms.sort((a, b) => a - b);
+      const cands = kms.map((km) => {
+        const hd = rand() < 0.5 ? 0 : +(rand() * 0.4).toFixed(3);
+        return { km, routeFuel: km * cons, halfDetour: hd, detourKm: (hd * 2) / cons, eff: +(1.05 + rand() * 0.95).toFixed(3) };
+      });
+      if (t === 4117 || t === 4516) {
+        cases.push({ t, cands, totalFuel: dist * cons, tank, startL, reserveL, minBuyL, maxBuyL, maxBuyEur });
+      }
+    }
+    const c4117 = cases.find((c) => c.t === 4117);
+    const b4117 = planificar({ ...c4117, strategy: "barato" });
+    const b4117Sin = planificar({ ...c4117, strategy: "barato", llenarBaratas: false });
+    const p4117 = planificar({ ...c4117, strategy: "paradas" });
+    assert.equal(b4117.ok, true);
+    assert.equal(p4117.ok, true);
+    assert.ok(coste(b4117Sin) <= 141.5, `t=4117 barato sin regla cost=${coste(b4117Sin).toFixed(2)} esperado <= 141.5`);
+    assert.ok(coste(b4117) <= coste(p4117) + 0.05);
+
+    const c4516 = cases.find((c) => c.t === 4516);
+    const b4516 = planificar({ ...c4516, strategy: "barato" });
+    const b4516Sin = planificar({ ...c4516, strategy: "barato", llenarBaratas: false });
+    const p4516 = planificar({ ...c4516, strategy: "paradas" });
+    assert.equal(b4516.ok, true);
+    assert.equal(p4516.ok, true);
+    assert.ok(
+      !(coste(b4516) > coste(p4516) + 0.05 && b4516.stops.length > p4516.stops.length),
+      `t=4516 barato (${b4516.stops.length}/${coste(b4516).toFixed(2)}) dominado por paradas (${p4516.stops.length}/${coste(p4516).toFixed(2)})`
+    );
+    assert.ok(coste(b4516Sin) <= 78.4, `t=4516 barato sin regla cost=${coste(b4516Sin).toFixed(2)} esperado <= 78.4`);
+  });
+
+  it("runPlanner reinicia plannerUi.lastStale = false al ocultar el aviso caducado", () => {
+    assert.match(
+      PLANNER_JS,
+      /var staleEl = ensureStaleEl\(\);\s*if \(staleEl\) staleEl\.hidden = true;\s*out\.classList\.remove\("stale"\);\s*plannerUi\.lastStale = false;/
+    );
+  });
+
+  it("#global-car-info permite traducción y syncGlobalCarBar usa trText", () => {
+    assert.doesNotMatch(INDEX_HTML, /id="global-car-info"[^>]*data-no-i18n/);
+    const appJs = readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
+    assert.match(appJs, /function syncGlobalCarBar\(\)[\s\S]{0,400}trText\(/);
+  });
+
+  it("Zaragoza→Madrid, 20 l de 55: en Bonarea 1,351 €/l (barata) llena a tope (55 l), NO echa 12,20 l", () => {
+    // Ruta ~317 km, 22.2 l total. Sale con 20 l de 55 l, reserva 10 l -> solo necesita 12.20 l para llegar.
+    const cands = [
+      { km: 40, routeFuel: 2.8, halfDetour: 0, detourKm: 0, eff: 1.599 },
+      { km: 100, routeFuel: 7.0, halfDetour: 0, detourKm: 0, eff: 1.351 }, // Bonarea barata
+      { km: 180, routeFuel: 12.6, halfDetour: 0, detourKm: 0, eff: 1.589 },
+      { km: 250, routeFuel: 17.5, halfDetour: 0, detourKm: 0, eff: 1.619 },
+      { km: 300, routeFuel: 21.0, halfDetour: 0, detourKm: 0, eff: 1.579 }
+    ];
+    const opts = { cands, totalFuel: 22.2, tank: 55, startL: 20, reserveL: 10, minBuyL: 0, maxBuyL: 0, maxBuyEur: 0 };
+    for (const strategy of ["barato", "paradas"]) {
+      const p = planificar({ ...opts, strategy });
+      assert.equal(p.ok, true, `${strategy}: ${p.reason}`);
+      assert.equal(p.stops.length, 1, `${strategy}: debe hacer 1 parada`);
+      const st = p.stops[0];
+      assert.equal(st.cand.eff, 1.351, `${strategy}: debe parar en Bonarea 1,351 €/l`);
+      assert.ok(Math.abs(st.leaveL - 55) < 1e-6, `${strategy}: debe llenar a 55 l, salió con ${st.leaveL}`);
+      assert.ok(st.buy > 40, `${strategy}: debe comprar ~42 l, no 12,20 l (compró ${st.buy.toFixed(2)})`);
+      assert.equal(st.why, "llena_barata", `${strategy}: motivo debe ser llena_barata`);
+      assert.equal(p.llenoPorBarata, true, `${strategy}: debe marcar llenoPorBarata`);
+      assert.ok(p.endL > 35, `${strategy}: llega con bastante combustible (${p.endL.toFixed(2)} l)`);
+      assert.ok(Math.abs(p.sobraL - (p.endL - 10)) < 1e-6, `${strategy}: sobraL = endL - reserveL`);
+      assert.ok(p.valorSobrante > 0 && p.refPrecioSobrante >= 1.57, `${strategy}: guarda valor de lo que sobra`);
+    }
+  });
+
+  it("si la parada barata es la última de la ruta (sin restantes), compara con la mediana de toda la ruta y llena", () => {
+    const cands = [
+      { km: 50, routeFuel: 3.5, halfDetour: 0, detourKm: 0, eff: 1.62 },
+      { km: 120, routeFuel: 8.4, halfDetour: 0, detourKm: 0, eff: 1.59 },
+      { km: 200, routeFuel: 14.0, halfDetour: 0, detourKm: 0, eff: 1.60 },
+      { km: 260, routeFuel: 18.2, halfDetour: 0, detourKm: 0, eff: 1.35 } // última, barata vs mediana de toda la ruta
+    ];
+    // Con startL=30 y reserveL=10, llega a km 260 (18.2 l) con 11.8 l, pero no al destino (22 l).
+    const opts = { cands, totalFuel: 22.0, tank: 55, startL: 30, reserveL: 10, minBuyL: 0, maxBuyL: 0, maxBuyEur: 0 };
+    for (const strategy of ["barato", "paradas"]) {
+      const p = planificar({ ...opts, strategy });
+      assert.equal(p.ok, true, `${strategy}: ${p.reason}`);
+      const st = p.stops[p.stops.length - 1];
+      assert.equal(st.cand.eff, 1.35, strategy);
+      assert.ok(Math.abs(st.leaveL - 55) < 1e-6, `${strategy}: última barata debe llenar a 55 l, salió con ${st.leaveL}`);
+      assert.equal(st.why, "llena_barata", strategy);
+      assert.equal(st.refTipo, "ruta", strategy);
+      assert.ok(p.valorSobrante > 0, strategy);
+    }
+  });
+
+  it("con tope en litros o euros, una parada barata llena hasta ese tope", () => {
+    const cands = [
+      { km: 100, routeFuel: 7.0, halfDetour: 0, detourKm: 0, eff: 1.35 },
+      { km: 180, routeFuel: 12.6, halfDetour: 0, detourKm: 0, eff: 1.60 },
+      { km: 250, routeFuel: 17.5, halfDetour: 0, detourKm: 0, eff: 1.62 }
+    ];
+    const baseOpts = { cands, totalFuel: 22.0, tank: 55, startL: 20, reserveL: 10, minBuyL: 0 };
+    for (const strategy of ["barato", "paradas"]) {
+      const pL = planificar({ ...baseOpts, maxBuyL: 25, maxBuyEur: 0, strategy });
+      assert.equal(pL.ok, true, strategy);
+      assert.ok(Math.abs(pL.stops[0].buy - 25) < 1e-6, `${strategy}: debe comprar tope 25 l, compró ${pL.stops[0].buy}`);
+      assert.equal(pL.stops[0].why, "llena_barata", strategy);
+      assert.equal(pL.stops[0].topeMotivo, "maximo", strategy);
+
+      const pE = planificar({ ...baseOpts, maxBuyL: 0, maxBuyEur: 30, strategy });
+      assert.equal(pE.ok, true, strategy);
+      assert.ok(Math.abs(pE.stops[0].buy * 1.35 - 30) < 1e-4, `${strategy}: debe comprar tope 30 €, compró ${pE.stops[0].buy * 1.35}`);
+      assert.equal(pE.stops[0].why, "llena_barata", strategy);
+      assert.equal(pE.stops[0].topeMotivo, "maximo", strategy);
+    }
+  });
+
+  it("parada no barata sigue comprando lo justo para llegar (sin llenar)", () => {
+    const cands = [
+      { km: 100, routeFuel: 7.0, halfDetour: 0, detourKm: 0, eff: 1.58 },
+      { km: 180, routeFuel: 12.6, halfDetour: 0, detourKm: 0, eff: 1.59 },
+      { km: 250, routeFuel: 17.5, halfDetour: 0, detourKm: 0, eff: 1.60 }
+    ];
+    for (const strategy of ["barato", "paradas"]) {
+      const p = planificar({ cands, totalFuel: 22.0, tank: 55, startL: 20, reserveL: 10, minBuyL: 0, strategy });
+      assert.equal(p.ok, true, strategy);
+      assert.ok(Math.abs(p.endL - 10) < 1e-6, `${strategy}: no barata debe llegar justo con la reserva (${p.endL})`);
+      assert.equal(p.llenoPorBarata, false, strategy);
+    }
+  });
+
+  it("no hace más paradas que sin la regla en 60 escenarios aleatorios", () => {
+    let seed = 90210;
+    const rand = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 0x100000000);
+    for (let s = 0; s < 60; s++) {
+      const dist = 300 + Math.floor(rand() * 900);
+      const paso = 30 + Math.floor(rand() * 40);
+      const cons = 0.05 + rand() * 0.05;
+      const tank = 38 + Math.floor(rand() * 25);
+      const reserveL = 4 + Math.floor(rand() * 8);
+      const startL = reserveL + 6 + rand() * (tank - reserveL - 6);
+      const minBuyL = rand() < 0.5 ? 0 : 3 + Math.floor(rand() * 5);
+      const maxBuyL = rand() < 0.3 ? 18 + Math.floor(rand() * 15) : 0;
+      const maxBuyEur = maxBuyL === 0 && rand() < 0.3 ? 25 + Math.floor(rand() * 25) : 0;
+      const cands = [];
+      for (let k = paso; k < dist; k += paso) {
+        const halfDetour = rand() * 0.1;
+        cands.push({ km: k, routeFuel: k * cons, halfDetour, detourKm: (halfDetour * 2) / cons, eff: 1.2 + rand() * 0.65 });
+      }
+      const opts = { cands, totalFuel: dist * cons, tank, startL, reserveL, minBuyL, maxBuyL, maxBuyEur };
+      for (const strategy of ["barato", "paradas"]) {
+        const con = planificar({ ...opts, strategy });
+        const sin = planificar({ ...opts, strategy, llenarBaratas: false });
+        assert.equal(con.ok, sin.ok, `esc ${s} ${strategy}: ok distinto`);
+        if (!con.ok) continue;
+        assert.ok(
+          con.stops.length <= sin.stops.length,
+          `esc ${s} ${strategy}: con regla (${con.stops.length}) > sin regla (${sin.stops.length})`
+        );
+      }
+    }
+  });
+
+  it("el resumen de Viaje largo explica llenado por barata, gasto, litros de llegada y valor del sobrante (es y en)", () => {
+    assert.match(PLANNER_JS, /se llena por barata/, "falta texto ES de llenado por barata");
+    assert.match(PLANNER_JS, /filled up because it's cheap/, "falta texto EN de llenado por barata");
+    assert.match(PLANNER_JS, /valorados en ~/);
+    assert.match(PLANNER_JS, /worth ~/);
+    assert.match(PLANNER_JS, /mediana de la ruta/);
+    assert.match(PLANNER_JS, /route median/);
   });
 });

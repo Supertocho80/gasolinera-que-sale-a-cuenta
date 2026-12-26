@@ -258,7 +258,19 @@ function whyText(st) {
       var diffCents = st && isFinite(st.ahorroLitro) ? fmt(st.ahorroLitro * 100, 1) : "";
       var refTxt = st && isFinite(st.refPrecioResto) ? fmt(st.refPrecioResto, 3) + " €/l" : "";
       var isMax = st && st.topeMotivo === "maximo";
+      var esTodaRuta = st && st.refTipo === "ruta";
       if (diffCents && refTxt) {
+        if (esTodaRuta) {
+          return isMax
+            ? t(
+                "echas el máximo aquí: está " + diffCents + " cént/l más barata que la mediana de la ruta (" + refTxt + ")",
+                "fill the maximum here: it's " + diffCents + " c/l cheaper than the route median (" + refTxt + ")"
+              )
+            : t(
+                "llenas a tope aquí: está " + diffCents + " cént/l más barata que la mediana de la ruta (" + refTxt + ")",
+                "fill to the top here: it's " + diffCents + " c/l cheaper than the route median (" + refTxt + ")"
+              );
+        }
         return isMax
           ? t(
               "echas el máximo aquí: está " + diffCents + " cént/l más barata que la mediana del resto de la ruta (" + refTxt + ")",
@@ -555,6 +567,7 @@ function runPlanner() {
   var staleEl = ensureStaleEl();
   if (staleEl) staleEl.hidden = true;
   out.classList.remove("stale");
+  plannerUi.lastStale = false;
   out.innerHTML = '<div class="loading"><span class="spin"></span>' +
     esc(t("Calculando la ruta y las paradas…", "Working out the route and stops…")) + "</div>";
 
@@ -688,14 +701,39 @@ function renderPlan(plan, route, ctx) {
   var endL = Math.max(0, plan.endL);
   var summaryTail;
   if (plan.stops.length) {
-    summaryTail = t(
-      " Plan: <b>" + plan.stops.length + (plan.stops.length === 1 ? " parada" : " paradas") +
-        "</b>, echas " + fmt(totalBuy, 2) + " l por " + fmt(totalCost, 2) + " € y llegas con unos " +
-        fmt(endL, 2) + " l.",
-      " Plan: <b>" + plan.stops.length + (plan.stops.length === 1 ? " stop" : " stops") +
-        "</b>, you fill " + fmt(totalBuy, 2) + " l for " + fmt(totalCost, 2) + " € and arrive with about " +
-        fmt(endL, 2) + " l."
-    );
+    var nParadasEs = plan.stops.length + (plan.stops.length === 1 ? " parada" : " paradas");
+    var nParadasEn = plan.stops.length + (plan.stops.length === 1 ? " stop" : " stops");
+    if (plan.llenoPorBarata) {
+      var sobraL = isFinite(plan.sobraL) ? plan.sobraL : Math.max(0, endL - (ctx.reserveL || 0));
+      var valorSobra = isFinite(plan.valorSobrante) ? plan.valorSobrante : 0;
+      var refSobra = isFinite(plan.refPrecioSobrante) ? plan.refPrecioSobrante : 0;
+      if (sobraL > 0.05 && valorSobra > 0.01 && refSobra > 0) {
+        summaryTail = t(
+          " Plan: <b>" + nParadasEs + "</b> (se llena por barata), echas " + fmt(totalBuy, 2) +
+            " l por <b>" + fmt(totalCost, 2) + " €</b> y llegas con unos <b>" + fmt(endL, 2) +
+            " l</b> (" + fmt(sobraL, 2) + " l sobrantes sobre tu reserva, valorados en ~" +
+            fmt(valorSobra, 2) + " € a " + fmt(refSobra, 3) + " €/l).",
+          " Plan: <b>" + nParadasEn + "</b> (filled up because it's cheap), you fill " + fmt(totalBuy, 2) +
+            " l for <b>" + fmt(totalCost, 2) + " €</b> and arrive with about <b>" + fmt(endL, 2) +
+            " l</b> (" + fmt(sobraL, 2) + " l extra above your reserve, worth ~" +
+            fmt(valorSobra, 2) + " € at " + fmt(refSobra, 3) + " €/l)."
+        );
+      } else {
+        summaryTail = t(
+          " Plan: <b>" + nParadasEs + "</b> (se llena por barata), echas " + fmt(totalBuy, 2) +
+            " l por <b>" + fmt(totalCost, 2) + " €</b> y llegas con unos <b>" + fmt(endL, 2) + " l</b>.",
+          " Plan: <b>" + nParadasEn + "</b> (filled up because it's cheap), you fill " + fmt(totalBuy, 2) +
+            " l for <b>" + fmt(totalCost, 2) + " €</b> and arrive with about <b>" + fmt(endL, 2) + " l</b>."
+        );
+      }
+    } else {
+      summaryTail = t(
+        " Plan: <b>" + nParadasEs + "</b>, echas " + fmt(totalBuy, 2) + " l por " + fmt(totalCost, 2) + " € y llegas con unos " +
+          fmt(endL, 2) + " l.",
+        " Plan: <b>" + nParadasEn + "</b>, you fill " + fmt(totalBuy, 2) + " l for " + fmt(totalCost, 2) + " € and arrive with about " +
+          fmt(endL, 2) + " l."
+      );
+    }
   } else {
     summaryTail = t(
       " No necesitas parar: llegas con lo que llevas y te sobran unos " + fmt(endL, 2) + " l.",

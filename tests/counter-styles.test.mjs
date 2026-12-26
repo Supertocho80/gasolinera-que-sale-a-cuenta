@@ -61,4 +61,23 @@ describe("Contador UI styles and spacing", () => {
     const fullLine = counterJs.match(/<button[^>]*data-delete-ref=[^>]*>/);
     assert.ok(fullLine && /\bbtn\b/.test(fullLine[0]), "delete button should use .btn class");
   });
+
+  it("aligns #counter-panel width with main desktop views instead of centering at 980px", () => {
+    const layout = fs.readFileSync(path.join(root, "layout.css"), "utf8");
+    const desktopStart = layout.indexOf("/* Escritorio (>=1000px)");
+    assert.ok(desktopStart >= 0, "desktop media query not found");
+    const desktopCss = layout.slice(desktopStart);
+    assert.doesNotMatch(
+      desktopCss,
+      /#counter-panel[\s\S]{0,80}max-width:\s*980px/,
+      "#counter-panel must not be capped at 980px on desktop",
+    );
+    assert.match(
+      desktopCss,
+      /#counter-panel\s*\{[^}]*max-width:\s*none/,
+      "#counter-panel should match full main view width on desktop",
+    );
+    const toolbarBlock = styles.match(/\.counter-toolbar\s*\{([^}]*)\}/);
+    assert.ok(toolbarBlock && /gap:\s*(1[0-9]|2\d)px/.test(toolbarBlock[1]), ".counter-toolbar needs >= 10px gap");
+  });
 });

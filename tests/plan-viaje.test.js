@@ -168,11 +168,14 @@ describe("casos del revisor", () => {
       cands: [st(5, 0.05, 1.0), st(5.5, 0, 1.2), st(11, 0, 1.5)] });
     assert.equal(p.ok, true, p.reason);
   });
-  it("compra de más en la barata para dejar solo el mínimo en la cara", () => {
+  it("compra el tope en la barata y solo el mínimo en la cara", () => {
     const p = planificar({ ...nada, tank: 36, startL: 10, totalFuel: 21, minBuyL: 5, maxBuyL: 10,
       cands: [st(2, 0, 1.4), st(12, 1, 1.6)] });
     const coste = p.stops.reduce((s, x) => s + x.buy * x.cand.eff, 0);
-    assert.ok(Math.abs(coste - 19.2) < 1e-6, "coste " + coste);
+    // Con la regla de llenar a tope en parada barata: 10 l a 1.4 + 5 l a 1.6 = 22 € (sobran 2 l).
+    assert.ok(Math.abs(coste - 22) < 1e-6, "coste " + coste);
+    assert.equal(p.stops[0].why, "llena_barata");
+    assert.ok(Math.abs(p.endL - 2) < 1e-6, "endL " + p.endL);
   });
   it("el importe mostrado no pasa del máximo en euros", () => {
     const l = litrosMostrados(50 / 1.409, 1.409, 50);

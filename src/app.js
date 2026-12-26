@@ -1271,6 +1271,7 @@ function render(list, nearest, direct) {
   }).join("");
   state.lastList = list;
   $("results").innerHTML = html;
+  syncSelectedStation();
   syncOtherFuelVisibility();
   renderFeaturedAnswer("ready", { list: list, nearest: nearest, direct: direct });
   applyStationFilter();
@@ -1430,12 +1431,14 @@ function layoutOverviewPinsAndBadges() {
 
 function syncSelectedStation() {
   var key = state.selectedKey;
+  var anyMatch = false;
   var results = $("results");
   if (results) {
     Array.prototype.forEach.call(results.querySelectorAll(".station[data-idx]"), function (el) {
       var idx = Number(el.getAttribute("data-idx"));
       var cand = state.lastList[idx];
       var match = !!key && !!cand && claveGasolinera(cand.s) === key;
+      if (match) anyMatch = true;
       el.classList.toggle("is-selected", match);
       if (match) el.setAttribute("aria-current", "true");
       else el.removeAttribute("aria-current");
@@ -1446,6 +1449,7 @@ function syncSelectedStation() {
     var marker = overviewPinMarkers[k];
     var cand = state.lastList[idx];
     var match = !!key && !!cand && claveGasolinera(cand.s) === key;
+    if (match) anyMatch = true;
     var el = marker && marker.getElement ? marker.getElement() : null;
     var btn = el ? el.querySelector(".map-pin") : null;
     if (btn) btn.classList.toggle("is-selected", match);
@@ -1454,6 +1458,9 @@ function syncSelectedStation() {
       else if (!btn || !btn.classList.contains("is-hover")) marker.setZIndexOffset(marker._baseZ || 0);
     }
   });
+  if (results) results.classList.toggle("has-selection", anyMatch);
+  var mapBox = $("ranking-map");
+  if (mapBox) mapBox.classList.toggle("has-selection", anyMatch);
 }
 
 function selectStation(idx) {
@@ -1606,6 +1613,7 @@ function setStationOpen(card, open) {
 }
 
 function focusStationCard(idx) {
+  if (overviewMap) overviewMap.closePopup();
   selectStation(idx);
   var results = $("results");
   if (!results) return;
@@ -1646,6 +1654,9 @@ function renderOverviewMap(L) {
     sigItems.push({
       idx: idx,
       key: claveGasolinera(cand.s),
+      rotulo: cand.s.rotulo,
+      lat: cand.s.lat,
+      lon: cand.s.lon,
       eff: cand.eff,
       badge: cand._savingBadge || "",
       badgeNeg: !!cand._savingBadgeNeg,
@@ -1800,6 +1811,7 @@ function renderOverviewMap(L) {
   if (meta) {
     meta.textContent = items.length > 0 ? trText(items.length + " en el mapa") : trText("Sin gasolineras que mostrar en el mapa.");
   }
+  syncSelectedStation();
   requestAnimationFrame(layoutOverviewPinsAndBadges);
 }
 
@@ -1987,7 +1999,7 @@ function syncGlobalCarBar() {
   var info = $("global-car-info");
   var c = car();
   if (!info || !c) return;
-  info.textContent = c.name + " · " + (c.fuel === "diesel" ? "Diésel" : "Gasolina 95") +
+  info.textContent = trText(c.name) + " · " + trText(c.fuel === "diesel" ? "Diésel" : "Gasolina 95") +
     " · " + fmt(c.mixed, 1) + " l/100 km · " + c.tank + " l";
 }
 
@@ -2802,6 +2814,7 @@ export function init() {
     if (toggleBtn) {
       var card = toggleBtn.closest(".station");
       var detail = card && card.querySelector(".st-detail");
+      if (overviewMap) overviewMap.closePopup();
       selectStation(Number(toggleBtn.getAttribute("data-toggle-station")));
       if (card && detail) setStationOpen(card, detail.hidden);
       return;
@@ -3064,7 +3077,17 @@ export function init() {
     mapEl.addEventListener("click", function (e) {
       var pin = e.target && e.target.closest ? e.target.closest("[data-pin-idx]") : null;
       if (pin) {
-        selectStation(Number(pin.getAttribute("data-pin-idx")));
+        var pinIdx = Number(pin.getAttribute("data-pin-idx"));
+        selectStation(pinIdx);
+        var isDesktop = window.matchMedia && window.matchMedia("(min-width: 1000px)").matches;
+        if (isDesktop) {
+          var resultsBox = $("results");
+          var targetCard = resultsBox ? resultsBox.querySelector('.station[data-idx="' + pinIdx + '"]') : null;
+          if (targetCard && !targetCard.hidden && targetCard.scrollIntoView) {
+            var reducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+            targetCard.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "center" });
+          }
+        }
         return;
       }
       var popupBtn = e.target && e.target.closest ? e.target.closest("[data-popup-idx]") : null;

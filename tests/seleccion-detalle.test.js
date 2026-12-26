@@ -31,6 +31,8 @@ describe("seleccion.js - claveGasolinera", function () {
   it("devuelve cadena vacía con entrada inválida", function () {
     assert.equal(claveGasolinera(null), "");
     assert.equal(claveGasolinera({ lat: NaN, lon: -0.86, rotulo: "X" }), "");
+    assert.equal(claveGasolinera({ lat: null, lon: -0.86, rotulo: "X" }), "");
+    assert.equal(claveGasolinera({ lat: 41.65, lon: "", rotulo: "X" }), "");
   });
 });
 
@@ -62,6 +64,30 @@ describe("seleccion.js - ruta y enlaces solo de ida sin destino", function () {
 
   it("puntosRutaDetalle con destino devuelve [origen, gasolinera, destino]", function () {
     assert.deepEqual(puntosRutaDetalle(origen, estacion, destino), [origen, estacion, destino]);
+  });
+
+  it("urlGoogleMaps y puntosRutaDetalle rechazan null o cadena vacía como coordenada", function () {
+    assert.equal(urlGoogleMaps({ lat: null, lon: null }, { lat: "", lon: "" }, null), "");
+    assert.equal(urlGoogleMaps(origen, { lat: 41.67, lon: "" }, null), "");
+    assert.equal(urlGoogleMaps(origen, estacion, { lat: null, lon: null }), "https://www.google.com/maps/dir/?api=1&origin=41.652,-0.862&destination=41.67,-0.88&travelmode=driving");
+    assert.deepEqual(puntosRutaDetalle(origen, estacion, { lat: "", lon: null }), [origen, estacion]);
+  });
+});
+
+describe("integración app.js - solo un pin rojo, scroll al clicar pin y cierre de popup", function () {
+  it("alterna has-selection en listado y mapa y desactiva el rojo del #1 si hay otro seleccionado", function () {
+    assert.match(APP_JS, /has-selection/);
+    assert.match(ESCRITORIO_CSS, /#ranking-map\.has-selection\s+\.map-pin\.is-winner:not\(\.is-selected\)\s+\.map-pin-head/);
+    assert.match(ESCRITORIO_CSS, /#results\.has-selection\s+\.station\.winner:not\(\.is-selected\)/);
+  });
+
+  it("cierra el popup previo en focusStationCard (la más cercana) y al pulsar una fila del listado", function () {
+    assert.match(APP_JS, /function\s+focusStationCard\s*\(idx\)\s*\{[\s\S]{0,260}closePopup\(\)/);
+    assert.match(APP_JS, /var toggleBtn = e\.target\.closest\("\[data-toggle-station\]"\);[\s\S]{0,360}closePopup\(\)/);
+  });
+
+  it("desplaza la fila del listado a la vista al clicar un pin del mapa en escritorio", function () {
+    assert.match(APP_JS, /var pinIdx = Number\(pin\.getAttribute\("data-pin-idx"\)\);[\s\S]{0,600}scrollIntoView\(/);
   });
 });
 

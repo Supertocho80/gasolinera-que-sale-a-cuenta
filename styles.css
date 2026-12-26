@@ -2434,7 +2434,7 @@ details.panel summary {
 .counter-actions {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
-  gap: 10px;
+  gap: 12px;
   margin-top: 14px;
 }
 
@@ -2442,12 +2442,13 @@ details.panel summary {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
+  margin-bottom: 14px;
 }
 
 .counter-period-seg {
   flex: 1 1 240px;
-  gap: 8px;
+  gap: 10px;
 }
 
 .counter-toolbar #counter-logout {

@@ -423,7 +423,13 @@
     width: 190px;
   }
 
-  #counter-panel,
+  #counter-panel {
+    max-width: none;
+    width: 100%;
+    margin-left: 0;
+    margin-right: 0;
+  }
+
   #suggestions-panel {
     max-width: 980px;
     width: 100%;

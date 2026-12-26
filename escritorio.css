@@ -481,6 +481,42 @@
   color: var(--selected-red);
 }
 
+#results.has-selection .station.winner:not(.is-selected) {
+  background: transparent;
+  border-top: 1px solid var(--line);
+}
+
+#ranking-map.has-selection .map-pin.is-winner:not(.is-selected) .map-pin-head {
+  background: #171411;
+  color: #f5f1e8;
+  border-color: #fbf9f3;
+}
+
+#ranking-map.has-selection .map-pin.is-winner:not(.is-selected) .map-pin-head::after {
+  border-top-color: #171411;
+}
+
+:root[data-theme="dark"] #ranking-map.has-selection .map-pin.is-winner:not(.is-selected) .map-pin-head {
+  background: #161616;
+  color: #f3ede2;
+  border-color: #d8cfc0;
+}
+
+:root[data-theme="dark"] #ranking-map.has-selection .map-pin.is-winner:not(.is-selected) .map-pin-head::after {
+  border-top-color: #d8cfc0;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) #ranking-map.has-selection .map-pin.is-winner:not(.is-selected) .map-pin-head {
+    background: #161616;
+    color: #f3ede2;
+    border-color: #d8cfc0;
+  }
+  :root:not([data-theme="light"]) #ranking-map.has-selection .map-pin.is-winner:not(.is-selected) .map-pin-head::after {
+    border-top-color: #d8cfc0;
+  }
+}
+
 /* 8. Botones Google Maps y Waze a ancho completo en escritorio */
 @media (min-width: 1000px) {
   .nav-options .nav-opt--wide {
