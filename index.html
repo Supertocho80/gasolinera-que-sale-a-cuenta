@@ -152,20 +152,16 @@
       </div>
     </section>
 
-    <section class="discounts-block" id="discounts-panel" aria-labelledby="discounts-title">
-      <h2 class="quick-title" id="discounts-title">Descuentos a aplicar</h2>
-      <div id="discounts"></div>
-      <p class="hint">Se aplican antes de ordenar: el ranking ya cuenta con ellos. Vienen desactivados: marca los programas que tengas y edita el valor si tu oferta es otra. Ojo: algunos son saldo o ChequeAhorro, no descuento directo en surtidor.</p>
-    </section>
-
-    <div class="summary-bar">
-      <div class="summary-items" id="summary-line">
-        <span class="summary-item" id="sum-car"></span>
-        <span class="summary-item" id="sum-fuel"></span>
-        <span class="summary-item" id="sum-radius"></span>
-        <span class="summary-item" id="sum-disc"></span>
+    <details class="discounts-block" id="discounts-panel">
+      <summary class="discounts-summary" id="discounts-title">
+        <span>Descuentos a aplicar</span>
+        <span class="discounts-chevron" aria-hidden="true"></span>
+      </summary>
+      <div class="discounts-body">
+        <div id="discounts"></div>
+        <p class="hint">Se aplican antes de ordenar: el ranking ya cuenta con ellos. Vienen desactivados: marca los programas que tengas y edita el valor si tu oferta es otra. Ojo: algunos son saldo o ChequeAhorro, no descuento directo en surtidor.</p>
       </div>
-    </div>
+    </details>
     <div class="warn summary-notice" id="location-warn" role="status" aria-live="polite" hidden></div>
     <div class="warn summary-notice" id="tank-warn" role="status" aria-live="polite" hidden></div>
   </section>

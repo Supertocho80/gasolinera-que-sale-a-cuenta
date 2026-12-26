@@ -8,7 +8,7 @@ import { collectWithinDetour, distanceToRouteKm, fijarNetoEquivalente, polylineF
 import { initCounter, prefillRefuel, sincronizarCochesPerfil } from "./counter.js";
 import { PRESETS_CUENTA, cocheVisible, etiquetaRegistrar, haySesion, indiceInicial, indiceTrasBorrar, migrarCochesCuenta } from "./cuenta.js";
 import { numero } from "./formato.js";
-import { DESCUENTOS_KEY, cargarDescuentos, resumenDescuentos, serializarDescuentos } from "./descuentos.js";
+import { DESCUENTOS_KEY, cargarDescuentos, serializarDescuentos } from "./descuentos.js";
 import { initEditarCoche } from "./editar-coche.js";
 import { columnasFila, ordenBloques, separarPines, textoProgreso } from "./escritorio.js";
 import { currentLang, initI18n, translateText } from "./i18n.js";
@@ -1900,8 +1900,10 @@ function syncRankingDomOrder() {
 }
 
 export function openControls(scroll) {
+  var panel = $("discounts-panel");
+  if (panel && panel.tagName === "DETAILS") panel.open = true;
   if (scroll) {
-    var el = $("discounts-panel") || document.querySelector(".summary-block");
+    var el = panel || document.querySelector(".summary-block");
     if (el && el.scrollIntoView) {
       var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       el.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
@@ -1910,17 +1912,8 @@ export function openControls(scroll) {
 }
 
 function updateSummaryLine() {
-  var c = car();
-  var sumCar = $("sum-car");
-  var sumFuel = $("sum-fuel");
-  var sumRadius = $("sum-radius");
-  var sumDisc = $("sum-disc");
-  if (sumCar) sumCar.textContent = c.name;
-  if (sumFuel) sumFuel.textContent = c.fuel === "diesel" ? "Diésel" : "Gasolina 95";
-  if (sumRadius) sumRadius.textContent = state.destination ? state.radiusKm + " km de desvío" : state.radiusKm + " km";
   if (typeof syncPlannerSummary === "function") syncPlannerSummary();
   if (typeof syncGlobalCarBar === "function") syncGlobalCarBar();
-  if (sumDisc) sumDisc.textContent = resumenDescuentos(state.discounts);
 }
 
 function syncResponsiveMap() {

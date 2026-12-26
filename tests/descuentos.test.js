@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cargarDescuentos, serializarDescuentos, resumenDescuentos, DESCUENTOS_KEY } from '../src/descuentos.js';
+import { cargarDescuentos, serializarDescuentos, DESCUENTOS_KEY } from '../src/descuentos.js';
 
 const DEFS = [
   { label: 'Repsol', type: 'cents', value: 10, on: false },
@@ -44,10 +44,4 @@ test('valores guardados inválidos vuelven al de fábrica', () => {
 test('JSON roto no rompe', () => {
   const r = cargarDescuentos({ defs: DEFS, nuevo: '{', antiguo: '[1', primeraVisita: true });
   assert.deepEqual(estados(r), [[false, 10], [false, 8], [false, 0]]);
-});
-
-test('resumen de descuentos activos (los de valor 0 no cuentan)', () => {
-  assert.equal(resumenDescuentos([{ on: true, value: 0 }]), 'Sin descuentos');
-  assert.equal(resumenDescuentos([{ on: true, value: 10 }]), '1 descuento activo');
-  assert.equal(resumenDescuentos([{ on: true, value: 10 }, { on: true, value: -2 }]), '2 descuentos activos');
 });

@@ -49,10 +49,3 @@ export function serializarDescuentos(list) {
   }
   return JSON.stringify(out);
 }
-
-export function resumenDescuentos(list) {
-  const n = list.filter((d) => d.on && Number(d.value) !== 0).length;
-  if (n === 0) return 'Sin descuentos';
-  if (n === 1) return '1 descuento activo';
-  return `${n} descuentos activos`;
-}
