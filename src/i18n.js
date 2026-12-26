@@ -590,6 +590,7 @@ var I18N_PATTERNS = [
   [/^Mostrando (\d+) de (\d+)$/, "Showing $1 of $2"],
   [/^Calculando rutas por carretera… (\d+) de (\d+)$/, "Working out road routes… $1 of $2"],
   [/^(\d+) en el mapa$/, "$1 on the map"],
+  [/^(\s*)a ([\d.,]+ €\/[lL])(\s*)$/, "$1at $2$3"],
   [/^Puesto (\d+): /, "Rank $1: "],
   [/\(última guardada\)/g, "(last saved)"],
   [/Ubicación denegada: actívala para esta web en los ajustes del navegador y vuelve a tocar «Mi ubicación»\. Se mantiene la última ubicación guardada\./,
@@ -609,6 +610,10 @@ export function translateText(text) {
   var trimmed = text.trim();
   if (!trimmed) return text;
   if (I18N_PHRASES[trimmed]) return text.replace(trimmed, I18N_PHRASES[trimmed]);
+  var refPriceMatch = text.match(/^(\s*)frente a (.+) a ([\d.,]+ €\/[lL])(\s*)$/);
+  if (refPriceMatch) {
+    return refPriceMatch[1] + "vs " + refPriceMatch[2] + " at " + refPriceMatch[3] + refPriceMatch[4];
+  }
   // Con destino la referencia es la más próxima a la ruta: mismas reglas que "la más cercana".
   if (/a más próxima a la ruta/.test(text)) {
     return translateText(text.replace(/([Ll])a más próxima a la ruta/g, "$1a más cercana"))
