@@ -114,6 +114,17 @@ describe("Botón Continuar con Google en modal Iniciar sesión (HTML, CSS y wiri
     assert.match(block, /var\(--line\)/, "Debe usar var(--line) para claro y OLED");
   });
 
+  it("styles.css fuerza color-scheme: light en .google-btn-slot sin borde ni sombra para evitar recuadro blanco del iframe GSI en modo oscuro", () => {
+    const match = STYLES_CSS.match(/\.google-btn-slot\s*\{([^}]*)\}/);
+    assert.ok(match, "Falta .google-btn-slot en styles.css");
+    const block = match[1];
+    assert.match(block, /color-scheme:\s*light\b/, ".google-btn-slot debe declarar color-scheme: light");
+    assert.doesNotMatch(block, /color-scheme:\s*dark\b/, ".google-btn-slot no debe usar color-scheme: dark");
+    assert.doesNotMatch(block, /box-shadow\s*:/, ".google-btn-slot no debe añadir sombra");
+    assert.doesNotMatch(block, /border(?:-width|-style|-color)?\s*:/, ".google-btn-slot no debe añadir borde");
+    assert.doesNotMatch(block, /background(?:-color)?\s*:/, ".google-btn-slot no debe añadir fondo");
+  });
+
   it("src/counter.js pide text 'continue_with' para el botón de Google del modal", () => {
     const modalCalls = [...COUNTER_JS.matchAll(/ensureGoogleButton\(\s*"modal-google-wrap"[^)]*\)/g)];
     assert.ok(modalCalls.length >= 1, "Debe llamar a ensureGoogleButton para modal-google-wrap");

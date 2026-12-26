@@ -2564,6 +2564,7 @@ details.panel summary {
   display: flex;
   justify-content: flex-start;
   min-height: 44px;
+  color-scheme: light;
 }
 
 .google-fallback-btn {
