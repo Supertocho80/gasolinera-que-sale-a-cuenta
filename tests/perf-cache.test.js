@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   normalizarRotulo,
+  buscarDescuento,
   crearCacheDescuento,
   crearCacheFiltrado,
   claveDescuentos,
@@ -13,14 +14,7 @@ import {
 import { netoEquivalente, repostaje } from "../src/ahorro.js";
 
 function discountForSinCache(rotulo, discounts) {
-  const up = String(rotulo || "").toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  for (let i = 0; i < discounts.length; i++) {
-    const d = discounts[i];
-    for (let j = 0; j < d.terms.length; j++) {
-      if (up.indexOf(d.terms[j]) >= 0) return d;
-    }
-  }
-  return null;
+  return buscarDescuento(rotulo, discounts);
 }
 
 function haversineKm(aLat, aLon, bLat, bLon) {

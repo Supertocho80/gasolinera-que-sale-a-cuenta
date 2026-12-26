@@ -1,7 +1,9 @@
 /* ---------- Cachés puras de rendimiento (sin DOM) ---------- */
 
 const MAX_ROTULO_CACHE = 4000;
+const MAX_TERM_PATTERN_CACHE = 500;
 const rotuloCache = new Map();
+const termPatternCache = new Map();
 
 export function normalizarRotulo(rotulo) {
   const raw = rotulo == null ? "" : String(rotulo);
@@ -11,6 +13,56 @@ export function normalizarRotulo(rotulo) {
   if (rotuloCache.size >= MAX_ROTULO_CACHE) rotuloCache.clear();
   rotuloCache.set(raw, norm);
   return norm;
+}
+
+function escapeRegex(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function patronesTermino(rawTerm) {
+  const term = normalizarRotulo(rawTerm).trim();
+  if (!term) return null;
+  const hit = termPatternCache.get(term);
+  if (hit !== undefined) return hit;
+  const esc = escapeRegex(term);
+  const match = new RegExp(`(?:^|[^\\p{L}\\p{N}])${esc}(?=$|[^\\p{L}\\p{N}])`, "u");
+  const excludes = [
+    new RegExp(`(?:^|[^\\p{L}\\p{N}])${esc}[\\s\\-_]*EXPRESS(?=$|[^\\p{L}\\p{N}])`, "u"),
+  ];
+  if (term === "GALP") {
+    excludes.push(/(?:^|[^\p{L}\p{N}])GALP[\s\-_&]*GO(?=$|[^\p{L}\p{N}])/u);
+  }
+  const entry = { match, excludes };
+  if (termPatternCache.size >= MAX_TERM_PATTERN_CACHE) termPatternCache.clear();
+  termPatternCache.set(term, entry);
+  return entry;
+}
+
+export function coincideDescuento(rotulo, discount) {
+  const terms = discount && Array.isArray(discount.terms) ? discount.terms : [];
+  if (!terms.length) return false;
+  const up = normalizarRotulo(rotulo);
+  if (!up) return false;
+  let matched = false;
+  for (let j = 0; j < terms.length; j++) {
+    const p = patronesTermino(terms[j]);
+    if (!p) continue;
+    for (let k = 0; k < p.excludes.length; k++) {
+      if (p.excludes[k].test(up)) return false;
+    }
+    if (!matched && p.match.test(up)) {
+      matched = true;
+    }
+  }
+  return matched;
+}
+
+export function buscarDescuento(rotulo, discounts) {
+  const arr = Array.isArray(discounts) ? discounts : [];
+  for (let i = 0; i < arr.length; i++) {
+    if (coincideDescuento(rotulo, arr[i])) return arr[i];
+  }
+  return null;
 }
 
 export function claveDescuentos(discounts) {
@@ -44,23 +96,7 @@ export function crearCacheDescuento() {
     }
     const raw = rotulo == null ? "" : String(rotulo);
     if (byRotulo.has(raw)) return byRotulo.get(raw);
-    const up = normalizarRotulo(raw);
-    let found = null;
-    for (let i = 0; i < arr.length; i++) {
-      const d = arr[i];
-      const terms = d.terms || [];
-      let match = false;
-      for (let j = 0; j < terms.length; j++) {
-        if (up.indexOf(terms[j]) >= 0) {
-          match = true;
-          break;
-        }
-      }
-      if (match) {
-        found = d;
-        break;
-      }
-    }
+    const found = buscarDescuento(raw, arr);
     if (byRotulo.size >= MAX_ROTULO_CACHE) byRotulo.clear();
     byRotulo.set(raw, found);
     return found;

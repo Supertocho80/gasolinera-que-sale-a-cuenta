@@ -1,4 +1,4 @@
-export const CLAVE_PLAN_CACHE = "gasolinera_plan_resultado_v1";
+export const CLAVE_PLAN_CACHE = "gasolinera_plan_resultado_v2";
 
 function round5(n) {
   return Math.round(n * 1e5) / 1e5;

@@ -1,4 +1,4 @@
-import { crearCacheDescuento } from "./perf-cache.js";
+import { buscarDescuento, crearCacheDescuento } from "./perf-cache.js";
 import { adelgazar, consumoViaje, planificar } from "./plan-viaje.js";
 
 /* ---------- Motor puro del planificador de viaje largo (sin DOM) ----------
@@ -265,7 +265,7 @@ export function projectOnRoute(route, lat, lon, maxDistKm) {
 export function effPriceForStation(s, fuel, discounts, discountCache) {
   var pump = s && s[fuel];
   if (!pump) return null;
-  var disc = discountCache ? discountCache.buscar(s.rotulo, discounts) : null;
+  var disc = discountCache ? discountCache.buscar(s.rotulo, discounts) : buscarDescuento(s.rotulo, discounts);
   var eff = pump;
   if (disc && disc.on && disc.value) {
     eff = disc.type === "percent" ? pump * (1 - disc.value / 100) : pump - disc.value / 100;
