@@ -41,6 +41,11 @@
     <button type="button" role="tab" data-tab="sugerencias" aria-selected="false" tabindex="-1">Sugerencias</button>
   </nav>
 
+  <div class="global-car-bar" id="global-car-bar">
+    <span class="global-car-info" id="global-car-info" data-no-i18n></span>
+    <button type="button" class="btn ghost" id="global-car-btn">Cambiar coche</button>
+  </div>
+
   <div data-view="ranking">
   <button type="button" class="filter-chip" id="filter-chip" hidden></button>
   <div class="ranking-layout">
@@ -268,7 +273,7 @@
     <h2>Planificar viaje largo</h2>
     <div class="plan-form">
     <div class="plan-summary"><span id="plan-summary-text" data-no-i18n></span>
-      <button type="button" class="btn ghost" data-go-view="ranking" data-open-controls="true">Cambiar coche</button></div>
+      <button type="button" class="btn ghost" id="plan-change-car">Cambiar coche</button></div>
     <div class="plan-places">
       <div class="placewrap">
         <label class="fld" for="plan-origin-input"><span>Origen</span></label>
@@ -322,6 +327,14 @@
     </div>
     <div class="plan-result">
     <div class="warn" id="plan-stale" role="status" aria-live="polite" data-no-i18n hidden></div>
+    <div class="plan-map-wrap" id="plan-map-wrap" hidden>
+      <div class="overview-legend" aria-label="Leyenda del mapa">
+        <span class="legend-item"><span class="legend-dot legend-dot--origin" aria-hidden="true"></span><span>Origen</span></span>
+        <span class="legend-item"><span class="legend-pin" aria-hidden="true">1</span><span>Paradas recomendadas</span></span>
+        <span class="legend-item"><span class="legend-dot legend-dot--dest" aria-hidden="true"></span><span>Destino</span></span>
+      </div>
+      <div id="plan-map" class="plan-map" role="region" aria-label="Mapa de la ruta y las paradas del viaje"></div>
+    </div>
     <div id="plan-out" data-no-i18n></div>
     <p class="hint plan-placeholder">Aquí verás el resumen del viaje y las paradas.</p>
     </div>
@@ -421,6 +434,15 @@
     </div>
   </section>
   </div>
+
+  <dialog id="car-modal">
+    <div class="modal-head"><h3 id="car-modal-title">Cambiar coche</h3>
+      <button type="button" class="preset reset" id="car-modal-close">Cerrar</button></div>
+    <div class="car-modal-list" id="car-modal-list"></div>
+    <div class="counter-actions">
+      <button type="button" class="btn ghost" id="car-modal-edit">Editar o añadir coche</button>
+    </div>
+  </dialog>
 
   <dialog id="refuel-modal">
     <div class="modal-head"><h3 id="modal-title">Registrar repostaje</h3>

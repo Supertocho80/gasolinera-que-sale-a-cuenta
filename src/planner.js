@@ -2,6 +2,7 @@ import { $, car, discountFor, esc, fetchJson, fmt, state, titleCase } from "./ap
 import { avisoZona } from "./buscador-ui.js";
 import { currentLang, translateText } from "./i18n.js";
 import { campoNumerico } from "./campo-numerico.js";
+import { loadLeaflet } from "./leaflet-loader.js";
 import { classifyStep, routeSteps } from "./osrm.js";
 import { adelgazar, firmaPlan, litrosMostrados, planificar } from "./plan-viaje.js";
 import { sanear, validar } from "./validacion.js";
@@ -9,6 +10,9 @@ import { sanear, validar } from "./validacion.js";
 /* ---------- Planificador de viaje largo + histórico de precios ---------- */
 var planner = { gauge: 50, reserve: 25, strategy: "barato", detour: 3, lastPlan: null, lastSig: null, seq: 0 };
 var planLitresField = null;
+var planMap = null;
+var planMapLayer = null;
+var planMapBounds = null;
 
 function t(es, en) {
   return currentLang() === "en" ? en : es;
@@ -188,8 +192,26 @@ function projectOnRoute(route, lat, lon) {
   return best;
 }
 
-function whyText(why) {
+function whyText(st) {
+  var why = typeof st === "string" ? st : (st && st.why);
   switch (why) {
+    case "llena_barata": {
+      var diffCents = st && isFinite(st.ahorroLitro) ? fmt(st.ahorroLitro * 100, 1) : "";
+      var refTxt = st && isFinite(st.refPrecioResto) ? fmt(st.refPrecioResto, 3) + " €/l" : "";
+      var isMax = st && st.topeMotivo === "maximo";
+      if (diffCents && refTxt) {
+        return isMax
+          ? t(
+              "echas el máximo aquí: está " + diffCents + " cént/l más barata que la mediana del resto de la ruta (" + refTxt + ")",
+              "fill the maximum here: it's " + diffCents + " c/l cheaper than the median for the rest of the route (" + refTxt + ")"
+            )
+          : t(
+              "llenas a tope aquí: está " + diffCents + " cént/l más barata que la mediana del resto de la ruta (" + refTxt + ")",
+              "fill to the top here: it's " + diffCents + " c/l cheaper than the median for the rest of the route (" + refTxt + ")"
+            );
+      }
+      return t("llenas a tope aquí porque es más barata que el resto de la ruta", "you fill to the top here because it is cheaper than the rest of the route");
+    }
     case "llena":
       return t("llenas el depósito aquí", "you fill the tank here");
     case "maximo":
@@ -310,10 +332,81 @@ export function syncPlannerSummary() {
   checkStale();
 }
 
+function hidePlanMap() {
+  var wrap = $("plan-map-wrap");
+  if (wrap) wrap.hidden = true;
+}
+
+export function refreshPlanMap() {
+  var box = $("plan-map");
+  var wrap = $("plan-map-wrap");
+  if (!planMap || !box || !wrap || wrap.hidden || box.offsetWidth === 0 || box.offsetHeight === 0) return;
+  planMap.invalidateSize();
+  if (planMapBounds) planMap.fitBounds(planMapBounds, { padding: [32, 32], maxZoom: 14, animate: false });
+}
+
+function renderPlanMap(plan, route, ctx) {
+  var wrap = $("plan-map-wrap");
+  var box = $("plan-map");
+  if (!wrap || !box) return;
+  if (!plan || !plan.ok || !route || !route.points || !route.points.length) {
+    hidePlanMap();
+    return;
+  }
+  wrap.hidden = false;
+  loadLeaflet().then(function (L) {
+    if (!L || !box) {
+      box.innerHTML = '<div class="map-fallback">' + esc(t("El mapa no está disponible en este momento.", "The map is not available right now.")) + "</div>";
+      return;
+    }
+    if (!planMap) {
+      box.innerHTML = "";
+      planMap = L.map(box, { scrollWheelZoom: false }).setView([ctx.origin.lat, ctx.origin.lon], 7);
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'
+      }).addTo(planMap);
+      planMapLayer = L.layerGroup().addTo(planMap);
+    }
+    planMapLayer.clearLayers();
+    var latlngs = route.points.map(function (p) { return [p.lat, p.lon]; });
+    L.polyline(latlngs, { color: "#1d4ed8", weight: 4, opacity: 0.8 }).addTo(planMapLayer);
+    var fitPts = [[ctx.origin.lat, ctx.origin.lon], [ctx.destination.lat, ctx.destination.lon]];
+    L.circleMarker([ctx.origin.lat, ctx.origin.lon], {
+      radius: 7, color: "#1d4ed8", weight: 3, fillColor: "#fff", fillOpacity: 1
+    }).bindPopup(esc(t("Origen: ", "Origin: ") + ctx.origin.label)).addTo(planMapLayer);
+    L.circleMarker([ctx.destination.lat, ctx.destination.lon], {
+      radius: 7, color: "#7c3aed", weight: 3, fillColor: "#fff", fillOpacity: 1
+    }).bindPopup(esc(t("Destino: ", "Destination: ") + ctx.destination.label)).addTo(planMapLayer);
+
+    plan.stops.forEach(function (st, i) {
+      var lat = st.cand.s.lat, lon = st.cand.s.lon;
+      fitPts.push([lat, lon]);
+      var buyR = litrosMostrados(st.buy, st.cand.eff, ctx.maxBuyEur);
+      var icon = L.divIcon({
+        className: "",
+        html: '<span class="plan-pin">' + (i + 1) + "</span>",
+        iconSize: [26, 26],
+        iconAnchor: [13, 13]
+      });
+      var popupHtml = "<b>" + esc(t("Parada ", "Stop ") + (i + 1) + " · " + titleCase(st.cand.s.rotulo)) + "</b><br>" +
+        esc("km " + fmt(st.cand.km, 0) + " · " + fmt(buyR, 2) + " l · " + fmt(st.cand.eff, 3) + " €/l") +
+        (st.why ? "<br><small>" + esc(whyText(st)) + "</small>" : "");
+      L.marker([lat, lon], { icon: icon }).bindPopup(popupHtml).addTo(planMapLayer);
+    });
+
+    planMapBounds = L.latLngBounds(fitPts.concat([latlngs[0], latlngs[latlngs.length - 1]]));
+    requestAnimationFrame(refreshPlanMap);
+  }).catch(function () {
+    box.innerHTML = '<div class="map-fallback">' + esc(t("El mapa no está disponible en este momento.", "The map is not available right now.")) + "</div>";
+  });
+}
+
 function showPlanError(cls, msg, errCode) {
   planner.lastSig = null;
   planner.lastPlan = null;
   checkStale();
+  hidePlanMap();
   var attr = errCode ? ' data-plan-error="' + errCode + '"' : "";
   $("plan-out").innerHTML = '<div class="' + cls + '"' + attr + ">" + esc(msg) + "</div>";
 }
@@ -439,7 +532,8 @@ function runPlanner() {
       strategy: strategy,
       minBuyL: minBuyL,
       maxBuyL: maxBuyL,
-      maxBuyEur: maxBuyEur
+      maxBuyEur: maxBuyEur,
+      maxDetourKm: maxDetour
     });
 
     var ctx = {
@@ -487,6 +581,7 @@ function renderPlan(plan, route, ctx) {
   }).join("");
 
   if (!plan.ok) {
+    hidePlanMap();
     $("plan-out").innerHTML =
       '<p class="hint">' + headerRoute + "</p>" + notasLugar +
       '<div class="warn"><b>' + esc(t("Plan no viable", "Plan not feasible")) + "</b><br>" +
@@ -502,7 +597,7 @@ function renderPlan(plan, route, ctx) {
     var stopCost = buyR * st.cand.eff;
     totalBuy += buyR;
     totalCost += stopCost;
-    var reason = whyText(st.why);
+    var reason = whyText(st);
     var pump = st.cand.s[ctx.fuel];
     var discNote = pump && Math.abs(st.cand.eff - pump) > 0.0005
       ? t(" (con " + (st.cand.eff < pump ? "descuento" : "recargo") + "; sin él " + fmt(pump, 3) + " €/l)",
@@ -575,6 +670,7 @@ function renderPlan(plan, route, ctx) {
       "Google Maps admite todas las paradas como waypoints. Waze solo admite un destino, así que te manda a la primera parada; al llegar, vuelve aquí y pulsa el siguiente tramo.",
       "Google Maps supports all stops as waypoints. Waze only supports one destination, so it sends you to the first stop; once there, come back here for the next leg."
     )) + "</p>";
+  renderPlanMap(plan, route, ctx);
 }
 
 /* ---------- Histórico de precios ---------- */

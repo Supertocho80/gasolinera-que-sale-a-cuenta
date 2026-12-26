@@ -5,6 +5,62 @@ var EPS = 1e-9;
    más que esta penalización (o si no hay otra forma). No entra en el ranking. */
 var KM_PEGADAS = 15;
 var PENA_PEGADA = 0.5;
+export var UMBRAL_BARATA_EUR = 0.03;
+
+function mediana(vals) {
+  if (!vals.length) return 0;
+  var sorted = vals.slice().sort(function (a, b) { return a - b; });
+  var mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+function llenarEnBaratas(stops, endL, opts) {
+  if (opts.strategy !== "paradas" || !stops.length) return endL;
+  var cands = opts.cands || [];
+  var tank = opts.tank;
+  var maxBuyL = opts.maxBuyL || 0;
+  var maxBuyEur = opts.maxBuyEur || 0;
+  var hayMax = maxBuyL > 0 || maxBuyEur > 0;
+
+  for (var i = 0; i < stops.length; i++) {
+    var s = stops[i];
+    var futuras = [];
+    for (var k = 0; k < cands.length; k++) {
+      if (cands[k].km > s.cand.km) futuras.push(cands[k].eff);
+    }
+    if (!futuras.length) continue;
+    var ref = mediana(futuras);
+    if (s.cand.eff > ref - UMBRAL_BARATA_EUR + EPS) continue;
+
+    var maxExtraTank = Infinity;
+    for (var j = i; j < stops.length; j++) {
+      var libre = tank - stops[j].leaveL;
+      if (libre < maxExtraTank) maxExtraTank = libre;
+    }
+    var hiLim = Math.min(
+      maxBuyL > 0 ? maxBuyL : Infinity,
+      maxBuyEur > 0 ? maxBuyEur / s.cand.eff : Infinity
+    );
+    var maxExtraStop = hiLim - s.buy;
+    var extra = Math.max(0, Math.min(maxExtraTank, maxExtraStop));
+    if (extra > EPS) {
+      s.buy += extra;
+      s.leaveL += extra;
+      for (var m = i + 1; m < stops.length; m++) {
+        stops[m].arriveL += extra;
+        stops[m].leaveL += extra;
+      }
+      endL += extra;
+    }
+    if (s.leaveL >= tank - 0.05 || (hayMax && s.buy >= hiLim - 0.05)) {
+      s.why = "llena_barata";
+      s.refPrecioResto = ref;
+      s.ahorroLitro = ref - s.cand.eff;
+      s.topeMotivo = s.leaveL >= tank - 0.05 ? "deposito" : "maximo";
+    }
+  }
+  return endL;
+}
 
 function fallo(reason, detail) {
   return { ok: false, reason: reason, detail: detail || {}, stops: [] };
@@ -198,10 +254,12 @@ function reconstruir(dest, opts) {
   stops.reverse();
 
   var endL = ajustarCompras({ stops: stops, endL: dest.a }, opts).endL;
+  endL = llenarEnBaratas(stops, endL, opts);
 
   // Motivo de cada parada (primera coincidencia)
   for (var i = 0; i < stops.length; i++) {
     var s = stops[i];
+    if (s.why === "llena_barata") continue;
     var next = stops[i + 1];
     var hiLim = Math.min(
       maxBuyL > 0 ? maxBuyL : Infinity,
@@ -348,7 +406,11 @@ export function litrosMostrados(buy, eff, maxBuyEur) {
 }
 
 export function planificar(opts) {
-  var cands = opts.cands || [];
+  var rawCands = opts.cands || [];
+  var maxDetourKm = opts.maxDetourKm || 0;
+  var cands = maxDetourKm > 0
+    ? rawCands.filter(function (c) { return !isFinite(c.detourKm) || c.detourKm <= maxDetourKm + EPS; })
+    : rawCands;
   var totalFuel = opts.totalFuel;
   var tank = opts.tank;
   var startL = opts.startL;
@@ -357,6 +419,7 @@ export function planificar(opts) {
   var minBuyL = opts.minBuyL || 0;
   var maxBuyL = opts.maxBuyL || 0;
   var maxBuyEur = opts.maxBuyEur || 0;
+  var effOpts = cands === rawCands ? opts : Object.assign({}, opts, { cands: cands });
 
   // (a) Mínimo incompatible con el máximo
   if (minBuyL > 0 && maxBuyL > 0 && minBuyL > maxBuyL + EPS) {
@@ -403,17 +466,17 @@ export function planificar(opts) {
   }
 
   // (f) Resolver con restricciones
-  var sol = resolver(opts, strategy);
+  var sol = resolver(effOpts, strategy);
   if (strategy === "paradas") {
     // Garantiza que 'paradas' nunca devuelva más paradas que 'barato'
-    var solBarato = resolver(opts, "barato");
+    var solBarato = resolver(effOpts, "barato");
     if (solBarato && esMejor(solBarato, sol, "paradas")) {
       sol = solBarato;
     }
   }
 
   if (sol) {
-    return reconstruir(sol, opts);
+    return reconstruir(sol, effOpts);
   }
 
   // Reintentar sin límites para distinguir 'limites' de 'hueco'
@@ -446,7 +509,7 @@ export function planificar(opts) {
     }
   }
 
-  return fallo("hueco", { km: kmAlcanzable(opts) });
+  return fallo("hueco", { km: kmAlcanzable(effOpts) });
 }
 
 /* Firma determinista independiente del orden de claves. */
