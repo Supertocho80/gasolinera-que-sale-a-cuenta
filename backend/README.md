@@ -18,13 +18,19 @@ leer el contador o añadir repostajes, a cualquier coche dado de alta.
 
 ## API
 
+- `GET /auth/config` → `{googleClientId}` (`null` si no configurado, público)
 - `POST /login` `{username, pin}` → `{token, username}`
+- `POST /auth/google` `{credential}` → `{token, username, name}` (`username` vinculado de `USERS` o `g:<sub>`)
+- `POST /auth/google/link` `{credential}` (requiere sesión PIN de `USERS`) → `{ok: true, username, linked: true}`
+- `POST /auth/refresh` (con token válido) → `{token, username, name?}`
 - `POST /suggestions` `{idea, contact?, website?}` → `{ok: true}` (público)
 - `GET /suggestions` (con token, solo `aleix`) → `{suggestions: [...]}`
-- `GET /cars`, `POST /cars` (con token)
-- `GET /profile/cars`, `PUT /profile/cars` (con token)
-- `GET /stats?period=all|month` (con token)
-- `GET /refuels`, `POST /refuels`, `DELETE /refuels/:id` (con token)
+- `GET /cars`, `POST /cars` (con token de `USERS`)
+- `GET /profile/cars`, `PUT /profile/cars` (con token de `USERS` o `g:...`)
+- `GET /stats?period=all|month` (con token de `USERS`)
+- `GET /refuels`, `POST /refuels`, `DELETE /refuels/:id` (con token de `USERS`)
+
+Los usuarios `g:...` (Google sin vincular) solo pueden usar `/profile/cars`, `/auth/refresh` y las rutas públicas; cualquier otra ruta autenticada responde `403`.
 
 ## Sugerencias
 
@@ -41,5 +47,25 @@ Para aplicar el esquema y desplegar el Worker (ejecutar desde `backend/`):
 npx wrangler login
 npx wrangler d1 execute gasolinera-contador --remote --file=schema.sql
 npx wrangler d1 execute gasolinera-contador --remote --file=migraciones/001-perfil-coches.sql
+npx wrangler d1 execute gasolinera-contador --remote --file=migraciones/002-google.sql
 npx wrangler deploy
 ```
+
+## Activar login con Google
+
+1. En Google Cloud Console → **APIs y servicios → Credenciales**, crea un **ID de cliente de OAuth 2.0** de tipo **Aplicación web**.
+2. En **Orígenes de JavaScript autorizados**, añade `https://gasolinera.foo.ng` (y `http://localhost:8000` si quieres probar en local). No hace falta URI de redirección (se usa modo popup de Google Identity Services).
+3. Copia el Client ID y pégalo en `backend/wrangler.toml`:
+   ```toml
+   [vars]
+   GOOGLE_CLIENT_ID = "TU_CLIENT_ID.apps.googleusercontent.com"
+   ```
+4. Aplica las migraciones en D1 y despliega el Worker (desde `backend/`):
+   ```bash
+   npx wrangler login
+   npx wrangler d1 execute gasolinera-contador --remote --file=migraciones/001-perfil-coches.sql
+   npx wrangler d1 execute gasolinera-contador --remote --file=migraciones/002-google.sql
+   npx wrangler deploy
+   ```
+   > **Nota sobre `001-perfil-coches.sql`:** sí conviene aplicarla también si aún no se ejecutó en producción, ya que crea la tabla `user_cars` usada por `/profile/cars` y por la migración de coches en `/auth/google/link`. Tanto `001-perfil-coches.sql` como `002-google.sql` son idempotentes (`CREATE TABLE IF NOT EXISTS`), así que ejecutarlas de nuevo no borra ni modifica datos existentes.
+5. **APK Android (TWA):** no requiere cambios ni recompilar; la TWA abre `https://gasolinera.foo.ng` en Chrome Custom Tabs, donde el botón popup de Google Identity Services funciona de forma nativa.

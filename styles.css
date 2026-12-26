@@ -2556,6 +2556,35 @@ details.panel summary {
   color: var(--ink);
 }
 
+.google-auth-wrap {
+  margin: 12px 0;
+}
+
+.google-btn-slot {
+  display: flex;
+  justify-content: flex-start;
+  min-height: 40px;
+}
+
+.google-auth-sep {
+  margin: 10px 0 6px;
+}
+
+.google-link-wrap,
+.counter-google-session {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  padding: 12px 14px;
+  margin: 12px 0;
+}
+
+.google-link-title,
+#counter-google-greeting {
+  margin: 0 0 6px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
 .check {
   display: flex;
   align-items: center;

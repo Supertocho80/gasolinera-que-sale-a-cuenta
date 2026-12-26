@@ -385,7 +385,21 @@ var I18N_PHRASES = {
   "El servidor no admite el envío de sugerencias todavía. Inténtalo más tarde.":
     "The server does not support submitting suggestions yet. Please try again later.",
   "No se ha podido enviar la sugerencia. Inténtalo más tarde.":
-    "Couldn't send the suggestion. Please try again later."
+    "Couldn't send the suggestion. Please try again later.",
+  "O entra con usuario y PIN": "Or sign in with username and PIN",
+  "Sesión iniciada con Google.": "Signed in with Google.",
+  "Tus coches del perfil se sincronizan con tu cuenta. El contador compartido de repostajes es privado.":
+    "Your profile cars sync with your account. The shared refuel counter is private.",
+  "El contador compartido de repostajes es privado.":
+    "The shared refuel counter is private.",
+  "Vincular con Google": "Link with Google",
+  "Vincula tu cuenta de Google para entrar sin escribir el PIN.":
+    "Link your Google account to sign in without typing your PIN.",
+  "Cuenta vinculada con Google ✓": "Account linked with Google ✓",
+  "Esta cuenta de Google ya está vinculada a otro usuario":
+    "This Google account is already linked to another user",
+  "Credencial de Google no válida": "Invalid Google credential",
+  "Login con Google no configurado": "Google sign-in is not configured"
 };
 /* Patrones para textos con números o nombres dentro */
 var I18N_PATTERNS = [
@@ -485,6 +499,8 @@ var I18N_PATTERNS = [
    "Couldn't download new prices; still showing prices from $1."],
   [/^Precio efectivo ([\d.,]+) €\/l · total ([\d.,]+) €$/, "Effective price $1 €/l · total $2 €"],
   [/^Hola, (\S+) · Contador$/, "Hi, $1 · Counter"],
+  [/^Hola, (.+)$/, "Hi, $1"],
+  [/^Sesión iniciada con Google como (.+)\.$/, "Signed in with Google as $1."],
   [/Echó ([\d.,]+) l a ([\d.,]+) €\/l =/, "Filled $1 l at $2 €/l ="],
   [/· cuentakilómetros ([\d.,]+) km/, "· odometer $1 km"],
   [/· lleno\b/, "· full tank"],

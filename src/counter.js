@@ -1,12 +1,21 @@
 import { $, car, discountFor, esc, fmt, titleCase } from "./app.js";
 import { campoNumerico } from "./campo-numerico.js";
-import { cocheContador, descuentoRepostaje, normalizarUsuario, textoDescuentoRepostaje } from "./cuenta.js";
+import {
+  cocheContador,
+  descuentoRepostaje,
+  esUsuarioGoogle,
+  etiquetaBotonSesion,
+  normalizarUsuario,
+  obtenerGoogleClientId,
+  refrescarSesion,
+  textoDescuentoRepostaje,
+} from "./cuenta.js";
 import { sincronizarPerfil } from "./perfil-coches.js";
 import { goView } from "./tabs.js";
 
-function emitSessionChange() {
+function emitSessionChange(detail) {
   if (typeof document !== "undefined") {
-    document.dispatchEvent(new CustomEvent("sesion-cambiada"));
+    document.dispatchEvent(new CustomEvent("sesion-cambiada", { detail: detail || {} }));
   }
 }
 
@@ -15,8 +24,180 @@ export var COUNTER_API = "https://gasolinera-contador.aleixdz.workers.dev";
 function readCounterStorage(key) {
   try { return localStorage.getItem(key) || ""; } catch (e) { return ""; }
 }
-var counter = { token: readCounterStorage("counter-token"),
-  user: readCounterStorage("counter-user"), period: "all", cars: [] };
+var counter = {
+  token: readCounterStorage("counter-token"),
+  user: readCounterStorage("counter-user"),
+  name: readCounterStorage("counter-name"),
+  auth: readCounterStorage("counter-auth"),
+  linked: false,
+  period: "all",
+  cars: [],
+};
+
+var googleConfigPromise = null;
+var gsiScriptPromise = null;
+var gsiInitialized = false;
+
+function getGoogleClientId() {
+  if (!COUNTER_API) return Promise.resolve(null);
+  if (!googleConfigPromise) {
+    googleConfigPromise = obtenerGoogleClientId(fetch, COUNTER_API);
+  }
+  return googleConfigPromise;
+}
+
+function loadGsiScript() {
+  if (typeof window === "undefined" || typeof document === "undefined") {
+    return Promise.resolve(false);
+  }
+  if (window.google && window.google.accounts && window.google.accounts.id) {
+    return Promise.resolve(true);
+  }
+  if (!gsiScriptPromise) {
+    gsiScriptPromise = new Promise(function (resolve) {
+      var s = document.createElement("script");
+      s.src = "https://accounts.google.com/gsi/client";
+      s.async = true;
+      s.defer = true;
+      s.onload = function () {
+        resolve(Boolean(window.google && window.google.accounts && window.google.accounts.id));
+      };
+      s.onerror = function () { resolve(false); };
+      document.head.appendChild(s);
+    });
+  }
+  return gsiScriptPromise;
+}
+
+function setSession({ token, username, name, auth }) {
+  counter.token = token;
+  counter.user = username;
+  counter.name = name || "";
+  counter.auth = auth || "pin";
+  counter.linked = false;
+  try {
+    localStorage.setItem("counter-token", token);
+    localStorage.setItem("counter-user", username);
+    if (counter.name) localStorage.setItem("counter-name", counter.name);
+    else localStorage.removeItem("counter-name");
+    localStorage.setItem("counter-auth", counter.auth);
+  } catch (e) {}
+}
+
+function cerrarSesion({ emitir = true } = {}) {
+  loadSeq++;
+  counter.token = "";
+  counter.user = "";
+  counter.name = "";
+  counter.auth = "";
+  counter.linked = false;
+  counter.cars = [];
+  pendingPrefillCar = false;
+  try {
+    localStorage.removeItem("counter-token");
+    localStorage.removeItem("counter-user");
+    localStorage.removeItem("counter-name");
+    localStorage.removeItem("counter-auth");
+  } catch (e) {}
+  try {
+    if (typeof window !== "undefined" && window.google && window.google.accounts && window.google.accounts.id) {
+      window.google.accounts.id.disableAutoSelect();
+    }
+  } catch (e) {}
+  if ($("ref-car")) $("ref-car").innerHTML = "";
+  if ($("counter-app")) $("counter-app").hidden = true;
+  if ($("counter-google-session")) $("counter-google-session").hidden = true;
+  if ($("counter-link-wrap")) $("counter-link-wrap").hidden = true;
+  if ($("counter-login")) $("counter-login").hidden = false;
+  if ($("counter-status")) {
+    $("counter-status").textContent = "Solo se ve tras iniciar sesión. Nadie más puede añadir repostajes.";
+  }
+  updateSessionButton();
+  if (emitir) emitSessionChange({ salio: true });
+}
+
+function handleGoogleCredential(response) {
+  var credential = response && response.credential;
+  if (!credential) return;
+  // Con sesión PIN de usuario de USERS -> vincular cuenta con Google
+  if (counter.token && !esUsuarioGoogle(counter.user)) {
+    var linkStatus = $("counter-link-status");
+    counterFetch("/auth/google/link", {
+      method: "POST",
+      body: JSON.stringify({ credential: credential }),
+    }).then(function () {
+      counter.linked = true;
+      if ($("counter-link-google-btn")) $("counter-link-google-btn").hidden = true;
+      if (linkStatus) linkStatus.textContent = "Cuenta vinculada con Google ✓";
+    }).catch(function (err) {
+      if (linkStatus) linkStatus.textContent = err.message;
+    });
+    return;
+  }
+  // Sin sesión -> login con Google
+  counterFetch("/auth/google", {
+    method: "POST",
+    body: JSON.stringify({ credential: credential }),
+  }).then(function (data) {
+    setSession({ token: data.token, username: data.username, name: data.name || "", auth: "google" });
+    updateSessionButton();
+    emitSessionChange();
+    var modal = $("refuel-modal");
+    if (modal && modal.open) {
+      if (loginOnlyMode || esUsuarioGoogle(counter.user)) {
+        loginOnlyMode = false;
+        closeRefuelModal();
+        if (goView) goView("contador");
+      } else {
+        openRefuelModal();
+      }
+    } else {
+      loadCounter();
+    }
+  }).catch(function (err) {
+    if ($("refuel-modal") && $("refuel-modal").open && $("modal-status")) {
+      $("modal-status").textContent = err.message;
+    } else if ($("counter-status")) {
+      $("counter-status").textContent = err.message;
+    }
+  });
+}
+
+function ensureGoogleButton(wrapId, btnId, text) {
+  var wrap = $(wrapId);
+  var slot = $(btnId);
+  if (!wrap || !slot) return;
+  getGoogleClientId().then(function (clientId) {
+    if (!clientId) {
+      wrap.hidden = true;
+      return;
+    }
+    return loadGsiScript().then(function (ok) {
+      if (!ok) return;
+      var gsi = window.google.accounts.id;
+      if (!gsiInitialized) {
+        gsi.initialize({
+          client_id: clientId,
+          callback: handleGoogleCredential,
+          ux_mode: "popup",
+          auto_select: false,
+        });
+        gsiInitialized = true;
+      }
+      var isDark = document.documentElement.getAttribute("data-theme") === "dark";
+      slot.hidden = false;
+      slot.innerHTML = "";
+      gsi.renderButton(slot, {
+        type: "standard",
+        theme: isDark ? "filled_black" : "outline",
+        size: "large",
+        text: text || "signin_with",
+        shape: "pill",
+      });
+      wrap.hidden = false;
+    });
+  });
+}
 
 function counterFetch(path, opts) {
   opts = opts || {};
@@ -116,9 +297,11 @@ function renderCounterHistory(refuels) {
 function updateSessionButton() {
   var btn = $("session-btn");
   if (!btn) return;
-  btn.textContent = counter.token
-    ? "Hola, " + counter.user.charAt(0).toUpperCase() + counter.user.slice(1) + " · Contador"
-    : "Iniciar sesión";
+  btn.textContent = etiquetaBotonSesion({
+    token: counter.token,
+    user: counter.user,
+    name: counter.name,
+  });
 }
 var loginOnlyMode = false;
 var pendingPrefillCar = false;
@@ -149,16 +332,13 @@ function ensureCars() {
     return counter.cars;
   }).catch(function (err) {
     if (/Inicia sesión/.test(err.message)) {
-      counter.token = ""; counter.cars = [];
-      localStorage.removeItem("counter-token");
-      $("counter-login").hidden = false; $("counter-app").hidden = true;
-      updateSessionButton();
-      emitSessionChange();
+      cerrarSesion();
       if ($("refuel-modal").open) {
         $("modal-login").hidden = false;
         $("modal-form-slot").hidden = true;
         $("modal-title").textContent = "¿Quién eres?";
         $("modal-status").textContent = "Tu sesión ha caducado. Vuelve a iniciar sesión.";
+        ensureGoogleButton("modal-google-wrap", "modal-google-btn", "signin_with");
         ($("modal-user").value ? $("modal-pin") : $("modal-user")).focus();
       }
     } else if ($("refuel-modal").open) {
@@ -179,6 +359,7 @@ function openLoginModal() {
   $("modal-form-slot").hidden = true;
   $("modal-title").textContent = "Iniciar sesión";
   $("modal-status").textContent = "Escribe tu usuario y tu PIN. Verás el contador con todos tus datos.";
+  ensureGoogleButton("modal-google-wrap", "modal-google-btn", "signin_with");
   if (!modal.open) modal.showModal();
   ($("modal-user").value ? $("modal-pin") : $("modal-user")).focus();
 }
@@ -188,7 +369,26 @@ export function loadCounter() {
     $("counter-login-btn").disabled = true;
     return;
   }
-  if (!counter.token) return;
+  if (!counter.token) {
+    $("counter-login").hidden = false;
+    $("counter-app").hidden = true;
+    if ($("counter-google-session")) $("counter-google-session").hidden = true;
+    ensureGoogleButton("counter-google-wrap", "counter-google-btn", "signin_with");
+    return;
+  }
+  if (esUsuarioGoogle(counter.user)) {
+    $("counter-login").hidden = true;
+    $("counter-app").hidden = true;
+    if ($("counter-google-session")) $("counter-google-session").hidden = false;
+    if ($("counter-google-greeting")) {
+      $("counter-google-greeting").textContent = counter.name
+        ? "Sesión iniciada con Google como " + counter.name + "."
+        : "Sesión iniciada con Google.";
+    }
+    $("counter-status").textContent = "Tus coches del perfil se sincronizan con tu cuenta. El contador compartido de repostajes es privado.";
+    updateSessionButton();
+    return;
+  }
   var seq = ++loadSeq;
   Promise.all([
     counterFetch("/cars"),
@@ -200,17 +400,20 @@ export function loadCounter() {
     renderCounterStats(res[1].stats);
     renderCounterHistory(res[2].refuels);
     $("counter-login").hidden = true;
+    if ($("counter-google-session")) $("counter-google-session").hidden = true;
     $("counter-app").hidden = false;
     $("counter-status").textContent = "Hola, " + counter.user + ". Puedes añadir repostajes a cualquier coche dado de alta.";
     updateSessionButton();
+    if (counter.auth !== "google" && !counter.linked) {
+      if ($("counter-link-status")) $("counter-link-status").textContent = "";
+      ensureGoogleButton("counter-link-wrap", "counter-link-google-btn", "continue_with");
+    } else if ($("counter-link-wrap") && !counter.linked) {
+      $("counter-link-wrap").hidden = true;
+    }
   }).catch(function (err) {
     if (seq !== loadSeq) return;
     if (/Inicia sesión/.test(err.message)) {
-      counter.token = ""; counter.cars = [];
-      localStorage.removeItem("counter-token");
-      $("counter-login").hidden = false; $("counter-app").hidden = true;
-      updateSessionButton();
-      emitSessionChange();
+      cerrarSesion();
     }
     $("counter-status").textContent = err.message;
   });
@@ -220,24 +423,22 @@ export function initCounter() {
     counterFetch("/login", { method: "POST", body: JSON.stringify({
       username: normalizarUsuario($("counter-user").value), pin: $("counter-pin").value }) })
       .then(function (data) {
-        counter.token = data.token; counter.user = data.username;
-        localStorage.setItem("counter-token", data.token);
-        localStorage.setItem("counter-user", data.username);
+        setSession({ token: data.token, username: data.username, name: "", auth: "pin" });
         $("counter-pin").value = "";
         emitSessionChange();
         loadCounter();
       }).catch(function (err) { $("counter-status").textContent = err.message; });
   });
   $("counter-logout").addEventListener("click", function () {
-    loadSeq++;
-    counter.token = ""; counter.user = ""; counter.cars = []; pendingPrefillCar = false;
-    localStorage.removeItem("counter-token"); localStorage.removeItem("counter-user");
-    $("ref-car").innerHTML = "";
-    $("counter-app").hidden = true; $("counter-login").hidden = false;
-    $("counter-status").textContent = "Solo se ve tras iniciar sesión. Nadie más puede añadir repostajes.";
-    updateSessionButton();
-    emitSessionChange();
+    cerrarSesion();
+    ensureGoogleButton("counter-google-wrap", "counter-google-btn", "signin_with");
   });
+  if ($("counter-google-logout")) {
+    $("counter-google-logout").addEventListener("click", function () {
+      cerrarSesion();
+      ensureGoogleButton("counter-google-wrap", "counter-google-btn", "signin_with");
+    });
+  }
   $("modal-close").addEventListener("click", closeRefuelModal);
   $("refuel-modal").addEventListener("close", function () {
     if ($("modal-form-slot").contains($("refuel-form-wrap"))) closeRefuelModal();
@@ -246,9 +447,7 @@ export function initCounter() {
     counterFetch("/login", { method: "POST", body: JSON.stringify({
       username: normalizarUsuario($("modal-user").value), pin: $("modal-pin").value }) })
       .then(function (data) {
-        counter.token = data.token; counter.user = data.username;
-        localStorage.setItem("counter-token", data.token);
-        localStorage.setItem("counter-user", data.username);
+        setSession({ token: data.token, username: data.username, name: "", auth: "pin" });
         $("modal-pin").value = "";
         updateSessionButton();
         emitSessionChange();
@@ -301,6 +500,28 @@ export function initCounter() {
   if (sessionBtn) sessionBtn.addEventListener("click", openLoginModal);
   updateSessionButton();
   refPreview();
+  if (COUNTER_API && counter.token) {
+    refrescarSesion({
+      fetchFn: fetch,
+      apiBase: COUNTER_API,
+      storage: typeof localStorage !== "undefined" ? localStorage : null,
+      onInvalid: function () { cerrarSesion(); },
+    }).then(function (res) {
+      if (res && res.ok && res.data) {
+        var prevUser = counter.user;
+        counter.token = res.data.token;
+        if (res.data.username) counter.user = res.data.username;
+        if (typeof res.data.name === "string" && res.data.name) counter.name = res.data.name;
+        if (res.changed && esUsuarioGoogle(prevUser)) counter.auth = "google";
+        updateSessionButton();
+        if (res.changed || (res.data.username && res.data.username !== prevUser)) {
+          emitSessionChange();
+          var vista = document.querySelector('[data-view="contador"]');
+          if (vista && !vista.hidden) loadCounter();
+        }
+      }
+    });
+  }
 }
 // El desplegable trae las ofertas habituales; si el usuario tiene otro valor
 // activo se añade como opción propia.
@@ -334,12 +555,21 @@ function openRefuelModal() {
   var modal = $("refuel-modal");
   $("modal-form-slot").appendChild($("refuel-form-wrap"));
   var logged = Boolean(counter.token);
+  if (logged && esUsuarioGoogle(counter.user)) {
+    $("modal-login").hidden = true;
+    $("modal-form-slot").hidden = true;
+    $("modal-title").textContent = "Contador de repostajes";
+    $("modal-status").textContent = "El contador compartido de repostajes es privado.";
+    if (!modal.open) modal.showModal();
+    return;
+  }
   $("modal-login").hidden = logged;
   $("modal-form-slot").hidden = !logged;
   $("modal-title").textContent = logged ? "Registrar repostaje" : "¿Quién eres?";
   $("modal-status").textContent = logged
     ? "Hola, " + counter.user + ". Revisa los datos y guarda."
     : "Para guardar un repostaje hace falta una cuenta. Si no tienes, puedes seguir usando la web igual.";
+  if (!logged) ensureGoogleButton("modal-google-wrap", "modal-google-btn", "signin_with");
   if (!modal.open) modal.showModal();
   if (!logged) ($("modal-user").value ? $("modal-pin") : $("modal-user")).focus();
   else ensureCars();

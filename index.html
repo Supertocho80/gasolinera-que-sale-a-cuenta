@@ -289,6 +289,10 @@
     <p class="hint" id="counter-status">Solo se ve tras iniciar sesión. Nadie más puede añadir repostajes.</p>
     <div id="counter-login">
       <p class="counter-intro">El contador es un diario privado de repostajes para apuntar litros, gasto, kilómetros y consumo. Solo funciona con una cuenta ya creada y no hay registro abierto. El resto de la web funciona sin cuenta.</p>
+      <div id="counter-google-wrap" class="google-auth-wrap" hidden>
+        <div id="counter-google-btn" class="google-btn-slot"></div>
+        <p class="hint google-auth-sep">O entra con usuario y PIN</p>
+      </div>
       <details class="counter-login-details">
         <summary>Tengo cuenta: entrar</summary>
         <div class="counter-grid">
@@ -300,6 +304,11 @@
         <div class="counter-actions"><button type="button" class="go" id="counter-login-btn">Entrar</button></div>
       </details>
     </div>
+    <div id="counter-google-session" class="counter-google-session" hidden>
+      <p id="counter-google-greeting"></p>
+      <p class="hint">Tus coches del perfil se sincronizan con tu cuenta. El contador compartido de repostajes es privado.</p>
+      <div class="counter-actions"><button type="button" class="btn ghost" id="counter-google-logout">Salir</button></div>
+    </div>
     <div id="counter-app" hidden>
       <div class="counter-actions counter-toolbar">
         <div class="counter-period-seg seg" role="group" aria-label="Periodo del contador">
@@ -307,6 +316,12 @@
           <button type="button" data-period="month" aria-pressed="false">Este mes</button>
         </div>
         <button type="button" class="btn ghost" id="counter-logout">Salir</button>
+      </div>
+      <div id="counter-link-wrap" class="google-link-wrap" hidden>
+        <p class="google-link-title">Vincular con Google</p>
+        <p class="hint">Vincula tu cuenta de Google para entrar sin escribir el PIN.</p>
+        <div id="counter-link-google-btn" class="google-btn-slot"></div>
+        <p class="hint" id="counter-link-status" role="status" aria-live="polite"></p>
       </div>
       <div id="counter-stats"></div>
       <h3>Añadir repostaje</h3>
@@ -426,6 +441,10 @@
       <button type="button" class="btn ghost modal-close" id="modal-close">Cerrar</button></div>
     <p class="hint" id="modal-status"></p>
     <div id="modal-login">
+      <div id="modal-google-wrap" class="google-auth-wrap" hidden>
+        <div id="modal-google-btn" class="google-btn-slot"></div>
+        <p class="hint google-auth-sep">O entra con usuario y PIN</p>
+      </div>
       <div class="counter-grid">
         <div><label for="modal-user">Usuario</label>
           <input id="modal-user" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Tu usuario"></div>

@@ -71,12 +71,91 @@ export function cocheContador({ cocheWeb, cochesApi, usuario } = {}) {
   return byOwner ? byOwner.id : null;
 }
 
+export function esUsuarioGoogle(usuario) {
+  return typeof usuario === "string" && usuario.startsWith("g:");
+}
+
 export function haySesion(storage) {
   try {
     const st = storage || (typeof localStorage !== "undefined" ? localStorage : null);
     return Boolean(st && st.getItem("counter-token"));
   } catch (e) {
     return false;
+  }
+}
+
+export function tieneAccesoContador(storage) {
+  try {
+    const st = storage || (typeof localStorage !== "undefined" ? localStorage : null);
+    if (!st || !st.getItem("counter-token")) return false;
+    return !esUsuarioGoogle(st.getItem("counter-user") || "");
+  } catch (e) {
+    return false;
+  }
+}
+
+export function nombreSesion({ user = "", name = "" } = {}) {
+  if (esUsuarioGoogle(user)) {
+    const n = String(name || "").trim();
+    return n || "Google";
+  }
+  const u = String(user || "").trim();
+  return u ? u.charAt(0).toUpperCase() + u.slice(1) : "";
+}
+
+export function etiquetaBotonSesion({ token = "", user = "", name = "" } = {}) {
+  if (!token) return "Iniciar sesión";
+  const nombre = nombreSesion({ user, name });
+  return esUsuarioGoogle(user)
+    ? "Hola, " + nombre
+    : "Hola, " + nombre + " · Contador";
+}
+
+export async function obtenerGoogleClientId(fetchFn, apiBase) {
+  if (typeof fetchFn !== "function" || !apiBase) return null;
+  try {
+    const r = await fetchFn(apiBase + "/auth/config");
+    if (!r || !r.ok) return null;
+    const data = await r.json().catch(() => null);
+    const id = data && typeof data.googleClientId === "string" ? data.googleClientId.trim() : "";
+    return id || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function refrescarSesion({ fetchFn, apiBase, storage, onInvalid } = {}) {
+  const st = storage || (typeof localStorage !== "undefined" ? localStorage : null);
+  const token = st && st.getItem ? st.getItem("counter-token") : "";
+  if (!token || typeof fetchFn !== "function" || !apiBase) {
+    return { ok: false, expired: false };
+  }
+  try {
+    const r = await fetchFn(apiBase + "/auth/refresh", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + token,
+      },
+    });
+    if (r.status === 401) {
+      if (typeof onInvalid === "function") onInvalid();
+      return { ok: false, expired: true };
+    }
+    if (!r.ok) return { ok: false, expired: false };
+    const data = await r.json().catch(() => null);
+    if (!data || !data.token) return { ok: false, expired: false };
+    const prevUser = st.getItem("counter-user") || "";
+    const changed = Boolean(data.username && data.username !== prevUser);
+    try {
+      st.setItem("counter-token", data.token);
+      if (data.username) st.setItem("counter-user", data.username);
+      if (typeof data.name === "string" && data.name) st.setItem("counter-name", data.name);
+      if (changed && esUsuarioGoogle(prevUser)) st.setItem("counter-auth", "google");
+    } catch {}
+    return { ok: true, expired: false, changed, data };
+  } catch {
+    return { ok: false, expired: false };
   }
 }
 

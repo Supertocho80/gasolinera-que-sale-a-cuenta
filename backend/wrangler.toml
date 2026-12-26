@@ -6,3 +6,6 @@ compatibility_date = "2026-12-14"
 binding = "DB"
 database_name = "gasolinera-contador"
 database_id = "35c872a7-a3aa-4c46-9093-f3c5d35b468b"
+
+[vars]
+GOOGLE_CLIENT_ID = "" # ID de cliente web de Google (público). Vacío = solo PIN.

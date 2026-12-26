@@ -58,11 +58,31 @@ function b64url(bytes) {
   return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-async function signToken(env, username) {
-  const payload = b64url(new TextEncoder().encode(JSON.stringify({
+function b64urlToBytes(str) {
+  const pad = "=".repeat((4 - (str.length % 4)) % 4);
+  const bin = atob(str.replace(/-/g, "+").replace(/_/g, "/") + pad);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+function b64urlToJson(str) {
+  return JSON.parse(new TextDecoder().decode(b64urlToBytes(str)));
+}
+
+function isValidSubject(sub) {
+  return typeof sub === "string"
+    && (USERS.has(sub) || (sub.startsWith("g:") && sub.length > 2 && sub.length <= 260));
+}
+
+async function signToken(env, username, { name = null, via = "pin" } = {}) {
+  const body = {
     sub: username,
     exp: Math.floor(Date.now() / 1000) + TOKEN_DAYS * 86400,
-  })));
+    via,
+  };
+  if (name) body.name = name;
+  const payload = b64url(new TextEncoder().encode(JSON.stringify(body)));
   const key = await crypto.subtle.importKey(
     "raw", new TextEncoder().encode(env.TOKEN_SECRET),
     { name: "HMAC", hash: "SHA-256" }, false, ["sign"],
@@ -73,22 +93,92 @@ async function signToken(env, username) {
 
 async function verifyToken(env, token) {
   if (!token || !token.includes(".")) return null;
-  const [payload, sig] = token.split(".");
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
+  const [payload, sig] = parts;
   try {
     const key = await crypto.subtle.importKey(
       "raw", new TextEncoder().encode(env.TOKEN_SECRET),
       { name: "HMAC", hash: "SHA-256" }, false, ["verify"],
     );
-    const sigBytes = Uint8Array.from(
-      atob(sig.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0),
-    );
+    const sigBytes = b64urlToBytes(sig);
     const ok = await crypto.subtle.verify(
       "HMAC", key, sigBytes, new TextEncoder().encode(payload),
     );
     if (!ok) return null;
-    const data = JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/")));
-    if (!USERS.has(data.sub) || data.exp < Date.now() / 1000) return null;
-    return data.sub;
+    const data = b64urlToJson(payload);
+    if (!isValidSubject(data.sub) || typeof data.exp !== "number" || data.exp < Date.now() / 1000) return null;
+    return {
+      username: data.sub,
+      name: typeof data.name === "string" ? data.name : null,
+      via: data.via === "google" ? "google" : "pin",
+    };
+  } catch { return null; }
+}
+
+const GOOGLE_JWKS_URL = "https://www.googleapis.com/oauth2/v3/certs";
+const GOOGLE_ISSUERS = new Set(["accounts.google.com", "https://accounts.google.com"]);
+let jwksCache = { keys: null, expiresAt: 0 };
+
+export function resetJwksCache() {
+  jwksCache = { keys: null, expiresAt: 0 };
+}
+
+async function fetchGoogleJwks(force = false) {
+  const now = Date.now();
+  if (!force && jwksCache.keys && now < jwksCache.expiresAt) {
+    return { keys: jwksCache.keys, fromCache: true };
+  }
+  const res = await fetch(GOOGLE_JWKS_URL);
+  if (!res.ok) return { keys: null, fromCache: false };
+  const data = await res.json().catch(() => null);
+  if (!data || !Array.isArray(data.keys)) return { keys: null, fromCache: false };
+  const cc = res.headers.get("Cache-Control") || "";
+  const m = cc.match(/max-age=(\d+)/i);
+  const maxAge = m ? Number(m[1]) : 3600;
+  jwksCache = { keys: data.keys, expiresAt: now + maxAge * 1000 };
+  return { keys: data.keys, fromCache: false };
+}
+
+async function verifyGoogleIdToken(credential, clientId) {
+  if (typeof credential !== "string" || !credential) return null;
+  const parts = credential.split(".");
+  if (parts.length !== 3) return null;
+  const [headerB64, payloadB64, sigB64] = parts;
+  let header, payload, sigBytes;
+  try {
+    header = b64urlToJson(headerB64);
+    payload = b64urlToJson(payloadB64);
+    sigBytes = b64urlToBytes(sigB64);
+  } catch { return null; }
+  if (!header || header.alg !== "RS256" || typeof header.kid !== "string" || !header.kid) return null;
+  if (!payload || !GOOGLE_ISSUERS.has(payload.iss) || payload.aud !== clientId) return null;
+  if (typeof payload.exp !== "number" || payload.exp <= Math.floor(Date.now() / 1000)) return null;
+  const sub = typeof payload.sub === "string" ? payload.sub.trim() : "";
+  if (!sub || sub.length > 250) return null;
+
+  try {
+    let { keys, fromCache } = await fetchGoogleJwks(false);
+    const findKey = (list) => list && list.find(
+      (k) => k && k.kid === header.kid && k.kty === "RSA" && (!k.alg || k.alg === "RS256"),
+    );
+    let jwk = findKey(keys);
+    if (!jwk && fromCache) {
+      ({ keys } = await fetchGoogleJwks(true));
+      jwk = findKey(keys);
+    }
+    if (!jwk) return null;
+    const key = await crypto.subtle.importKey(
+      "jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"],
+    );
+    const ok = await crypto.subtle.verify(
+      "RSASSA-PKCS1-v1_5", key, sigBytes, new TextEncoder().encode(`${headerB64}.${payloadB64}`),
+    );
+    if (!ok) return null;
+    const rawName = typeof payload.name === "string"
+      ? payload.name
+      : (typeof payload.given_name === "string" ? payload.given_name : "");
+    return { sub, name: rawName.trim().slice(0, 80) };
   } catch { return null; }
 }
 
@@ -129,9 +219,106 @@ export function validateRefuel(body, car) {
   return null;
 }
 
-async function requireUser(request, env) {
+async function requireSession(request, env) {
   const auth = request.headers.get("Authorization") || "";
   return verifyToken(env, auth.replace(/^Bearer\s+/i, ""));
+}
+
+function googleClientId(env) {
+  const id = typeof env.GOOGLE_CLIENT_ID === "string" ? env.GOOGLE_CLIENT_ID.trim() : "";
+  return id || null;
+}
+
+async function authGoogle(request, env) {
+  const clientId = googleClientId(env);
+  if (!clientId) return json(request, { error: "Login con Google no configurado" }, 503);
+
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  await env.DB.prepare(
+    "DELETE FROM login_attempts WHERE created_at <= datetime('now', '-1 day')",
+  ).run();
+  const byIp = await env.DB.prepare(
+    `SELECT COUNT(*) AS fails FROM login_attempts
+     WHERE ip = ? AND success = 0 AND created_at > datetime('now', '-15 minutes')`,
+  ).bind(ip).first();
+  if (byIp && byIp.fails >= 20) {
+    return json(request, { error: "Demasiados intentos. Espera 15 minutos." }, 429);
+  }
+
+  const body = await request.json().catch(() => ({}));
+  const verified = await verifyGoogleIdToken(body && body.credential, clientId);
+  if (!verified) {
+    await env.DB.prepare(
+      "INSERT INTO login_attempts (username, ip, success) VALUES ('google', ?, 0)",
+    ).bind(ip).run();
+    return json(request, { error: "Credencial de Google no válida" }, 401);
+  }
+
+  const link = await env.DB.prepare(
+    "SELECT username FROM google_links WHERE sub = ?",
+  ).bind(verified.sub).first();
+  const username = link && USERS.has(link.username) ? link.username : `g:${verified.sub}`;
+  const name = verified.name || (USERS.has(username) ? username : "");
+
+  await env.DB.prepare(
+    "INSERT INTO login_attempts (username, ip, success) VALUES (?, ?, 1)",
+  ).bind(username, ip).run();
+
+  const token = await signToken(env, username, { name, via: "google" });
+  return json(request, { token, username, name });
+}
+
+async function linkGoogle(request, env, session) {
+  const clientId = googleClientId(env);
+  if (!clientId) return json(request, { error: "Login con Google no configurado" }, 503);
+  if (!USERS.has(session.username) || session.via !== "pin") {
+    return json(request, { error: "Solo una sesión con PIN puede vincular Google" }, 403);
+  }
+
+  const body = await request.json().catch(() => ({}));
+  const verified = await verifyGoogleIdToken(body && body.credential, clientId);
+  if (!verified) {
+    return json(request, { error: "Credencial de Google no válida" }, 401);
+  }
+
+  const existing = await env.DB.prepare(
+    "SELECT username FROM google_links WHERE sub = ?",
+  ).bind(verified.sub).first();
+  if (existing && existing.username !== session.username) {
+    return json(request, { error: "Esta cuenta de Google ya está vinculada a otro usuario" }, 409);
+  }
+  if (!existing) {
+    await env.DB.prepare(
+      "INSERT INTO google_links (sub, username) VALUES (?, ?)",
+    ).bind(verified.sub, session.username).run();
+  }
+
+  const gUser = `g:${verified.sub}`;
+  const gRow = await env.DB.prepare(
+    "SELECT cars FROM user_cars WHERE username = ?",
+  ).bind(gUser).first();
+  const uRow = await env.DB.prepare(
+    "SELECT cars FROM user_cars WHERE username = ?",
+  ).bind(session.username).first();
+
+  const hasCars = (row) => {
+    if (!row || !row.cars) return false;
+    try { const arr = JSON.parse(row.cars); return Array.isArray(arr) && arr.length > 0; }
+    catch { return false; }
+  };
+
+  if (hasCars(gRow) && !hasCars(uRow)) {
+    await env.DB.prepare(
+      `INSERT INTO user_cars (username, cars, updated_at)
+       VALUES (?, ?, datetime('now'))
+       ON CONFLICT(username) DO UPDATE SET cars = excluded.cars, updated_at = datetime('now')`,
+    ).bind(session.username, gRow.cars).run();
+    await env.DB.prepare(
+      "DELETE FROM user_cars WHERE username = ?",
+    ).bind(gUser).run();
+  }
+
+  return json(request, { ok: true, username: session.username, linked: true });
 }
 
 function normalizeUsername(raw) {
@@ -352,11 +539,53 @@ export default {
     const path = url.pathname.replace(/\/+$/, "") || "/";
 
     if (path === "/health") return json(request, { ok: true });
+    if (path === "/auth/config" && request.method === "GET") {
+      return json(request, { googleClientId: googleClientId(env) });
+    }
     if (path === "/login" && request.method === "POST") return login(request, env);
+    if (path === "/auth/google" && request.method === "POST") return authGoogle(request, env);
     if (path === "/suggestions" && request.method === "POST") return postSuggestion(request, env);
 
-    const username = await requireUser(request, env);
-    if (!username) return json(request, { error: "Inicia sesión" }, 401);
+    const session = await requireSession(request, env);
+    if (!session) return json(request, { error: "Inicia sesión" }, 401);
+    const username = session.username;
+
+    if (path === "/auth/refresh" && request.method === "POST") {
+      let nextUser = username;
+      let nextVia = session.via;
+      if (username.startsWith("g:")) {
+        const link = await env.DB.prepare(
+          "SELECT username FROM google_links WHERE sub = ?",
+        ).bind(username.slice(2)).first();
+        if (link && USERS.has(link.username)) {
+          nextUser = link.username;
+          nextVia = "google";
+        }
+      }
+      const token = await signToken(env, nextUser, { name: session.name, via: nextVia });
+      return json(request, {
+        token,
+        username: nextUser,
+        ...(session.name ? { name: session.name } : {}),
+      });
+    }
+
+    if (path === "/profile/cars" && request.method === "GET") {
+      return getProfileCars(request, env, username);
+    }
+
+    if (path === "/profile/cars" && request.method === "PUT") {
+      return putProfileCars(request, env, username);
+    }
+
+    // Denegar por defecto: el contador compartido y cualquier otra ruta son exclusivos de USERS.
+    if (!USERS.has(username)) {
+      return json(request, { error: "No autorizado" }, 403);
+    }
+
+    if (path === "/auth/google/link" && request.method === "POST") {
+      return linkGoogle(request, env, session);
+    }
 
     if (path === "/suggestions" && request.method === "GET") {
       if (username !== "aleix") {
@@ -369,14 +598,6 @@ export default {
         "SELECT id, idea, contact, created_at FROM suggestions ORDER BY created_at DESC, id DESC LIMIT 200",
       ).all();
       return json(request, { suggestions: results });
-    }
-
-    if (path === "/profile/cars" && request.method === "GET") {
-      return getProfileCars(request, env, username);
-    }
-
-    if (path === "/profile/cars" && request.method === "PUT") {
-      return putProfileCars(request, env, username);
     }
 
     if (path === "/cars" && request.method === "GET") {

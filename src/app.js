@@ -6,7 +6,7 @@ import { COCHES_MEDIOS, esPrimeraVisita, prepararCoches } from "./coche-medio.js
 import { crearOSeleccionar } from "./coches.js";
 import { collectWithinDetour, distanceToRouteKm, elegirReferenciaOrigen, haversineKm, polylineFromSteps, prepararRankingConReferencia, radiusLabel, resumenComparadas, routeNotice } from "./corridor.js";
 import { initCounter, prefillRefuel, sincronizarCochesPerfil } from "./counter.js";
-import { PRESETS_CUENTA, cocheVisible, etiquetaRegistrar, haySesion, indiceInicial, indiceTrasBorrar, migrarCochesCuenta } from "./cuenta.js";
+import { PRESETS_CUENTA, cocheVisible, etiquetaRegistrar, haySesion, indiceInicial, indiceTrasBorrar, migrarCochesCuenta, tieneAccesoContador } from "./cuenta.js";
 import { numero } from "./formato.js";
 import { DESCUENTOS_KEY, cargarDescuentos, serializarDescuentos } from "./descuentos.js";
 import { initEditarCoche } from "./editar-coche.js";
@@ -15,7 +15,7 @@ import { currentLang, initI18n, translateText } from "./i18n.js";
 import { loadLeaflet } from "./leaflet-loader.js";
 import { classifyStep, routeMix, routeSegments, routeSteps } from "./osrm.js";
 import { renderPanelDescuentos } from "./panel-descuentos.js";
-import { claveCoche } from "./perfil-coches.js";
+import { claveCoche, limpiarPerfilAlSalir } from "./perfil-coches.js";
 import { claveLineaRuta, claveListaMapa, crearCacheDescuento, crearCacheFiltrado } from "./perf-cache.js";
 import { decidirInicio, puedeLocalizarSolo } from "./permiso-ubicacion.js";
 import { checkStale, initPlanner, openHistory, restaurarPlanGuardado, syncPlannerSummary } from "./planner.js";
@@ -171,7 +171,7 @@ function loadSavedCars() {
     if (typeof idx === "number" && Number.isInteger(idx) && idx >= 0 && idx < state.cars.length) {
       state.carIdx = idx;
     } else if (carsEdited) {
-      state.carIdx = indiceTrasBorrar(state.cars, { conSesion: haySesion() });
+      state.carIdx = indiceTrasBorrar(state.cars, { conSesion: tieneAccesoContador() });
     }
     if (migrado) saveCars(true, { sinPerfil: true });
   } catch (e) {}
@@ -188,7 +188,7 @@ function aplicarCochesPerfil(nuevos) {
   var idx = claveActual
     ? state.cars.findIndex(function (c) { return claveCoche(c) === claveActual; })
     : -1;
-  state.carIdx = idx >= 0 ? idx : indiceTrasBorrar(state.cars, { conSesion: haySesion() });
+  state.carIdx = idx >= 0 ? idx : indiceTrasBorrar(state.cars, { conSesion: tieneAccesoContador() });
   saveCars(true, { sinPerfil: true });
   var editorAbierto = Boolean($("car-edit") && !$("car-edit").hidden);
   renderCars();
@@ -1054,7 +1054,7 @@ function renderFeaturedAnswer(kind, payload) {
     '<a class="nav-opt nav-opt--wide" href="' + mapsUrl(cand) + '" target="_blank" rel="noopener">Google Maps</a>' +
     '<a class="nav-opt nav-opt--wide" href="https://waze.com/ul?ll=' + s.lat + "," + s.lon + '&navigate=yes" target="_blank" rel="noopener">Waze</a>' +
     '<button type="button" class="nav-opt" data-copy="0">Copiar coordenadas</button>' +
-    '<button type="button" class="nav-opt" data-register="0">' + etiquetaRegistrar(haySesion()) + "</button>" +
+    '<button type="button" class="nav-opt" data-register="0">' + etiquetaRegistrar(tieneAccesoContador()) + "</button>" +
     "</div>" +
     "</div>";
 }
@@ -1314,7 +1314,7 @@ function render(list, nearest, direct) {
       '<a class="nav-opt nav-opt--wide" href="' + mapsUrl(cand) + '" target="_blank" rel="noopener">Google Maps</a>' +
       '<a class="nav-opt nav-opt--wide" href="https://waze.com/ul?ll=' + s.lat + "," + s.lon + '&navigate=yes" target="_blank" rel="noopener">Waze</a>' +
       '<button type="button" class="nav-opt" data-copy="' + i + '">Copiar coordenadas</button>' +
-      '<button type="button" class="nav-opt" data-register="' + i + '">' + etiquetaRegistrar(haySesion()) + "</button>" +
+      '<button type="button" class="nav-opt" data-register="' + i + '">' + etiquetaRegistrar(tieneAccesoContador()) + "</button>" +
       "</div>" +
       '<div class="mapwrap" hidden><div class="route-map"></div>' +
       '<div class="map-legend">' +
@@ -2043,7 +2043,7 @@ function openCarModal() {
 }
 
 function renderCars() {
-  var conSesion = haySesion();
+  var conSesion = tieneAccesoContador();
   $("cars").innerHTML = state.cars.map(function (c, i) {
     if (!cocheVisible(c, { conSesion: conSesion, seleccionado: i === state.carIdx })) return "";
     return '<button type="button" class="car' + (c.custom ? " custom" : "") + '" data-i="' + i + '" aria-pressed="' + (i === state.carIdx) + '">' +
@@ -2731,9 +2731,32 @@ export function init() {
     schedule: schedule
   });
   renderCars(); syncCarEdit(); syncMyCar();
-  document.addEventListener("sesion-cambiada", function () {
+  document.addEventListener("sesion-cambiada", function (e) {
+    if (e && e.detail && e.detail.salio) {
+      clearTimeout(perfilSyncTimer);
+      perfilSyncTimer = null;
+      state.cars = limpiarPerfilAlSalir({
+        cars: state.cars,
+        storage: typeof localStorage !== "undefined" ? localStorage : null,
+      });
+      if (!state.cars[state.carIdx] || state.cars[state.carIdx].cuenta) {
+        state.carIdx = indiceTrasBorrar(state.cars, { conSesion: false });
+      }
+      saveCars(true, { sinPerfil: true });
+      syncCarEdit();
+      syncMyCar();
+      syncAmount();
+      schedule();
+    } else if (!tieneAccesoContador() && car() && car().cuenta) {
+      state.carIdx = indiceTrasBorrar(state.cars, { conSesion: false });
+      saveCars(false, { sinPerfil: true });
+      syncCarEdit();
+      syncMyCar();
+      syncAmount();
+      schedule();
+    }
     renderCars();
-    var lbl = etiquetaRegistrar(haySesion());
+    var lbl = etiquetaRegistrar(tieneAccesoContador());
     document.querySelectorAll("[data-register]").forEach(function (btn) { btn.textContent = lbl; });
     if (haySesion()) pedirSincronizacionPerfil();
   });

@@ -203,3 +203,62 @@ export async function sincronizarPerfil({ usuario, storage, api, getCars, setCar
   setCars(combinarConLocal(actuales, perfilFinal));
   return true;
 }
+
+const MI_COCHE_BASE = {
+  name: "Mi coche",
+  fuel: "gasolina",
+  city: 8,
+  hw: 6,
+  mixed: 7,
+  tank: 50,
+  custom: true,
+};
+
+// Al cerrar sesión se quitan solo los coches confirmados en el perfil remoto
+// (guardados en CLAVE_PERFIL con el mismo contenido); los no sincronizados o
+// editados después se conservan en el dispositivo.
+export function limpiarPerfilAlSalir({ cars = [], storage = null } = {}) {
+  let guardado = null;
+  try {
+    const raw = storage?.getItem?.(CLAVE_PERFIL);
+    if (raw) guardado = JSON.parse(raw);
+  } catch {
+    guardado = null;
+  }
+  try {
+    storage?.removeItem?.(CLAVE_PERFIL);
+  } catch {}
+
+  if (!Array.isArray(cars)) return [];
+  if (!guardado || !Array.isArray(guardado.cars) || guardado.cars.length === 0) {
+    return [...cars];
+  }
+
+  const basePorClave = new Map();
+  for (const b of guardado.cars) {
+    const k = claveCoche(b);
+    if (k && !basePorClave.has(k)) basePorClave.set(k, JSON.stringify(limpiarCoche(b)));
+  }
+
+  const out = [];
+  for (const c of cars) {
+    if (!c || typeof c !== "object") continue;
+    if (c.cuenta || c.medio) {
+      out.push(c);
+      continue;
+    }
+    const k = claveCoche(c);
+    const confirmado = k && basePorClave.has(k)
+      && JSON.stringify(limpiarCoche(c)) === basePorClave.get(k);
+    if (confirmado) {
+      if (c.custom === true) out.push({ ...MI_COCHE_BASE });
+    } else {
+      out.push(c);
+    }
+  }
+
+  if (!out.some((c) => !c.cuenta)) {
+    out.push({ ...MI_COCHE_BASE });
+  }
+  return out;
+}
