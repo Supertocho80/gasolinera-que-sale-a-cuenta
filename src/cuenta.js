@@ -112,7 +112,7 @@ export function etiquetaBotonSesion({ token = "", user = "", name = "" } = {}) {
 }
 
 export const MSG_GOOGLE_NO_CONFIGURADO =
-  "El acceso con Google aún no está activado: falta el ID de cliente OAuth (GOOGLE_CLIENT_ID). Entra con usuario y PIN.";
+  "El acceso con Google aún no está activado: falta el ID de cliente OAuth (GOOGLE_CLIENT_ID).";
 export const MSG_GOOGLE_ERROR_RED =
   "No se pudo cargar Google. Reintenta.";
 
@@ -320,6 +320,7 @@ export async function refrescarSesion({ fetchFn, apiBase, storage, onInvalid } =
     if (!r.ok) return { ok: false, expired: false };
     const data = await r.json().catch(() => null);
     if (!data || !data.token) return { ok: false, expired: false };
+    if (st.getItem("counter-token") !== token) return { ok: false, expired: false };
     const prevUser = st.getItem("counter-user") || "";
     const changed = Boolean(data.username && data.username !== prevUser);
     try {

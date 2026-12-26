@@ -180,7 +180,7 @@ describe("crearControladorBotonGoogle", () => {
     assert.equal(msgEl.textContent, MSG_GOOGLE_NO_CONFIGURADO);
     assert.equal(
       MSG_GOOGLE_NO_CONFIGURADO,
-      "El acceso con Google aún no está activado: falta el ID de cliente OAuth (GOOGLE_CLIENT_ID). Entra con usuario y PIN.",
+      "El acceso con Google aún no está activado: falta el ID de cliente OAuth (GOOGLE_CLIENT_ID).",
     );
   });
 

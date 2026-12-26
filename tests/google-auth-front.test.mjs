@@ -235,23 +235,36 @@ test("refrescarSesion actualiza token en 200, cierra en 401 e ignora 404/red sin
   assert.equal(stPromo.getItem("counter-auth"), "google");
 });
 
-test("index.html e i18n.js incluyen la UI y traducciones del login con Google", () => {
+test("index.html, src/counter.js e i18n.js solo dejan Continuar con Google sin UI de PIN ni vincular", () => {
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const counterJs = readFileSync(new URL("../src/counter.js", import.meta.url), "utf8");
   for (const id of [
     "counter-google-wrap",
     "counter-google-btn",
+    "counter-google-msg",
     "counter-google-session",
     "counter-google-logout",
-    "counter-link-wrap",
-    "counter-link-google-btn",
     "modal-google-wrap",
     "modal-google-btn",
   ]) {
     assert.ok(html.includes(`id="${id}"`), `falta #${id} en index.html`);
   }
+  for (const removed of [
+    "counter-link-wrap",
+    "counter-link-google-btn",
+    "counter-user",
+    "counter-pin",
+    "counter-login-btn",
+    "modal-user",
+    "modal-pin",
+    "modal-login-btn",
+  ]) {
+    assert.ok(!html.includes(`id="${removed}"`), `no debe existir #${removed} en index.html`);
+    assert.ok(!counterJs.includes(`$("${removed}")`), `no debe referenciarse $("${removed}") en src/counter.js`);
+  }
+  assert.ok(!counterJs.includes("/auth/google/link"), "no debe llamar a /auth/google/link en src/counter.js");
+  assert.ok(!counterJs.includes('"/login"'), "no debe llamar a /login en src/counter.js");
 
-  assert.equal(translateText("Vincular con Google"), "Link with Google");
-  assert.equal(translateText("Cuenta vinculada con Google ✓"), "Account linked with Google ✓");
   assert.equal(
     translateText("Tus coches del perfil se sincronizan con tu cuenta. El contador compartido de repostajes es privado."),
     "Your profile cars sync with your account. The shared refuel counter is private.",
@@ -261,4 +274,104 @@ test("index.html e i18n.js incluyen la UI y traducciones del login con Google", 
     "Signed in with Google as Ana García.",
   );
   assert.equal(translateText("Hola, Ana García"), "Hi, Ana García");
+});
+
+test("al recargar, si /auth/refresh asciende g:<sub> a aleix: guarda token/usuario, actualiza botón a Aleix sin recargar y carga sus coches sin pisarlos con los locales", async () => {
+  const storage = memStorage({
+    "counter-token": "g.tok",
+    "counter-user": "g:999",
+    "counter-name": "Aleix Díaz",
+    "counter-auth": "google",
+    [CLAVE_PERFIL]: JSON.stringify({ usuario: "g:999", cars: [car("Coche local de g")] }),
+  });
+
+  // 1. Antes del refresh: botón muestra nombre Google y presets de cuenta ocultos
+  assert.equal(
+    etiquetaBotonSesion({
+      token: storage.getItem("counter-token"),
+      user: storage.getItem("counter-user"),
+      name: storage.getItem("counter-name"),
+    }),
+    "Hola, Aleix Díaz",
+  );
+  assert.equal(tieneAccesoContador(storage), false);
+
+  // 2. /auth/refresh asciende g:999 -> aleix
+  const r = await refrescarSesion({
+    fetchFn: async (url, opts) => {
+      assert.equal(url, "https://w.test/auth/refresh");
+      assert.equal(opts.headers.Authorization, "Bearer g.tok");
+      return new Response(
+        JSON.stringify({ token: "aleix.tok", username: "aleix", name: "Aleix Díaz" }),
+        { status: 200 },
+      );
+    },
+    apiBase: "https://w.test",
+    storage,
+  });
+
+  assert.equal(r.ok, true);
+  assert.equal(r.changed, true);
+  assert.equal(storage.getItem("counter-token"), "aleix.tok");
+  assert.equal(storage.getItem("counter-user"), "aleix");
+  assert.equal(storage.getItem("counter-auth"), "google");
+
+  // 3. Botón arriba a la derecha se actualiza a "Hola, Aleix · Contador" sin recargar
+  assert.equal(
+    etiquetaBotonSesion({
+      token: storage.getItem("counter-token"),
+      user: storage.getItem("counter-user"),
+      name: storage.getItem("counter-name"),
+    }),
+    "Hola, Aleix · Contador",
+  );
+  assert.equal(tieneAccesoContador(storage), true);
+  for (const preset of PRESETS_CUENTA) {
+    assert.equal(cocheVisible(preset, { conSesion: tieneAccesoContador(storage), seleccionado: false }), true);
+  }
+
+  // 4. Sincronizar coches de cuenta de aleix: carga sus coches remotos sin pisarlos con los locales de g:999
+  let localCars = [...PRESETS_CUENTA, MIO, MEDIO, car("Coche local de g")];
+  let remoteAleix = [car("Mazda 3 de Aleix", { tank: 51 })];
+  const puts = [];
+  const ok = await sincronizarPerfil({
+    usuario: storage.getItem("counter-user"),
+    storage,
+    api: async (path, opts = {}) => {
+      assert.equal(path, "/profile/cars");
+      if (opts.method === "PUT") {
+        puts.push(JSON.parse(opts.body).cars);
+        remoteAleix = JSON.parse(opts.body).cars;
+        return { ok: true };
+      }
+      return { cars: remoteAleix };
+    },
+    getCars: () => localCars,
+    setCars: (c) => { localCars = c; },
+  });
+
+  assert.equal(ok, true);
+  assert.equal(puts.length, 0, "no debe pisar ni subir coches locales de g:999 a aleix");
+  assert.ok(localCars.some((c) => c.name === "Mazda 3 de Aleix"), "carga los coches de cuenta de aleix");
+  assert.equal(localCars.some((c) => c.name === "Coche local de g"), false, "no arrastra el coche de g:999");
+  assert.deepEqual(remoteAleix.map((c) => c.name), ["Mazda 3 de Aleix"]);
+});
+
+test("si se cierra sesión mientras /auth/refresh está en vuelo, refrescarSesion no restaura la sesión cerrada", async () => {
+  const storage = memStorage({ "counter-token": "g.tok", "counter-user": "g:999" });
+  const r = await refrescarSesion({
+    fetchFn: async () => {
+      storage.removeItem("counter-token");
+      storage.removeItem("counter-user");
+      return new Response(
+        JSON.stringify({ token: "aleix.tok", username: "aleix" }),
+        { status: 200 },
+      );
+    },
+    apiBase: "https://w.test",
+    storage,
+  });
+  assert.equal(r.ok, false);
+  assert.equal(storage.getItem("counter-token"), null);
+  assert.equal(storage.getItem("counter-user"), null);
 });

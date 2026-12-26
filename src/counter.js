@@ -6,7 +6,6 @@ import {
   descuentoRepostaje,
   esUsuarioGoogle,
   etiquetaBotonSesion,
-  normalizarUsuario,
   obtenerGoogleClientId,
   refrescarSesion,
   textoDescuentoRepostaje,
@@ -30,7 +29,6 @@ var counter = {
   user: readCounterStorage("counter-user"),
   name: readCounterStorage("counter-name"),
   auth: readCounterStorage("counter-auth"),
-  linked: false,
   period: "all",
   cars: [],
 };
@@ -81,8 +79,7 @@ function setSession({ token, username, name, auth }) {
   counter.token = token;
   counter.user = username;
   counter.name = name || "";
-  counter.auth = auth || "pin";
-  counter.linked = false;
+  counter.auth = auth || "google";
   try {
     localStorage.setItem("counter-token", token);
     localStorage.setItem("counter-user", username);
@@ -98,7 +95,6 @@ function cerrarSesion({ emitir = true } = {}) {
   counter.user = "";
   counter.name = "";
   counter.auth = "";
-  counter.linked = false;
   counter.cars = [];
   pendingPrefillCar = false;
   try {
@@ -115,7 +111,6 @@ function cerrarSesion({ emitir = true } = {}) {
   if ($("ref-car")) $("ref-car").innerHTML = "";
   if ($("counter-app")) $("counter-app").hidden = true;
   if ($("counter-google-session")) $("counter-google-session").hidden = true;
-  if ($("counter-link-wrap")) $("counter-link-wrap").hidden = true;
   if ($("counter-login")) $("counter-login").hidden = false;
   if ($("counter-status")) {
     $("counter-status").textContent = "Solo se ve tras iniciar sesión. Nadie más puede añadir repostajes.";
@@ -127,22 +122,6 @@ function cerrarSesion({ emitir = true } = {}) {
 function handleGoogleCredential(response) {
   var credential = response && response.credential;
   if (!credential) return;
-  // Con sesión PIN de usuario de USERS -> vincular cuenta con Google
-  if (counter.token && !esUsuarioGoogle(counter.user)) {
-    var linkStatus = $("counter-link-status");
-    counterFetch("/auth/google/link", {
-      method: "POST",
-      body: JSON.stringify({ credential: credential }),
-    }).then(function () {
-      counter.linked = true;
-      if ($("counter-link-google-btn")) $("counter-link-google-btn").hidden = true;
-      if (linkStatus) linkStatus.textContent = "Cuenta vinculada con Google ✓";
-    }).catch(function (err) {
-      if (linkStatus) linkStatus.textContent = err.message;
-    });
-    return;
-  }
-  // Sin sesión -> login con Google
   counterFetch("/auth/google", {
     method: "POST",
     body: JSON.stringify({ credential: credential }),
@@ -328,7 +307,6 @@ function ensureCars() {
           alwaysShow: true,
           msgId: "modal-google-msg",
         });
-        ($("modal-user").value ? $("modal-pin") : $("modal-user")).focus();
       }
     } else if ($("refuel-modal").open) {
       $("modal-status").textContent = err.message;
@@ -347,25 +325,26 @@ function openLoginModal() {
   $("modal-login").hidden = false;
   $("modal-form-slot").hidden = true;
   $("modal-title").textContent = "Iniciar sesión";
-  $("modal-status").textContent = "Escribe tu usuario y tu PIN. Verás el contador con todos tus datos.";
+  $("modal-status").textContent = "Inicia sesión con Google para sincronizar tus coches y acceder a tu cuenta.";
   ensureGoogleButton("modal-google-wrap", "modal-google-btn", "continue_with", {
     alwaysShow: true,
     msgId: "modal-google-msg",
   });
   if (!modal.open) modal.showModal();
-  ($("modal-user").value ? $("modal-pin") : $("modal-user")).focus();
 }
 export function loadCounter() {
   if (!COUNTER_API) {
     $("counter-status").textContent = "Contador construido, pendiente de conectar la cuenta gratuita de Cloudflare para desplegarlo.";
-    $("counter-login-btn").disabled = true;
     return;
   }
   if (!counter.token) {
     $("counter-login").hidden = false;
     $("counter-app").hidden = true;
     if ($("counter-google-session")) $("counter-google-session").hidden = true;
-    ensureGoogleButton("counter-google-wrap", "counter-google-btn", "signin_with");
+    ensureGoogleButton("counter-google-wrap", "counter-google-btn", "continue_with", {
+      alwaysShow: true,
+      msgId: "counter-google-msg",
+    });
     return;
   }
   if (esUsuarioGoogle(counter.user)) {
@@ -396,12 +375,6 @@ export function loadCounter() {
     $("counter-app").hidden = false;
     $("counter-status").textContent = "Hola, " + counter.user + ". Puedes añadir repostajes a cualquier coche dado de alta.";
     updateSessionButton();
-    if (counter.auth !== "google" && !counter.linked) {
-      if ($("counter-link-status")) $("counter-link-status").textContent = "";
-      ensureGoogleButton("counter-link-wrap", "counter-link-google-btn", "continue_with");
-    } else if ($("counter-link-wrap") && !counter.linked) {
-      $("counter-link-wrap").hidden = true;
-    }
   }).catch(function (err) {
     if (seq !== loadSeq) return;
     if (/Inicia sesión/.test(err.message)) {
@@ -411,44 +384,25 @@ export function loadCounter() {
   });
 }
 export function initCounter() {
-  $("counter-login-btn").addEventListener("click", function () {
-    counterFetch("/login", { method: "POST", body: JSON.stringify({
-      username: normalizarUsuario($("counter-user").value), pin: $("counter-pin").value }) })
-      .then(function (data) {
-        setSession({ token: data.token, username: data.username, name: "", auth: "pin" });
-        $("counter-pin").value = "";
-        emitSessionChange();
-        loadCounter();
-      }).catch(function (err) { $("counter-status").textContent = err.message; });
-  });
   $("counter-logout").addEventListener("click", function () {
     cerrarSesion();
-    ensureGoogleButton("counter-google-wrap", "counter-google-btn", "signin_with");
+    ensureGoogleButton("counter-google-wrap", "counter-google-btn", "continue_with", {
+      alwaysShow: true,
+      msgId: "counter-google-msg",
+    });
   });
   if ($("counter-google-logout")) {
     $("counter-google-logout").addEventListener("click", function () {
       cerrarSesion();
-      ensureGoogleButton("counter-google-wrap", "counter-google-btn", "signin_with");
+      ensureGoogleButton("counter-google-wrap", "counter-google-btn", "continue_with", {
+        alwaysShow: true,
+        msgId: "counter-google-msg",
+      });
     });
   }
   $("modal-close").addEventListener("click", closeRefuelModal);
   $("refuel-modal").addEventListener("close", function () {
     if ($("modal-form-slot").contains($("refuel-form-wrap"))) closeRefuelModal();
-  });
-  $("modal-login-btn").addEventListener("click", function () {
-    counterFetch("/login", { method: "POST", body: JSON.stringify({
-      username: normalizarUsuario($("modal-user").value), pin: $("modal-pin").value }) })
-      .then(function (data) {
-        setSession({ token: data.token, username: data.username, name: "", auth: "pin" });
-        $("modal-pin").value = "";
-        updateSessionButton();
-        emitSessionChange();
-        if (loginOnlyMode) {
-          loginOnlyMode = false;
-          closeRefuelModal();
-          if (goView) goView("contador");
-        } else openRefuelModal();
-      }).catch(function (err) { $("modal-status").textContent = err.message; });
   });
   document.querySelectorAll("[data-period]").forEach(function (btn) {
     btn.addEventListener("click", function () {
@@ -493,12 +447,16 @@ export function initCounter() {
   updateSessionButton();
   refPreview();
   if (COUNTER_API && counter.token) {
+    var refreshToken = counter.token;
     refrescarSesion({
       fetchFn: fetch,
       apiBase: COUNTER_API,
       storage: typeof localStorage !== "undefined" ? localStorage : null,
-      onInvalid: function () { cerrarSesion(); },
+      onInvalid: function () {
+        if (counter.token === refreshToken) cerrarSesion();
+      },
     }).then(function (res) {
+      if (counter.token !== refreshToken) return;
       if (res && res.ok && res.data) {
         var prevUser = counter.user;
         counter.token = res.data.token;
@@ -568,8 +526,7 @@ function openRefuelModal() {
     });
   }
   if (!modal.open) modal.showModal();
-  if (!logged) ($("modal-user").value ? $("modal-pin") : $("modal-user")).focus();
-  else ensureCars();
+  if (logged) ensureCars();
 }
 function closeRefuelModal() {
   pendingPrefillCar = false;

@@ -157,31 +157,37 @@ test("textoDescuentoRepostaje formatea sin descuento, céntimos/l y porcentaje",
   assert.equal(textoDescuentoRepostaje({ discount_type: "percent", discount_value: 8 }), "con descuento del 8 %");
 });
 
-test("index.html usa inputs de texto para usuario, details cerrado y explicación del contador", () => {
+test("index.html no incluye UI de usuario/PIN ni vincular y solo deja Continuar con Google", () => {
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 
   assert.match(html, /<h2>Contador de repostajes<\/h2>/);
-  assert.doesNotMatch(html, /<select[^>]+id="counter-user"/);
-  assert.doesNotMatch(html, /<select[^>]+id="modal-user"/);
-  assert.match(
-    html,
-    /<input[^>]+id="counter-user"[^>]+type="text"[^>]*placeholder="Tu usuario"|<input[^>]+type="text"[^>]+id="counter-user"[^>]*placeholder="Tu usuario"/,
-  );
-  assert.match(
-    html,
-    /<input[^>]+id="modal-user"[^>]+type="text"[^>]*placeholder="Tu usuario"|<input[^>]+type="text"[^>]+id="modal-user"[^>]*placeholder="Tu usuario"/,
-  );
-  assert.match(html, /<details\b(?![^>]*\bopen\b)[^>]*>[\s\S]*?<summary>Tengo cuenta: entrar<\/summary>/);
+  for (const id of [
+    "counter-user",
+    "counter-pin",
+    "counter-login-btn",
+    "modal-user",
+    "modal-pin",
+    "modal-login-btn",
+    "counter-link-wrap",
+    "counter-link-google-btn",
+    "counter-link-status",
+  ]) {
+    assert.doesNotMatch(html, new RegExp(`id="${id}"`), `no debe existir #${id} en index.html`);
+  }
+  assert.doesNotMatch(html, /class="counter-login-details"/);
+  assert.doesNotMatch(html, /class="[^"]*\bgoogle-auth-sep\b/);
+  assert.doesNotMatch(html, /O entra con usuario y PIN/);
+  assert.doesNotMatch(html, /Tengo cuenta: entrar/);
+  assert.match(html, /id="counter-google-wrap"[^>]*class="google-auth-wrap">/);
+  assert.match(html, /id="counter-google-msg"[^>]*aria-live="polite"/);
 });
 
-test("i18n traduce al inglés los textos nuevos de contador, login y descuentos en historial", () => {
+test("i18n traduce al inglés los textos de contador, login con Google y descuentos en historial, sin huérfanos de PIN", () => {
   assert.equal(translateText("Contador de repostajes"), "Refuel counter");
-  assert.equal(translateText("Tu usuario"), "Your username");
-  assert.equal(translateText("Tengo cuenta: entrar"), "I have an account: sign in");
   assert.equal(translateText("Registrar repostaje (pide cuenta)"), "Log refuel (requires account)");
   assert.equal(
-    translateText("Escribe tu usuario y tu PIN. Verás el contador con todos tus datos."),
-    "Enter your username and PIN. You'll see the counter with all your data.",
+    translateText("Inicia sesión con Google para sincronizar tus coches y acceder a tu cuenta."),
+    "Sign in with Google to sync your cars and access your account.",
   );
   assert.equal(
     translateText("Para guardar un repostaje hace falta una cuenta. Si no tienes, puedes seguir usando la web igual."),
@@ -191,6 +197,24 @@ test("i18n traduce al inglés los textos nuevos de contador, login y descuentos 
     translateText("El contador es un diario privado de repostajes para apuntar litros, gasto, kilómetros y consumo. Solo funciona con una cuenta ya creada y no hay registro abierto. El resto de la web funciona sin cuenta."),
     "The counter is a private refuel log to track litres, spend, kilometres and fuel consumption. It only works with an existing account and open registration is not available. The rest of the site works without an account.",
   );
+  // Traducciones huérfanas de PIN/vincular eliminadas
+  for (const orphan of [
+    "Tengo cuenta: entrar",
+    "Tu usuario",
+    "Usuario",
+    "PIN",
+    "Tu PIN",
+    "Entrar",
+    "Entrar y rellenar",
+    "O entra con usuario y PIN",
+    "Escribe tu usuario y tu PIN. Verás el contador con todos tus datos.",
+    "Vincular con Google",
+    "Vincula tu cuenta de Google para entrar sin escribir el PIN.",
+    "Cuenta vinculada con Google ✓",
+    "Esta cuenta de Google ya está vinculada a otro usuario",
+  ]) {
+    assert.equal(translateText(orphan), orphan, `traducción huérfana aún presente: ${orphan}`);
+  }
   assert.match(translateText(" · sin descuento"), /no discount/i);
   assert.match(translateText(" · con descuento de 10 cént/l"), /10 cents\/l discount/i);
   assert.match(translateText(" · con descuento del 8 %"), /8\s*% discount/i);

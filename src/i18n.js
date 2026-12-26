@@ -248,11 +248,6 @@ var I18N_PHRASES = {
     "Only visible after signing in. Nobody else can add refuels.",
   "El contador es un diario privado de repostajes para apuntar litros, gasto, kilómetros y consumo. Solo funciona con una cuenta ya creada y no hay registro abierto. El resto de la web funciona sin cuenta.":
     "The counter is a private refuel log to track litres, spend, kilometres and fuel consumption. It only works with an existing account and open registration is not available. The rest of the site works without an account.",
-  "Tengo cuenta: entrar": "I have an account: sign in",
-  "Tu usuario": "Your username",
-  "Usuario": "User",
-  "PIN": "PIN",
-  "Entrar": "Sign in",
   "Total histórico": "All time",
   "Este mes": "This month",
   "Salir": "Sign out",
@@ -272,7 +267,6 @@ var I18N_PHRASES = {
   "Registrar repostaje": "Log refuel",
   "Registrar repostaje (pide cuenta)": "Log refuel (requires account)",
   "Cerrar": "Close",
-  "Entrar y rellenar": "Sign in and fill in",
   "Histórico de precio": "Price history",
   "Último día": "Last day",
   "Última semana": "Last week",
@@ -318,7 +312,6 @@ var I18N_PHRASES = {
   "Tu ubicación": "Your location",
   "Vacío = ida y vuelta al origen": "Empty = round trip to origin",
   "Busca un sitio o usa tu ubicación": "Search a place or use your location",
-  "Tu PIN": "Your PIN",
   "Elige una del ranking o escríbela": "Pick one from the ranking or type it",
   "Ej. 40": "E.g. 40",
   "¿Quién eres?": "Who are you?",
@@ -337,8 +330,8 @@ var I18N_PHRASES = {
   ", que los descarga del Ministerio cada 30 minutos; si esa API no responde, se usa la copia de respaldo guardada en el repositorio. Rutas por carretera: OSRM / OpenStreetMap. Los coches y descuentos que edites se guardan en este navegador.":
     ", which downloads them from the Ministry every 30 minutes; if that API doesn't respond, the backup copy stored in the repository is used. Road routes: OSRM / OpenStreetMap. Cars and discounts you edit are saved in this browser.",
   "Copiado ✓": "Copied ✓",
-  "Escribe tu usuario y tu PIN. Verás el contador con todos tus datos.":
-    "Enter your username and PIN. You'll see the counter with all your data.",
+  "Inicia sesión con Google para sincronizar tus coches y acceder a tu cuenta.":
+    "Sign in with Google to sync your cars and access your account.",
   "Filtrar gasolineras": "Filter stations",
   "Buscar por nombre, marca o municipio…": "Search by name, brand or town…",
   "Limpiar filtro": "Clear filter",
@@ -386,22 +379,15 @@ var I18N_PHRASES = {
     "The server does not support submitting suggestions yet. Please try again later.",
   "No se ha podido enviar la sugerencia. Inténtalo más tarde.":
     "Couldn't send the suggestion. Please try again later.",
-  "O entra con usuario y PIN": "Or sign in with username and PIN",
   "Continuar con Google": "Continue with Google",
-  "El acceso con Google aún no está activado: falta el ID de cliente OAuth (GOOGLE_CLIENT_ID). Entra con usuario y PIN.":
-    "Google sign-in is not enabled yet: OAuth client ID (GOOGLE_CLIENT_ID) is missing. Sign in with username and PIN.",
+  "El acceso con Google aún no está activado: falta el ID de cliente OAuth (GOOGLE_CLIENT_ID).":
+    "Google sign-in is not enabled yet: OAuth client ID (GOOGLE_CLIENT_ID) is missing.",
   "No se pudo cargar Google. Reintenta.": "Could not load Google. Try again.",
   "Sesión iniciada con Google.": "Signed in with Google.",
   "Tus coches del perfil se sincronizan con tu cuenta. El contador compartido de repostajes es privado.":
     "Your profile cars sync with your account. The shared refuel counter is private.",
   "El contador compartido de repostajes es privado.":
     "The shared refuel counter is private.",
-  "Vincular con Google": "Link with Google",
-  "Vincula tu cuenta de Google para entrar sin escribir el PIN.":
-    "Link your Google account to sign in without typing your PIN.",
-  "Cuenta vinculada con Google ✓": "Account linked with Google ✓",
-  "Esta cuenta de Google ya está vinculada a otro usuario":
-    "This Google account is already linked to another user",
   "Credencial de Google no válida": "Invalid Google credential",
   "Login con Google no configurado": "Google sign-in is not configured"
 };
