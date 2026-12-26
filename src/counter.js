@@ -109,7 +109,7 @@ function renderCounterHistory(refuels) {
       (r.full_tank ? " · lleno" : "") + interval +
       "<br>por " + esc(r.created_by) + " · " + esc(r.created_at) +
       (r.created_by === counter.user
-        ? '<button type="button" class="preset reset" data-delete-ref="' + r.id + '">Borrar</button>' : "") +
+        ? '<br><button type="button" class="btn ghost" data-delete-ref="' + r.id + '">Borrar</button>' : "") +
       "</div>";
   }).join("") : '<p class="hint">Todavía no hay repostajes.</p>';
 }
@@ -261,7 +261,11 @@ export function initCounter() {
   });
   document.querySelectorAll("[data-period]").forEach(function (btn) {
     btn.addEventListener("click", function () {
-      counter.period = btn.getAttribute("data-period"); loadCounter();
+      counter.period = btn.getAttribute("data-period");
+      document.querySelectorAll("[data-period]").forEach(function (b) {
+        b.setAttribute("aria-pressed", String(b.getAttribute("data-period") === counter.period));
+      });
+      loadCounter();
     });
   });
   ["ref-amount", "ref-price", "ref-discount"].forEach(function (id) {

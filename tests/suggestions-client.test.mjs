@@ -216,6 +216,43 @@ describe("sendSuggestion", () => {
     }
   });
 
+  it("returns a clear unsupported-server message (not generic, not 'Inicia sesión') on 401, 404, 405, and 501", async () => {
+    const generic = "No se ha podido enviar la sugerencia. Inténtalo más tarde.";
+    const cases = [
+      { status: 401, error: "Inicia sesión" },
+      { status: 404, error: "Ruta no encontrada" },
+      { status: 405, error: "Method Not Allowed" },
+      { status: 501, error: "Not Implemented" },
+    ];
+
+    for (const tc of cases) {
+      const fetchImpl = async () => ({
+        status: tc.status,
+        ok: false,
+        async json() {
+          return { error: tc.error };
+        },
+      });
+      const res = await sendSuggestion(fetchImpl, "https://api.example", {
+        idea: "Probar servidor sin soporte",
+      });
+      assert.equal(res.ok, false, `status ${tc.status}: expected ok=false`);
+      assert.notEqual(res.message, generic, `status ${tc.status}: must not use generic message`);
+      assert.ok(
+        !/inicia\s+sesi[oó]n/i.test(res.message),
+        `status ${tc.status}: must not ask to log in (got "${res.message}")`,
+      );
+      assert.ok(
+        !res.message.includes(tc.error),
+        `status ${tc.status}: must not echo server text "${tc.error}"`,
+      );
+      assert.ok(
+        /no admite/i.test(res.message),
+        `status ${tc.status}: expected clear unsupported message (got "${res.message}")`,
+      );
+    }
+  });
+
   it("returns a dedicated Spanish message containing 'Demasiadas' on 429 without echoing server error", async () => {
     const fetchImpl = async () => ({
       status: 429,

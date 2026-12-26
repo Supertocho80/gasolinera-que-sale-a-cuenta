@@ -382,6 +382,8 @@ var I18N_PHRASES = {
     "Too many suggestions in a short time. Please try again later.",
   "Revisa tu sugerencia e inténtalo de nuevo.": "Check your suggestion and try again.",
   "La sugerencia es demasiado larga.": "The suggestion is too long.",
+  "El servidor no admite el envío de sugerencias todavía. Inténtalo más tarde.":
+    "The server does not support submitting suggestions yet. Please try again later.",
   "No se ha podido enviar la sugerencia. Inténtalo más tarde.":
     "Couldn't send the suggestion. Please try again later."
 };

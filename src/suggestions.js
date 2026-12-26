@@ -62,6 +62,9 @@ export function sendSuggestion(fetchImpl, api, payload) {
     if (!res) {
       return { ok: false, message: "No se ha podido enviar la sugerencia. Inténtalo más tarde." };
     }
+    if (res.status === 401 || res.status === 404 || res.status === 405 || res.status === 501) {
+      return { ok: false, message: "El servidor no admite el envío de sugerencias todavía. Inténtalo más tarde." };
+    }
     if (res.status === 429) {
       return { ok: false, message: "Demasiadas sugerencias en poco tiempo. Inténtalo más tarde." };
     }

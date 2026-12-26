@@ -346,10 +346,12 @@
       </details>
     </div>
     <div id="counter-app" hidden>
-      <div class="counter-actions">
-        <button type="button" class="preset" data-period="all">Total histórico</button>
-        <button type="button" class="preset" data-period="month">Este mes</button>
-        <button type="button" class="preset reset" id="counter-logout">Salir</button>
+      <div class="counter-actions counter-toolbar">
+        <div class="counter-period-seg seg" role="group" aria-label="Periodo del contador">
+          <button type="button" data-period="all" aria-pressed="true">Total histórico</button>
+          <button type="button" data-period="month" aria-pressed="false">Este mes</button>
+        </div>
+        <button type="button" class="btn ghost" id="counter-logout">Salir</button>
       </div>
       <div id="counter-stats"></div>
       <h3>Añadir repostaje</h3>
