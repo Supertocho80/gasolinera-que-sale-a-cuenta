@@ -10,7 +10,7 @@ const sha256 = (t) => createHash("sha256").update(t).digest("hex");
 const HORA = 3600;
 const env0 = () => ({
   DB: createD1(), TOKEN_SECRET: "test-secret", PIN_SALT: "s", GOOGLE_CLIENT_ID: "cid",
-  ALEIX_PIN_HASH: sha256("s:aleix:1111"), SAMUEL_PIN_HASH: sha256("s:samuel:2222"),
+  ALEIX_PIN_HASH: sha256("s:aleix:1111"),
 });
 const token = (datos) => {
   const p = Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + HORA, ...datos })).toString("base64url");
@@ -50,14 +50,32 @@ describe("Revocación de sesiones", () => {
 
   it("cambiar el PIN cierra las sesiones de ese PIN; las antiguas valen hasta caducar", async () => {
     const env = env0();
-    const t = await pin(env, "aleix", "1111"), s = await pin(env, "samuel", "2222");
+    await vincular(env, "7", "aleix");
+    const t = await pin(env, "aleix", "1111");
+    const gAleix = token({ sub: "aleix", via: "google", gsub: "7" });
+    const gOtro = token({ sub: "g:99", via: "google" });
     assert.equal((await call(env, "GET", "/cars", token({ sub: "aleix", via: "pin" }))).status, 200);
     const antiguo = token({ sub: "aleix", via: "pin" });
     env.ALEIX_PIN_HASH = sha256("s:aleix:3333");
     const r = await call(env, "POST", "/auth/refresh", antiguo);
     assert.equal(r.data.token, antiguo, "un token sin huella no se renueva");
     assert.equal((await call(env, "GET", "/cars", t)).status, 401);
-    assert.equal((await call(env, "GET", "/cars", s)).status, 200);
+    assert.equal((await call(env, "GET", "/cars", gAleix)).status, 200);
+    assert.equal((await call(env, "GET", "/profile/cars", gOtro)).status, 200);
+  });
+
+  it("un token firmado antiguo de samuel (PIN o Google) da 401 en /auth/refresh, /cars y /profile/cars", async () => {
+    const env = { ...env0(), SAMUEL_PIN_HASH: sha256("s:samuel:2222") };
+    await vincular(env, "99", "samuel");
+    const tokens = [
+      token({ sub: "samuel", via: "pin" }),
+      token({ sub: "samuel", via: "google", gsub: "99" }),
+    ];
+    for (const tok of tokens) {
+      assert.equal((await call(env, "POST", "/auth/refresh", tok)).status, 401);
+      assert.equal((await call(env, "GET", "/cars", tok)).status, 401);
+      assert.equal((await call(env, "GET", "/profile/cars", tok)).status, 401);
+    }
   });
 });
 
@@ -116,14 +134,23 @@ describe("Repostajes", () => {
   });
 
   it("rechaza un salto absurdo de km y el dueño del coche puede borrar lo ajeno", async () => {
-    const env = env0(), a = await pin(env, "aleix", "1111"), s = await pin(env, "samuel", "2222");
+    const env = env0(), a = await pin(env, "aleix", "1111");
     assert.equal((await call(env, "POST", "/refuels", a, REP)).status, 201);
-    assert.equal((await call(env, "POST", "/refuels", s, { ...REP, odometer_km: 999999 })).status, 400);
-    const { id } = (await call(env, "POST", "/refuels", s, { ...REP, odometer_km: 9000 })).data;
+    assert.equal((await call(env, "POST", "/refuels", a, { ...REP, odometer_km: 999999 })).status, 400);
+    const ajeno = await env.DB.prepare(
+      `INSERT INTO refuels (car_id, created_by, station_name, fuel, litres, pump_price, effective_price, total_paid, odometer_km)
+       VALUES ('corsa-b', 'otro', 'Plenoil', 'diesel', 30, 1.5, 1.5, 45, 9000)`,
+    ).run();
     assert.equal((await call(env, "GET", "/refuels", a)).data.refuels[0].car_owner, "aleix");
-    assert.equal((await call(env, "DELETE", "/refuels/" + id, a)).status, 200);
-    const suyo = (await call(env, "GET", "/refuels", a)).data.refuels[0].id;
-    assert.equal((await call(env, "DELETE", "/refuels/" + suyo, s)).status, 403);
+    assert.equal((await call(env, "DELETE", "/refuels/" + ajeno.meta.last_row_id, a)).status, 200);
+    await env.DB.prepare(
+      "INSERT INTO cars (id, name, owner, fuel, tank_litres) VALUES ('ajeno', 'Ajeno', 'otro', 'diesel', 50)",
+    ).run();
+    const deOtroCoche = await env.DB.prepare(
+      `INSERT INTO refuels (car_id, created_by, station_name, fuel, litres, pump_price, effective_price, total_paid)
+       VALUES ('ajeno', 'otro', 'Plenoil', 'diesel', 30, 1.5, 1.5, 45)`,
+    ).run();
+    assert.equal((await call(env, "DELETE", "/refuels/" + deOtroCoche.meta.last_row_id, a)).status, 403);
   });
 
   it("exige tipos: ni estación en blanco u objeto ni litros booleanos", () => {

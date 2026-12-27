@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import worker from "../backend/contador-worker.js";
 import { createD1 } from "./helpers/d1.mjs";
 
@@ -17,8 +17,12 @@ function makeEnv() {
     TOKEN_SECRET: "test-secret",
     PIN_SALT: "s",
     ALEIX_PIN_HASH: sha256("s:aleix:1111"),
-    SAMUEL_PIN_HASH: sha256("s:samuel:2222"),
   };
+}
+
+function tokenDe(sub) {
+  const p = Buffer.from(JSON.stringify({ sub, exp: Math.floor(Date.now() / 1000) + 3600, via: "google" })).toString("base64url");
+  return p + "." + createHmac("sha256", "test-secret").update(p).digest("base64url");
 }
 
 async function login(env, username, pin) {
@@ -279,7 +283,7 @@ describe("POST /suggestions", () => {
 });
 
 describe("GET /suggestions", () => {
-  it("returns 401 without token, 403 without leaking ideas for samuel, and 200 newest-first for aleix", async () => {
+  it("returns 401 without token, 403 without leaking ideas for g:..., and 200 newest-first for aleix", async () => {
     const env = makeEnv();
     const secretIdea1 = "Primera sugerencia secreta";
     const secretIdea2 = "Segunda sugerencia más nueva";
@@ -296,19 +300,19 @@ describe("GET /suggestions", () => {
     const noAuth = await worker.fetch(new Request(`${BASE}/suggestions`, { method: "GET" }), env);
     assert.equal(noAuth.status, 401);
 
-    // Samuel -> 403 and no idea text in response
-    const samuelToken = await login(env, "samuel", "2222");
-    const samuelRes = await worker.fetch(
+    // Usuario g:... -> 403 and no idea text in response
+    const guestToken = tokenDe("g:invitado");
+    const guestRes = await worker.fetch(
       new Request(`${BASE}/suggestions`, {
         method: "GET",
-        headers: { Authorization: `Bearer ${samuelToken}` },
+        headers: { Authorization: `Bearer ${guestToken}` },
       }),
       env,
     );
-    assert.equal(samuelRes.status, 403);
-    const samuelBody = await samuelRes.text();
-    assert.ok(!samuelBody.includes(secretIdea1), "403 response must not contain idea text");
-    assert.ok(!samuelBody.includes(secretIdea2), "403 response must not contain idea text");
+    assert.equal(guestRes.status, 403);
+    const guestBody = await guestRes.text();
+    assert.ok(!guestBody.includes(secretIdea1), "403 response must not contain idea text");
+    assert.ok(!guestBody.includes(secretIdea2), "403 response must not contain idea text");
 
     // Aleix -> 200 { suggestions: [...] } newest first
     const aleixToken = await login(env, "aleix", "1111");

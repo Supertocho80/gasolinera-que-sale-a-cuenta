@@ -41,9 +41,7 @@ CREATE INDEX IF NOT EXISTS idx_login_attempts_ip_date ON login_attempts(ip, crea
 CREATE INDEX IF NOT EXISTS idx_login_attempts_date ON login_attempts(created_at);
 
 INSERT OR IGNORE INTO cars (id, name, owner, fuel, tank_litres) VALUES
-  ('corsa-b', 'Aleix · Opel Corsa B 1.7 diésel', 'aleix', 'diesel', 46),
-  ('astra-g', 'Samuel · Opel Astra G 1.6 gasolina', 'samuel', 'gasolina95', 52),
-  ('c4-hdi', 'Citroën C4 1.6 HDi', 'aleix', 'diesel', 60);
+  ('corsa-b', 'Aleix · Opel Corsa B 1.7 diésel', 'aleix', 'diesel', 46);
 
 CREATE TABLE IF NOT EXISTS suggestions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

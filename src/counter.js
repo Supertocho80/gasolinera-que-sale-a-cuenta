@@ -73,6 +73,15 @@ var googleBtnController = crearControladorBotonGoogle({
   loadGsi: loadGsiScript,
   getGsi: getGsi,
   onCredential: handleGoogleCredential,
+  getTheme: function () {
+    return typeof document !== "undefined" && document.documentElement.getAttribute("data-theme") === "dark"
+      ? "dark"
+      : "light";
+  },
+  getLocale: function () {
+    if (typeof document !== "undefined" && document.documentElement.lang === "en") return "en";
+    return currentLang() === "en" ? "en" : "es";
+  },
 });
 
 function setSession({ token, username, name, auth }) {
@@ -344,11 +353,11 @@ function openLoginModal() {
   $("modal-form-slot").hidden = true;
   $("modal-title").textContent = "Iniciar sesión";
   $("modal-status").textContent = "Inicia sesión con Google para sincronizar tus coches y acceder a tu cuenta.";
+  if (!modal.open) modal.showModal();
   ensureGoogleButton("modal-google-wrap", "modal-google-btn", "continue_with", {
     alwaysShow: true,
     msgId: "modal-google-msg",
   });
-  if (!modal.open) modal.showModal();
 }
 export function loadCounter() {
   if (!COUNTER_API) {
@@ -456,6 +465,11 @@ export function initCounter() {
   });
   var sessionBtn = $("session-btn");
   if (sessionBtn) sessionBtn.addEventListener("click", openLoginModal);
+  if (typeof MutationObserver !== "undefined") {
+    new MutationObserver(function () {
+      googleBtnController.rerender();
+    }).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "lang"] });
+  }
   updateSessionButton();
   refPreview();
   if (COUNTER_API && counter.token) {
@@ -531,13 +545,13 @@ function openRefuelModal() {
   $("modal-status").textContent = logged
     ? "Hola, " + counter.user + ". Revisa los datos y guarda."
     : "Para guardar un repostaje hace falta una cuenta. Si no tienes, puedes seguir usando la web igual.";
+  if (!modal.open) modal.showModal();
   if (!logged) {
     ensureGoogleButton("modal-google-wrap", "modal-google-btn", "continue_with", {
       alwaysShow: true,
       msgId: "modal-google-msg",
     });
   }
-  if (!modal.open) modal.showModal();
   if (logged) ensureCars();
 }
 function closeRefuelModal() {

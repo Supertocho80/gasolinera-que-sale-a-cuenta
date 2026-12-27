@@ -86,8 +86,6 @@ function makeEnv(overrides = {}) {
     TOKEN_SECRET: "test-secret",
     PIN_SALT: "s",
     ALEIX_PIN_HASH: sha256("s:aleix:1111"),
-    SAMUEL_PIN_HASH: sha256("s:samuel:2222"),
-    VERONICA_PIN_HASH: sha256("s:veronica:3333"),
     GOOGLE_CLIENT_ID: CLIENT_ID,
     ...overrides,
   };
@@ -217,6 +215,20 @@ describe("POST /auth/google", () => {
     const carsRes = await call(env, "/cars", { token: data.token });
     assert.equal(carsRes.status, 200);
   });
+
+  it("una cuenta de Google con google_links apuntando a samuel entra como g:<sub> y no accede al contador (403)", async () => {
+    mockJwks();
+    const env = makeEnv();
+    await env.DB.prepare("INSERT INTO google_links (sub, username) VALUES (?, ?)").bind("sub-sam", "samuel").run();
+    const cred = await signJwt(validPayload({ sub: "sub-sam", name: "Samuel" }));
+    const res = await call(env, "/auth/google", { method: "POST", body: { credential: cred } });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.username, "g:sub-sam");
+    assert.equal((await call(env, "/cars", { token: data.token })).status, 403);
+    assert.equal((await call(env, "/stats", { token: data.token })).status, 403);
+    assert.equal((await call(env, "/refuels", { token: data.token })).status, 403);
+  });
 });
 
 describe("POST /auth/google/link", () => {
@@ -237,9 +249,10 @@ describe("POST /auth/google/link", () => {
     const linkRes = await call(env, "/auth/google/link", { method: "POST", token: aleixPin, body: { credential: cred } });
     assert.equal(linkRes.status, 200);
 
-    // Samuel intenta vincular el mismo sub -> 409
-    const samuelPin = await pinLogin(env, "samuel", "2222");
-    const conflict = await call(env, "/auth/google/link", { method: "POST", token: samuelPin, body: { credential: cred } });
+    // Si otro sub ya está vinculado a otro usuario en BD -> 409
+    const credOtro = await signJwt(validPayload({ sub: "sub-ajeno", name: "Otro" }));
+    await env.DB.prepare("INSERT INTO google_links (sub, username) VALUES (?, ?)").bind("sub-ajeno", "otro").run();
+    const conflict = await call(env, "/auth/google/link", { method: "POST", token: aleixPin, body: { credential: credOtro } });
     assert.equal(conflict.status, 409);
 
     // Sesión Google ya vinculada a aleix tampoco puede usar /auth/google/link (requiere sesión PIN)
@@ -265,19 +278,20 @@ describe("POST /auth/google/link", () => {
     const gMoveRow = await env.DB.prepare("SELECT * FROM user_cars WHERE username = ?").bind("g:sub-move").first();
     assert.equal(gMoveRow, null, "la fila g:<sub> se mueve (ya no queda duplicada)");
 
-    // Caso 2: ambos tienen coches -> conserva los de samuel y NO borra los de g:sub-keep
+    // Caso 2: ambos tienen coches -> conserva los de aleix y NO borra los de g:sub-keep
+    const env2 = makeEnv();
     const credKeep = await signJwt(validPayload({ sub: "sub-keep" }));
-    const gKeep = (await (await call(env, "/auth/google", { method: "POST", body: { credential: credKeep } })).json()).token;
-    await call(env, "/profile/cars", { method: "PUT", token: gKeep, body: { cars: [cocheEjemplo] } });
+    const gKeep = (await (await call(env2, "/auth/google", { method: "POST", body: { credential: credKeep } })).json()).token;
+    await call(env2, "/profile/cars", { method: "PUT", token: gKeep, body: { cars: [cocheEjemplo] } });
 
-    const samuelPin = await pinLogin(env, "samuel", "2222");
-    await call(env, "/profile/cars", { method: "PUT", token: samuelPin, body: { cars: [cocheOtro] } });
+    const aleixPin2 = await pinLogin(env2, "aleix", "1111");
+    await call(env2, "/profile/cars", { method: "PUT", token: aleixPin2, body: { cars: [cocheOtro] } });
 
-    assert.equal((await call(env, "/auth/google/link", { method: "POST", token: samuelPin, body: { credential: credKeep } })).status, 200);
+    assert.equal((await call(env2, "/auth/google/link", { method: "POST", token: aleixPin2, body: { credential: credKeep } })).status, 200);
 
-    const samuelCars = (await (await call(env, "/profile/cars", { token: samuelPin })).json()).cars;
-    assert.deepEqual(samuelCars, [cocheOtro], "conserva los coches de samuel");
-    const gKeepRow = await env.DB.prepare("SELECT cars FROM user_cars WHERE username = ?").bind("g:sub-keep").first();
+    const aleixCars2 = (await (await call(env2, "/profile/cars", { token: aleixPin2 })).json()).cars;
+    assert.deepEqual(aleixCars2, [cocheOtro], "conserva los coches de aleix");
+    const gKeepRow = await env2.DB.prepare("SELECT cars FROM user_cars WHERE username = ?").bind("g:sub-keep").first();
     assert.ok(gKeepRow, "no borra los coches de g:sub-keep");
     assert.deepEqual(JSON.parse(gKeepRow.cars), [cocheEjemplo]);
   });

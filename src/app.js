@@ -6,7 +6,7 @@ import { COCHES_MEDIOS, esPrimeraVisita, prepararCoches } from "./coche-medio.js
 import { crearOSeleccionar } from "./coches.js";
 import { collectWithinDetour, distanceToRouteKm, elegirReferenciaOrigen, haversineKm, polylineFromSteps, prepararRankingConReferencia, radiusLabel, resumenComparadas, routeNotice } from "./corridor.js";
 import { initCounter, prefillRefuel, sincronizarCochesPerfil } from "./counter.js";
-import { PRESETS_CUENTA, cocheVisible, etiquetaRegistrar, haySesion, indiceInicial, indiceTrasBorrar, migrarCochesCuenta, tieneAccesoContador } from "./cuenta.js";
+import { PRESETS_CUENTA, cocheVisible, etiquetaRegistrar, haySesion, indiceInicial, indiceTrasBorrar, limpiarCochesRetirados, migrarCochesCuenta, tieneAccesoContador } from "./cuenta.js";
 import { numero } from "./formato.js";
 import { DESCUENTOS_KEY, cargarDescuentos, serializarDescuentos } from "./descuentos.js";
 import { initEditarCoche } from "./editar-coche.js";
@@ -164,17 +164,21 @@ function loadSavedCars() {
       }
       var migrado = false;
       if (valid.length >= 1) {
-        var migrados = migrarCochesCuenta(valid, PRESETS_CUENTA);
+        var limpio = limpiarCochesRetirados(valid, data.carIdx, { conSesion: tieneAccesoContador() });
+        var migrados = migrarCochesCuenta(limpio.cars, PRESETS_CUENTA);
         state.cars = migrados;
+        state.carIdx = limpio.carIdx;
         carsEdited = true;
-        migrado = JSON.stringify(migrados) !== JSON.stringify(valid);
+        migrado = limpio.cambiado || JSON.stringify(migrados) !== JSON.stringify(limpio.cars);
       }
     }
-    var idx = data.carIdx;
-    if (typeof idx === "number" && Number.isInteger(idx) && idx >= 0 && idx < state.cars.length) {
-      state.carIdx = idx;
-    } else if (carsEdited) {
-      state.carIdx = indiceTrasBorrar(state.cars, { conSesion: tieneAccesoContador() });
+    if (!carsEdited) {
+      var idx = data.carIdx;
+      if (typeof idx === "number" && Number.isInteger(idx) && idx >= 0 && idx < state.cars.length) {
+        state.carIdx = idx;
+      } else {
+        state.carIdx = indiceTrasBorrar(state.cars, { conSesion: tieneAccesoContador() });
+      }
     }
     if (migrado) saveCars(true, { sinPerfil: true });
   } catch (e) {}

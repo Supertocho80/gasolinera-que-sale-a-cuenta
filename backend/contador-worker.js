@@ -1,7 +1,7 @@
-// Contador de repostajes Aleix vs Samuel.
+// Contador de repostajes.
 // Cloudflare Worker + D1. Login por PIN (hash en secrets), token HMAC.
-// Secrets necesarios: TOKEN_SECRET, PIN_SALT, ALEIX_PIN_HASH, SAMUEL_PIN_HASH, VERONICA_PIN_HASH
-// ALEIX_PIN_HASH = SHA-256 hex de `${PIN_SALT}:aleix:${pin}` (igual para samuel).
+// Secrets necesarios: TOKEN_SECRET, PIN_SALT, ALEIX_PIN_HASH
+// ALEIX_PIN_HASH = SHA-256 hex de `${PIN_SALT}:aleix:${pin}`.
 
 const ALLOWED_ORIGINS = new Set([
   "https://supertocho80.github.io",
@@ -10,7 +10,7 @@ const ALLOWED_ORIGINS = new Set([
   "http://localhost:8000",
   "http://127.0.0.1:8000",
 ]);
-const USERS = new Set(["aleix", "samuel", "veronica"]);
+const USERS = new Set(["aleix"]);
 const TOKEN_DAYS = 90;
 const MAX_ODOMETER_JUMP = 50000;
 
@@ -487,7 +487,8 @@ async function stats(env, period) {
   const since = period === "month" ? monthStart() : "";
   const { results: rows } = await env.DB.prepare(
     `SELECT r.car_id, r.litres, r.total_paid, r.odometer_km FROM refuels r
-     WHERE 1 = 1 ${joinFilter} ORDER BY r.created_at, r.id`,
+     JOIN cars c ON c.id = r.car_id
+     WHERE c.active = 1 ${joinFilter} ORDER BY r.created_at, r.id`,
   ).bind(since).all();
   const usage = usageByCar(rows);
   const { results } = await env.DB.prepare(
@@ -803,6 +804,7 @@ const routes = {
       const { results } = await env.DB.prepare(
         `SELECT r.*, c.name AS car_name, c.owner AS car_owner FROM refuels r
          JOIN cars c ON c.id = r.car_id
+         WHERE c.active = 1
          ORDER BY r.created_at DESC, r.id DESC LIMIT 100`,
       ).all();
       return json(request, { refuels: results });

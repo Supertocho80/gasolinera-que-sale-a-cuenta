@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import worker from "../backend/contador-worker.js";
@@ -8,7 +8,11 @@ import { createD1 } from "./helpers/d1.mjs";
 
 const h = (t) => createHash("sha256").update(t).digest("hex");
 const env = () => ({ DB: createD1(), TOKEN_SECRET: "t", PIN_SALT: "s",
-  ALEIX_PIN_HASH: h("s:aleix:1111"), SAMUEL_PIN_HASH: h("s:samuel:2222") });
+  ALEIX_PIN_HASH: h("s:aleix:1111") });
+const tokenDe = (sub) => {
+  const p = Buffer.from(JSON.stringify({ sub, exp: Math.floor(Date.now() / 1000) + 3600, via: "google" })).toString("base64url");
+  return p + "." + createHmac("sha256", "t").update(p).digest("base64url");
+};
 const call = (e, path, { method = "GET", token, body, origin } = {}) =>
   worker.fetch(new Request("https://w.test" + path, { method, body,
     headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}), ...(origin ? { Origin: origin } : {}) } }), e);
@@ -26,11 +30,11 @@ describe("/profile/cars", () => {
   });
   it("perfil vacío, guarda, sustituye y aísla por usuario", async () => {
     const e = env();
-    const a = await login(e, "aleix", "1111"), s = await login(e, "samuel", "2222");
+    const a = await login(e, "aleix", "1111"), g = tokenDe("g:otro");
     assert.deepEqual(await get(e, a), []);
     assert.equal((await put(e, a, [{ ...coche, extra: "x", custom: true }])).status, 200);
     assert.deepEqual(await get(e, a), [{ ...coche, custom: true }]);
-    assert.deepEqual(await get(e, s), []);
+    assert.deepEqual(await get(e, g), []);
     await put(e, a, []);
     assert.deepEqual(await get(e, a), []);
   });

@@ -1,8 +1,8 @@
 # Contador de repostajes (Cloudflare Worker + D1)
 
-Backend gratuito del contador Aleix vs Samuel. Login por PIN, token HMAC,
-validaciones en servidor y datos en D1. Solo los usuarios con PIN pueden
-leer el contador o añadir repostajes, a cualquier coche dado de alta.
+Backend gratuito del contador de repostajes. Login por PIN, token HMAC,
+validaciones en servidor y datos en D1. Solo la cuenta con PIN (`aleix`)
+puede leer el contador o añadir repostajes, a cualquier coche dado de alta.
 
 ## Despliegue
 
@@ -13,8 +13,6 @@ leer el contador o añadir repostajes, a cualquier coche dado de alta.
    - `TOKEN_SECRET`: cadena aleatoria larga.
    - `PIN_SALT`: cadena aleatoria.
    - `ALEIX_PIN_HASH`: SHA-256 hex de `PIN_SALT:aleix:PIN`.
-   - `SAMUEL_PIN_HASH`: SHA-256 hex de `PIN_SALT:samuel:PIN`.
-   - `VERONICA_PIN_HASH`: SHA-256 hex de `PIN_SALT:veronica:PIN`.
 5. Desplegar el Worker y poner su URL en `COUNTER_API` de `index.html`.
 
 ## API
@@ -84,7 +82,17 @@ npx wrangler d1 execute gasolinera-contador --remote --file=schema.sql
 npx wrangler d1 execute gasolinera-contador --remote --file=migraciones/001-perfil-coches.sql
 npx wrangler d1 execute gasolinera-contador --remote --file=migraciones/002-google.sql
 npx wrangler d1 execute gasolinera-contador --remote --file=migraciones/003-indices-login.sql
+npx wrangler d1 execute gasolinera-contador --remote --file=migraciones/004-solo-aleix.sql
 npx wrangler deploy
+```
+
+### Limpieza de cuentas retiradas (`004-solo-aleix.sql`)
+
+`migraciones/004-solo-aleix.sql` es idempotente: borra los repostajes no creados por `aleix` en los coches retirados (`astra-g`, `c4-hdi` y los de dueños retirados, nunca `corsa-b`), elimina los coches retirados que queden sin repostajes, marca `active = 0` los que conserven repostajes de `aleix` y borra sus filas de `user_cars`, `google_links` y `login_attempts`. El borrado no se puede deshacer: antes exporta una copia con `npx wrangler d1 export gasolinera-contador --remote --output=$HOME/contador-copia.sql` (fuera del repo, que es público). Tras desplegar el Worker, elimina los secrets sobrantes desde `backend/`:
+
+```bash
+npx wrangler secret delete SAMUEL_PIN_HASH
+npx wrangler secret delete VERONICA_PIN_HASH
 ```
 
 ## Activar login con Google

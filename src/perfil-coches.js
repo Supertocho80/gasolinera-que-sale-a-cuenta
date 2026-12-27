@@ -1,4 +1,6 @@
 // Sincronización de los coches del perfil con el backend (módulo puro, sin DOM).
+import { COCHE_DEFECTO, esPresetRetirado } from "./cuenta.js";
+
 export const CLAVE_PERFIL = "gasolinera_perfil_v1";
 
 export function claveCoche(c) {
@@ -36,7 +38,7 @@ function limpiarCoche(c) {
 export function cochesDePerfil(cars) {
   if (!Array.isArray(cars)) return [];
   return cars
-    .filter((c) => c && typeof c === "object" && !c.cuenta && !c.medio && !esMiCocheIntacto(c))
+    .filter((c) => c && typeof c === "object" && !c.cuenta && !c.medio && !esMiCocheIntacto(c) && !esPresetRetirado(c))
     .map(limpiarCoche);
 }
 
@@ -110,7 +112,7 @@ function combinarConLocal(actuales, perfilFinal) {
 
   const out = [];
   for (const c of Array.isArray(actuales) ? actuales : []) {
-    if (!c || typeof c !== "object") continue;
+    if (!c || typeof c !== "object" || esPresetRetirado(c)) continue;
     if (c.cuenta || c.medio) {
       out.push(c);
     } else if (esMiCocheIntacto(c)) {
@@ -134,6 +136,7 @@ function combinarConLocal(actuales, perfilFinal) {
     }
   }
   for (const c of restantes.values()) out.push(c);
+  if (out.length === 0) out.push({ ...COCHE_DEFECTO });
   return out;
 }
 
@@ -163,7 +166,10 @@ async function intentarSincronizar({ usuario, storage, api, getCars, setCars, vi
   }
   if (!esVigente()) return false;
 
-  const remoto = Array.isArray(resp?.cars) ? resp.cars.map(limpiarCoche) : [];
+  const remotoCrudo = Array.isArray(resp?.cars) ? resp.cars : [];
+  const remotoSinRetirados = remotoCrudo.filter((c) => !esPresetRetirado(c));
+  const remotoTeniaRetirados = remotoSinRetirados.length !== remotoCrudo.length;
+  const remoto = remotoSinRetirados.map(limpiarCoche);
 
   let guardado = null;
   try {
@@ -175,7 +181,7 @@ async function intentarSincronizar({ usuario, storage, api, getCars, setCars, vi
 
   const mismoUsuario = Boolean(guardado && guardado.usuario === usuario);
   const base = mismoUsuario && Array.isArray(guardado.cars)
-    ? guardado.cars.map(limpiarCoche)
+    ? guardado.cars.filter((c) => !esPresetRetirado(c)).map(limpiarCoche)
     : [];
   const clavesOtro = !mismoUsuario && guardado && Array.isArray(guardado.cars)
     ? new Set(guardado.cars.map(claveCoche))
@@ -189,7 +195,7 @@ async function intentarSincronizar({ usuario, storage, api, getCars, setCars, vi
   const localAntes = leerPerfilLocal(getCars());
   const fusionado = fusionarCoches({ local: localAntes, remoto, base });
 
-  if (!mismaLista(fusionado, remoto)) {
+  if (remotoTeniaRetirados || !mismaLista(fusionado, remoto)) {
     try {
       await api("/profile/cars", {
         method: "PUT",
@@ -258,7 +264,7 @@ export function limpiarPerfilAlSalir({ cars = [], storage = null } = {}) {
 
   const out = [];
   for (const c of cars) {
-    if (!c || typeof c !== "object") continue;
+    if (!c || typeof c !== "object" || esPresetRetirado(c)) continue;
     if (c.cuenta || c.medio) {
       out.push(c);
       continue;

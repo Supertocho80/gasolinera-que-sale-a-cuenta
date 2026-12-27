@@ -17,7 +17,6 @@ function makeEnv() {
     TOKEN_SECRET: "test-secret",
     PIN_SALT: "s",
     ALEIX_PIN_HASH: sha256("s:aleix:1111"),
-    SAMUEL_PIN_HASH: sha256("s:samuel:2222"),
     GOOGLE_CLIENT_ID: CLIENT_ID,
   };
 }
@@ -92,7 +91,11 @@ describe("POST /login: límite de intentos", () => {
       assert.deepEqual(contar(estados), { 401: 50, 429: 10 }, username);
       await env.DB.prepare("UPDATE login_attempts SET created_at = datetime('now', '-20 minutes')").run();
       assert.equal((await login(env, "9999", { username, ip: "192.0.2.1" })).status, 429, "no se reabre a los 15 min");
-      assert.equal((await login(env, "2222", { username: "samuel", ip: "192.0.2.1" })).status, 200);
+      if (username === "noexiste") {
+        assert.equal((await login(env, "1111", { username: "aleix", ip: "192.0.2.1" })).status, 200);
+      } else {
+        assert.equal((await login(env, "9999", { username: "otro", ip: "192.0.2.1" })).status, 401);
+      }
     }
   });
 
@@ -223,12 +226,13 @@ describe("GET /stats", () => {
   it("sin dos lecturas no hay consumo, y un coche sin repostajes sigue saliendo", async () => {
     const env = makeEnv();
     const token = await tokenDe(env, "aleix", "1111");
+    const nuevo = await (await post(env, "/cars", { name: "Ibiza", fuel: "diesel", tank_litres: 45 }, { token })).json();
     await repostar(env, token, { odometer_km: 100000 });
     const uno = await deCoche(env, token);
     assert.equal(uno.km_driven, null);
     assert.equal(uno.litres_per_100km, null);
     assert.equal(uno.eur_per_km, null);
-    const vacio = await deCoche(env, token, "c4-hdi");
+    const vacio = await deCoche(env, token, nuevo.car.id);
     assert.equal(vacio.refuels, 0);
     assert.equal(vacio.total_eur, 0);
     assert.equal(vacio.litres_per_100km, null);
@@ -269,12 +273,18 @@ describe("autorización", () => {
   it("borrar el repostaje de otro da 403 y no lo borra; el propio sí", async () => {
     const env = makeEnv();
     const aleix = await tokenDe(env, "aleix", "1111");
-    const samuel = await tokenDe(env, "samuel", "2222");
+    await env.DB.prepare(
+      "INSERT INTO cars (id, name, owner, fuel, tank_litres) VALUES ('ajeno', 'Ajeno', 'otro', 'diesel', 50)",
+    ).run();
+    const ajeno = await env.DB.prepare(
+      `INSERT INTO refuels (car_id, created_by, station_name, fuel, litres, pump_price, effective_price, total_paid)
+       VALUES ('ajeno', 'otro', 'Plenoil', 'diesel', 30, 1.5, 1.5, 45)`,
+    ).run();
     const { id } = await (await repostar(env, aleix, {})).json();
-    assert.equal((await call(env, "/refuels/" + id, { method: "DELETE", token: samuel })).status, 403);
-    assert.equal((await (await call(env, "/refuels", { token: aleix })).json()).refuels.length, 1);
+    assert.equal((await call(env, "/refuels/" + ajeno.meta.last_row_id, { method: "DELETE", token: aleix })).status, 403);
+    assert.equal((await (await call(env, "/refuels", { token: aleix })).json()).refuels.length, 2);
     assert.equal((await call(env, "/refuels/" + id, { method: "DELETE", token: aleix })).status, 200);
-    assert.equal((await (await call(env, "/refuels", { token: aleix })).json()).refuels.length, 0);
+    assert.equal((await (await call(env, "/refuels", { token: aleix })).json()).refuels.length, 1);
   });
 
   it("rechaza tokens alterados o caducados con 401 y a un usuario g: con 403", async () => {

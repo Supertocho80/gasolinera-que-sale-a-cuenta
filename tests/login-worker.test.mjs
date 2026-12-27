@@ -16,8 +16,6 @@ function makeEnv() {
     TOKEN_SECRET: "test-secret",
     PIN_SALT: "s",
     ALEIX_PIN_HASH: sha256("s:aleix:1111"),
-    SAMUEL_PIN_HASH: sha256("s:samuel:2222"),
-    VERONICA_PIN_HASH: sha256("s:veronica:3333"),
   };
 }
 
@@ -78,12 +76,29 @@ describe("POST /login antienumeración y límite de intentos", () => {
 
   it("normaliza usuario (espacios, mayúsculas, tildes) y permite login correcto", async () => {
     const env = makeEnv();
-    const res = await postLogin(env, "  Verónica  ", "3333", { ip: "198.51.100.3" });
+    const res = await postLogin(env, "  Áleix  ", "1111", { ip: "198.51.100.3" });
     assert.equal(res.status, 200);
     const data = await res.json();
-    assert.equal(data.username, "veronica");
+    assert.equal(data.username, "aleix");
     assert.equal(typeof data.token, "string");
     assert.ok(data.token.includes("."));
+  });
+
+  it("rechaza con 401 a samuel y veronica igual que a un usuario inexistente aunque sigan sus secrets", async () => {
+    const env = {
+      ...makeEnv(),
+      SAMUEL_PIN_HASH: sha256("s:samuel:2222"),
+      VERONICA_PIN_HASH: sha256("s:veronica:3333"),
+    };
+    const resGhost = await postLogin(env, "noexiste", "9999", { ip: "198.51.100.5" });
+    const bodyGhost = await resGhost.json();
+    assert.equal(resGhost.status, 401);
+
+    for (const [u, pin] of [["samuel", "2222"], ["veronica", "3333"], ["Verónica", "3333"]]) {
+      const res = await postLogin(env, u, pin, { ip: "198.51.100.5" });
+      assert.equal(res.status, 401, u);
+      assert.deepEqual(await res.json(), bodyGhost, u);
+    }
   });
 
   it("el límite de 5 intentos vuelve a abrirse pasados 15 minutos", async () => {

@@ -5,21 +5,22 @@ import {
   PRESETS_CUENTA,
   cocheContador,
   cocheVisible,
+  esPresetRetirado,
   etiquetaRegistrar,
+  limpiarCochesRetirados,
   migrarCochesCuenta,
   normalizarUsuario,
   textoDescuentoRepostaje,
 } from "../src/cuenta.js";
+import { sincronizarPerfil } from "../src/perfil-coches.js";
 import { translateText } from "../src/i18n.js";
 
-test("PRESETS_CUENTA define los tres coches personales sin nombres de personas", () => {
-  assert.equal(PRESETS_CUENTA.length, 3);
+test("PRESETS_CUENTA deja solo el Corsa B sin los coches retirados", () => {
+  assert.equal(PRESETS_CUENTA.length, 1);
   assert.deepEqual(
     PRESETS_CUENTA.map((c) => [c.name, c.cuenta, c.counterId, c.fuel, c.city, c.hw, c.tank]),
     [
       ["Opel Corsa B 1.7 diésel 1998", true, "corsa-b", "diesel", 6.9, 4.2, 46],
-      ["Opel Astra G 1.6 gasolina 2002", true, "astra-g", "gasolina", 10, 7, 52],
-      ["Citroën C4 1.6 HDi 110 cv 2010", true, "c4-hdi", "diesel", 6, 4.5, 60],
     ],
   );
 });
@@ -38,12 +39,17 @@ test("cocheVisible: coches cuenta solo se ven con sesión o si están selecciona
   assert.equal(cocheVisible(medio, { conSesion: false, seleccionado: false }), true);
 });
 
-test("migrarCochesCuenta migra coches con patrón 'Algo · modelo' que coincidan en fuel, city, hw y tank sin mutar entrada", () => {
+test("migrarCochesCuenta migra Corsa B y elimina presets retirados (astra-g y c4-hdi) sin tocar coches añadidos por el usuario", () => {
   const guardados = [
     { name: "Persona1 · Corsa B 1.7 diésel 1998", fuel: "diesel", city: 6.5, hw: 5.0, mixed: 5.5, tank: 46 },
     { name: "Persona2 · Astra G 1.6 gasolina 2002", fuel: "gasolina", city: 10, hw: 7, mixed: 8.5, tank: 52 },
     { name: "Persona3 · Citroën C4 1.6 HDi 110 cv 2010", fuel: "diesel", city: 6, hw: 4.5, mixed: 4.9, tank: 60 },
+    { name: "Opel Astra G 1.6 gasolina 2002", fuel: "gasolina", city: 10, hw: 7, mixed: 8.5, tank: 52, cuenta: true, counterId: "astra-g" },
+    { name: "Citroën C4 1.6 HDi 110 cv 2010", fuel: "diesel", city: 6, hw: 4.5, mixed: 4.9, tank: 60, cuenta: true, counterId: "c4-hdi" },
     { name: "Mi coche", fuel: "gasolina", city: 8, hw: 6, mixed: 7, tank: 50, custom: true },
+    // Añadidos por el usuario desde el buscador (sin counterId ni ' · '): se conservan
+    { name: "Opel Astra 1.6 (2002)", fuel: "gasolina", city: 10, hw: 7, mixed: 8.5, tank: 52 },
+    { name: "Citroën C4 1.6 HDi (2010)", fuel: "diesel", city: 6, hw: 4.5, mixed: 4.9, tank: 60 },
     // Coincide en specs pero NO tiene "Algo · modelo": no se toca
     { name: "Corsa propio", fuel: "diesel", city: 6.5, hw: 5.0, mixed: 5.5, tank: 46 },
     // Tiene " · " pero specs distintas: no se toca
@@ -54,21 +60,96 @@ test("migrarCochesCuenta migra coches con patrón 'Algo · modelo' que coincidan
   const migrados = migrarCochesCuenta(guardados, PRESETS_CUENTA);
 
   assert.deepEqual(guardados, copia, "no debe mutar el array original");
+  assert.equal(migrados.length, 6);
   assert.equal(migrados[0].name, "Opel Corsa B 1.7 diésel 1998");
   assert.equal(migrados[0].cuenta, true);
   assert.equal(migrados[0].counterId, "corsa-b");
+  assert.deepEqual(
+    migrados.slice(1).map((c) => c.name),
+    ["Mi coche", "Opel Astra 1.6 (2002)", "Citroën C4 1.6 HDi (2010)", "Corsa propio", "Otro · Seat Ibiza"],
+  );
+});
 
-  assert.equal(migrados[1].name, "Opel Astra G 1.6 gasolina 2002");
-  assert.equal(migrados[1].cuenta, true);
-  assert.equal(migrados[1].counterId, "astra-g");
+test("esPresetRetirado y limpiarCochesRetirados ajustan el índice seleccionado y nunca dejan la lista vacía", () => {
+  const corsa = { ...PRESETS_CUENTA[0] };
+  const astraRet = { name: "Opel Astra G 1.6 gasolina 2002", fuel: "gasolina", city: 10, hw: 7, mixed: 8.5, tank: 52, cuenta: true, counterId: "astra-g" };
+  const c4Ret = { name: "Verónica · Citroën C4 1.6 HDi 110 cv 2010", fuel: "diesel", city: 6, hw: 4.5, mixed: 4.9, tank: 60 };
+  const mio = { name: "Mi coche", fuel: "gasolina", city: 8, hw: 6, mixed: 7, tank: 50, custom: true };
+  const medio = { name: "Coche medio diésel", fuel: "diesel", city: 8, hw: 5.8, mixed: 6.9, tank: 55, medio: "diesel" };
+  const astraUsuario = { name: "Opel Astra 1.6", fuel: "gasolina", city: 10, hw: 7, mixed: 8.5, tank: 52 };
 
-  assert.equal(migrados[2].name, "Citroën C4 1.6 HDi 110 cv 2010");
-  assert.equal(migrados[2].cuenta, true);
-  assert.equal(migrados[2].counterId, "c4-hdi");
+  assert.equal(esPresetRetirado(astraRet), true);
+  assert.equal(esPresetRetirado(c4Ret), true);
+  assert.equal(esPresetRetirado(corsa), false);
+  assert.equal(esPresetRetirado(astraUsuario), false);
 
-  assert.deepEqual(migrados[3], guardados[3]);
-  assert.deepEqual(migrados[4], guardados[4]);
-  assert.deepEqual(migrados[5], guardados[5]);
+  // Si el seleccionado está después de los eliminados, sigue siendo el mismo coche
+  const lista = [corsa, astraRet, c4Ret, mio, medio, astraUsuario];
+  const rMio = limpiarCochesRetirados(lista, 3, { conSesion: false });
+  assert.equal(rMio.cambiado, true);
+  assert.equal(rMio.cars[rMio.carIdx].name, "Mi coche");
+  assert.equal(rMio.carIdx, 1);
+
+  const rAstraUsr = limpiarCochesRetirados(lista, 5, { conSesion: false });
+  assert.equal(rAstraUsr.cars[rAstraUsr.carIdx].name, "Opel Astra 1.6");
+  assert.equal(rAstraUsr.carIdx, 3);
+
+  // Si el seleccionado era uno retirado, pasa a ser uno válido según sesión
+  const rSelRetInvitado = limpiarCochesRetirados(lista, 1, { conSesion: false });
+  assert.equal(rSelRetInvitado.cars[rSelRetInvitado.carIdx].medio, "diesel");
+
+  const rSelRetSesion = limpiarCochesRetirados(lista, 2, { conSesion: true });
+  assert.equal(rSelRetSesion.cars[rSelRetSesion.carIdx].counterId, "corsa-b");
+
+  // Si todos los coches guardados eran retirados, nunca deja la lista vacía
+  const rTodos = limpiarCochesRetirados([astraRet, c4Ret], 0, { conSesion: false });
+  assert.equal(rTodos.cars.length, 1);
+  assert.equal(rTodos.carIdx, 0);
+  assert.equal(rTodos.cars[0].name, "Mi coche");
+  assert.equal(rTodos.cars[0].custom, true);
+});
+
+test("sincronizarPerfil elimina presets retirados que lleguen del perfil remoto o local y conserva Astra/C4 del usuario", async () => {
+  const astraRetRemoto = { name: "Samuel · Astra G 1.6 gasolina 2002", fuel: "gasolina", city: 10, hw: 7, mixed: 8.5, tank: 52 };
+  const c4RetRemoto = { name: "Citroën C4 1.6 HDi 110 cv 2010", fuel: "diesel", city: 6, hw: 4.5, mixed: 4.9, tank: 60, counterId: "c4-hdi" };
+  const astraUsuario = { name: "Opel Astra 1.6", fuel: "gasolina", city: 10, hw: 7, mixed: 8.5, tank: 52 };
+  const medio = { name: "Coche medio diésel", fuel: "diesel", city: 8, hw: 5.8, mixed: 6.9, tank: 55, medio: "diesel" };
+
+  let localCars = [
+    { ...PRESETS_CUENTA[0] },
+    { name: "Opel Astra G 1.6 gasolina 2002", fuel: "gasolina", city: 10, hw: 7, mixed: 8.5, tank: 52, cuenta: true, counterId: "astra-g" },
+    medio,
+  ];
+  let remoteCars = [astraRetRemoto, c4RetRemoto, astraUsuario];
+  const puts = [];
+  const store = new Map();
+  const storage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+
+  const ok = await sincronizarPerfil({
+    usuario: "g:123",
+    storage,
+    api: async (path, opts = {}) => {
+      assert.equal(path, "/profile/cars");
+      if (opts.method === "PUT") {
+        remoteCars = JSON.parse(opts.body).cars;
+        puts.push(remoteCars);
+        return { ok: true };
+      }
+      return { cars: remoteCars };
+    },
+    getCars: () => localCars,
+    setCars: (c) => { localCars = c; },
+  });
+
+  assert.equal(ok, true);
+  assert.equal(puts.length, 1, "debe limpiar los presets retirados también en el perfil remoto");
+  assert.deepEqual(remoteCars.map((c) => c.name), ["Opel Astra 1.6"]);
+  assert.equal(localCars.some((c) => esPresetRetirado(c)), false, "no deben quedar presets retirados en local");
+  assert.equal(localCars.some((c) => c.name === "Opel Astra 1.6"), true, "conserva el Astra añadido por el usuario");
 });
 
 test("normalizarUsuario recorta espacios, pasa a minúsculas y quita tildes", () => {
@@ -246,4 +327,14 @@ test("indiceTrasBorrar: un invitado no acaba con un coche de cuenta", () => {
   assert.equal(indiceTrasBorrar(cars, { conSesion: false }), 2);
   assert.equal(indiceTrasBorrar(cars, { conSesion: true }), 0);
   assert.equal(indiceTrasBorrar([{ cuenta: true }, { custom: true }], { conSesion: false }), 1);
+});
+
+test("un preset retirado que el usuario editó se conserva como coche propio", () => {
+  const editado = { name: "Seat Ibiza de Ana", fuel: "gasolina", city: 7, hw: 5, mixed: 6, tank: 45, cuenta: true, counterId: "astra-g" };
+  const { cars, carIdx } = limpiarCochesRetirados([editado], 0, { conSesion: false });
+  const [c] = migrarCochesCuenta(cars);
+  assert.equal(carIdx, 0);
+  assert.equal(c.name, "Seat Ibiza de Ana");
+  assert.equal(c.cuenta, undefined);
+  assert.equal(c.counterId, undefined);
 });
