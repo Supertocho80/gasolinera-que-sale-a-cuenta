@@ -4,8 +4,8 @@
     <color name="colorPrimaryDark">#000000</color>
     <color name="navigationColor">#F5F1E8</color>
     <color name="navigationColorDark">#000000</color>
-    <color name="navigationDividerColor">#F5F1E8</color>
-    <color name="navigationDividerColorDark">#000000</color>
+    <color name="navigationDividerColor">#00000000</color>
+    <color name="navigationDividerColorDark">#00000000</color>
     <color name="backgroundColor">#F5F1E8</color>
     <color name="ic_launcher_background">#0C7A4D</color>
 </resources>

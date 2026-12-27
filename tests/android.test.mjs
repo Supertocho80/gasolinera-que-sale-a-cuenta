@@ -170,3 +170,31 @@ test('DelegationService registra el ExtraCommandHandler propio sin lanzar activi
     'El handler propio no debe llamar a startActivity ni usar PermissionRequestActivity'
   );
 });
+
+test('AndroidManifest usa las claves androix para NAVIGATION_BAR_DIVIDER_COLOR y colores sin raya blanca en OLED', () => {
+  const manifest = readRepoFile('android/app/src/main/AndroidManifest.xml');
+
+  assert.doesNotMatch(
+    manifest,
+    /android:name="android\.support\.customtabs\.trusted\.NAVIGATION_BAR_DIVIDER_COLOR(_DARK)?"/,
+    'androidbrowserhelper ignora android.support.customtabs.trusted.NAVIGATION_BAR_DIVIDER_COLOR* y cae al color claro en modo oscuro'
+  );
+  assert.match(
+    manifest,
+    /<meta-data\s+[^>]*android:name="androix\.browser\.trusted\.NAVIGATION_BAR_DIVIDER_COLOR"[^>]*android:resource="@color\/navigationDividerColor"/,
+    'Falta meta-data androix.browser.trusted.NAVIGATION_BAR_DIVIDER_COLOR'
+  );
+  assert.match(
+    manifest,
+    /<meta-data\s+[^>]*android:name="androix\.browser\.trusted\.NAVIGATION_BAR_DIVIDER_COLOR_DARK"[^>]*android:resource="@color\/navigationDividerColorDark"/,
+    'Falta meta-data androix.browser.trusted.NAVIGATION_BAR_DIVIDER_COLOR_DARK'
+  );
+
+  const colors = readRepoFile('android/app/src/main/res/values/colors.xml');
+  assert.match(colors, /<color name="navigationDividerColor">#00000000<\/color>/);
+  assert.match(colors, /<color name="navigationDividerColorDark">#00000000<\/color>/);
+  assert.match(colors, /<color name="navigationColorDark">#000000<\/color>/);
+
+  const nightColors = readRepoFile('android/app/src/main/res/values-night/colors.xml');
+  assert.match(nightColors, /<color name="backgroundColor">#000000<\/color>/);
+});

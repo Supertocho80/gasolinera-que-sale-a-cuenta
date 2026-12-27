@@ -14,7 +14,7 @@ La aplicación de Android es una **Trusted Web Activity (TWA)** que envuelve la 
 
 ## Instalación
 
-1. Descarga `gasolinera-1.1.1.apk` en tu móvil desde la sección **Releases** del repositorio en GitHub.
+1. Descarga `gasolinera-1.1.2.apk` en tu móvil desde la sección **Releases** del repositorio en GitHub.
 2. Abre el archivo descargado desde las notificaciones o el gestor de archivos.
 3. Si Android lo solicita, activa **«Instalar apps desconocidas»** para el navegador (o gestor de archivos) desde el que lo abres.
 4. Pulsa **Instalar**. Es normal que aparezca un aviso de **Play Protect** porque el APK se distribuye fuera de Google Play; acepta para continuar.
