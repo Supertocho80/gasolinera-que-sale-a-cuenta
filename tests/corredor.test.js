@@ -165,6 +165,72 @@ describe("collectWithinDetour", function () {
     assert.equal(calls2, 2);
     assert.ok(res2.length <= 2);
   });
+
+  it("espera a preparar(i) antes de cada lote y no lo llama para lotes no alcanzados", async function () {
+    var pool = [
+      { id: 1, _detour: 2 },
+      { id: 2, _detour: 12 },
+      { id: 3, _detour: 3 },
+      { id: 4, _detour: 1 },
+      { id: 5, _detour: 1 },
+      { id: 6, _detour: 1 }
+    ];
+    var eventos = [];
+    var accepted = await collectWithinDetour(pool, function (cand) {
+      eventos.push("eval:" + cand.id);
+      cand.extraKm = cand._detour;
+      return Promise.resolve(cand);
+    }, {
+      maxKm: 5,
+      want: 2,
+      maxTries: 6,
+      batchSize: 2,
+      preparar: function (i) {
+        eventos.push("prep-ini:" + i);
+        return new Promise(function (resolve) {
+          setTimeout(function () {
+            eventos.push("prep-fin:" + i);
+            resolve();
+          }, 5);
+        });
+      }
+    });
+
+    assert.deepEqual(accepted.map(function (c) { return c.id; }), [1, 3]);
+    assert.deepEqual(eventos, [
+      "prep-ini:0", "prep-fin:0", "eval:1", "eval:2",
+      "prep-ini:2", "prep-fin:2", "eval:3", "eval:4"
+    ]);
+  });
+
+  it("si se aborta durante preparar(i), devuelve accepted sin evaluar el lote", async function () {
+    var ctl = new AbortController();
+    var pool = [
+      { id: 1, _detour: 2 },
+      { id: 2, _detour: 2 },
+      { id: 3, _detour: 2 },
+      { id: 4, _detour: 2 }
+    ];
+    var evaluated = [];
+    var accepted = await collectWithinDetour(pool, function (cand) {
+      evaluated.push(cand.id);
+      cand.extraKm = cand._detour;
+      return Promise.resolve(cand);
+    }, {
+      maxKm: 5,
+      want: 4,
+      maxTries: 4,
+      batchSize: 2,
+      signal: ctl.signal,
+      preparar: function (i) {
+        if (i === 2) ctl.abort();
+        return Promise.resolve();
+      }
+    });
+
+    assert.deepEqual(evaluated, [1, 2]);
+    assert.deepEqual(accepted.map(function (c) { return c.id; }), [1, 2]);
+  });
 });
 
 describe("radiusLabel", function () {

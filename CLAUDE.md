@@ -31,10 +31,12 @@ Ver [.claude/roles/orquestador.md](.claude/roles/orquestador.md) (único rol de 
   raíz y `vite.config.js` lo copia a `dist/`). Un push a `dev` no publica nada.
 - **Qué se publica**: solo `dist/` (`npm ci && npm run build`), ya con
   Leaflet y la fuente en local. El repo sigue siendo público.
-- **Worker aparte**: `backend/` no se despliega con Pages. Los arreglos de la auditoría
-  y la migración 003 ya están en producción. Pendiente (wrangler sin sesión): dejar solo
-  la cuenta de Aleix. Pasos y copia previa en `backend/README.md`, «Limpieza de cuentas
-  retiradas». La web funciona con el Worker nuevo y con el anterior.
+- **Worker aparte**: `backend/` no se despliega con Pages. Los arreglos de la auditoría,
+  la migración 003 y la limpieza de cuentas (solo queda Aleix) ya están en producción
+  (27 dic 2026). La web funciona con el Worker nuevo y con el anterior.
+- **OSRM por lotes** (`precargarMixes` en `src/osrm.js`): el ranking agrupa las rutas en 2-8
+  peticiones. No encadenar sin `continue_straight=false`: cambia distancias en orígenes de
+  doble sentido (medido: 40 de 280 rutas).
 - **Cómo publicar**: en `dev`, `git fetch origin && git merge origin/main`
   (el bot avanza `main`); después `git switch main && git merge --ff-only
   origin/main && git merge dev && git push origin main && git switch dev`.
