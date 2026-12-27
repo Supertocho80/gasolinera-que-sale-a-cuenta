@@ -1,11 +1,12 @@
 import { $, car, discountFor, esc, fmt, titleCase } from "./app.js";
 import { campoNumerico } from "./campo-numerico.js";
 import {
+  actualizarBotonSesion,
   cocheContador,
   crearControladorBotonGoogle,
   descuentoRepostaje,
   esUsuarioGoogle,
-  etiquetaBotonSesion,
+  manejarClickBotonSesion,
   obtenerGoogleClientId,
   refrescarSesion,
   textoDescuentoRepostaje,
@@ -13,7 +14,7 @@ import {
 } from "./cuenta.js";
 import { sincronizarPerfil } from "./perfil-coches.js";
 import { fechaRepostaje, tramosRepostajes } from "./historial.js";
-import { currentLang } from "./i18n.js";
+import { currentLang, translateText } from "./i18n.js";
 import { goView } from "./tabs.js";
 
 function emitSessionChange(detail) {
@@ -279,11 +280,11 @@ function renderCounterHistory(refuels) {
 function updateSessionButton() {
   var btn = $("session-btn");
   if (!btn) return;
-  btn.textContent = etiquetaBotonSesion({
-    token: counter.token,
-    user: counter.user,
-    name: counter.name,
-  });
+  actualizarBotonSesion(
+    btn,
+    { token: counter.token, user: counter.user, name: counter.name },
+    { translate: currentLang() === "en" ? translateText : null },
+  );
 }
 var loginOnlyMode = false;
 var pendingPrefillCar = false;
@@ -346,7 +347,7 @@ function ensureCars() {
   return carsPromise;
 }
 function openLoginModal() {
-  if (counter.token) { if (goView) goView("contador"); return; }
+  if (counter.token) return;
   loginOnlyMode = true;
   var modal = $("refuel-modal");
   $("modal-login").hidden = false;
@@ -464,7 +465,15 @@ export function initCounter() {
       .catch(function (err) { $("counter-status").textContent = err.message; });
   });
   var sessionBtn = $("session-btn");
-  if (sessionBtn) sessionBtn.addEventListener("click", openLoginModal);
+  if (sessionBtn) {
+    sessionBtn.addEventListener("click", function () {
+      manejarClickBotonSesion({
+        conSesion: Boolean(counter.token),
+        onLogin: openLoginModal,
+        onLogout: cerrarSesion,
+      });
+    });
+  }
   if (typeof MutationObserver !== "undefined") {
     new MutationObserver(function () {
       googleBtnController.rerender();

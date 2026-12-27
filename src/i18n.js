@@ -37,6 +37,8 @@ var I18N_PHRASES = {
   "No la más barata ni la más cercana: la que compensa tras el viaje. Solo cuenta el consumo.":
     "Not the cheapest or nearest: the one that pays off after the trip. Only fuel used counts.",
   "Iniciar sesión": "Sign in",
+  "Cerrar sesión": "Sign out",
+  "Hola": "Hi",
   "Secciones": "Sections",
   "Cambiar a modo claro": "Switch to light mode",
   "Cambiar a modo oscuro": "Switch to dark mode",
@@ -507,6 +509,7 @@ var I18N_PATTERNS = [
   [/^Precio efectivo ([\d.,]+) €\/l · total ([\d.,]+) €$/, "Effective price $1 €/l · total $2 €"],
   [/^Hola, (\S+) · Contador$/, "Hi, $1 · Counter"],
   [/^Hola, (.+)$/, "Hi, $1"],
+  [/^Hola (.+)$/, "Hi $1"],
   [/^Sesión iniciada con Google como (.+)\.$/, "Signed in with Google as $1."],
   [/Echó ([\d.,]+) l a ([\d.,]+) €\/l =/, "Filled $1 l at $2 €/l ="],
   [/· cuentakilómetros ([\d.,]+) km/, "· odometer $1 km"],
