@@ -3177,7 +3177,7 @@ export function init() {
   conectarSesionPlanificador(document, window.sessionStorage);
   isAndroidApp();
   initTabs();
-  initTheme();
+  initTheme({ onThemeChange: refreshAllMaps });
   initI18n();
   restaurarPlanGuardado();
   syncResponsiveMap();

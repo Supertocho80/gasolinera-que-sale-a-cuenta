@@ -1,5 +1,6 @@
 /* ---------- Variables editoriales: papel cálido (claro) y negro puro (OLED) ---------- */
 :root {
+  color-scheme: light dark;
   --bg: #f5f1e8;
   --surface: #fbf9f3;
   --card: #fbf9f3;
@@ -26,7 +27,12 @@
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
 :root[data-theme="dark"] {
+  color-scheme: dark;
   --bg: #000000;
   --surface: #0e0e0e;
   --card: #0e0e0e;
