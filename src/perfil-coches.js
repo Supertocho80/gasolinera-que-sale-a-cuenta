@@ -19,6 +19,42 @@ function esMiCocheIntacto(c) {
   );
 }
 
+export function esCocheGenerico(c) {
+  return !c || Boolean(c.medio) || esMiCocheIntacto(c);
+}
+
+export function elegirIndiceTrasPerfil({
+  nuevos = [],
+  actual = null,
+  ultimoGuardado = "",
+  fallbackIdx = 0,
+} = {}) {
+  if (!Array.isArray(nuevos) || nuevos.length === 0) return 0;
+  if (actual && !esCocheGenerico(actual)) {
+    const claveActual = claveCoche(actual);
+    const idxActual = claveActual
+      ? nuevos.findIndex((c) => claveCoche(c) === claveActual)
+      : -1;
+    if (idxActual >= 0) return idxActual;
+  }
+  if (ultimoGuardado) {
+    const idxUltimo = nuevos.findIndex((c) => claveCoche(c) === ultimoGuardado);
+    if (idxUltimo >= 0) return idxUltimo;
+  }
+  for (let i = nuevos.length - 1; i >= 0; i--) {
+    const c = nuevos[i];
+    if (c && !c.cuenta && !esCocheGenerico(c)) return i;
+  }
+  if (actual) {
+    const claveActual = claveCoche(actual);
+    const idxActual = claveActual
+      ? nuevos.findIndex((c) => claveCoche(c) === claveActual)
+      : -1;
+    if (idxActual >= 0) return idxActual;
+  }
+  return fallbackIdx;
+}
+
 function limpiarCoche(c) {
   const mixed = typeof c.mixed === "number" && Number.isFinite(c.mixed)
     ? c.mixed

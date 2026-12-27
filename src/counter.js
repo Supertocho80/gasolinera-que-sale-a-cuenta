@@ -469,6 +469,10 @@ export function initCounter() {
     sessionBtn.addEventListener("click", function () {
       manejarClickBotonSesion({
         conSesion: Boolean(counter.token),
+        confirmar: function () {
+          var msg = "¿Cerrar sesión?";
+          return window.confirm(currentLang() === "en" ? translateText(msg) : msg);
+        },
         onLogin: openLoginModal,
         onLogout: cerrarSesion,
       });

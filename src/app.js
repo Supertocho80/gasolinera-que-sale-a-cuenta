@@ -17,7 +17,7 @@ import { normalizarOrdenRanking, ordenarIndicesRanking, textoOrdenRanking } from
 import { classifyStep, precargarMixes, routeMix, routeSegments, routeSteps } from "./osrm.js";
 import { avisoSinDestino, directaEstimada, puntuar, reintentarFallidas, textoComparadas } from "./puntuacion.js";
 import { renderPanelDescuentos } from "./panel-descuentos.js";
-import { claveCoche, limpiarPerfilAlSalir } from "./perfil-coches.js";
+import { claveCoche, elegirIndiceTrasPerfil, esCocheGenerico, limpiarPerfilAlSalir } from "./perfil-coches.js";
 import { claveLineaRuta, claveListaMapa, crearCacheDescuento, crearCacheFiltrado } from "./perf-cache.js";
 import { decidirInicio, esAppAndroid, mensajeFalloGps, puedeLocalizarSolo } from "./permiso-ubicacion.js";
 import { checkStale, initPlanner, openHistory, restaurarPlanGuardado, syncPlannerSummary } from "./planner.js";
@@ -80,6 +80,7 @@ var amountField = null;
 var mcFields = [];
 var carEditor = null;
 var carsEdited = false;
+var ultimoCocheGuardado = "";
 var computeAbort = null;
 var startupOriginDone = false;
 var resolveStartupOrigin = null;
@@ -142,6 +143,7 @@ function loadSavedCars() {
   try {
     var data = JSON.parse(raw);
     if (!data || typeof data !== "object" || Array.isArray(data)) return;
+    if (typeof data.ultimoGuardado === "string") ultimoCocheGuardado = data.ultimoGuardado;
     if (Array.isArray(data.cars)) {
       var valid = [];
       for (var i = 0; i < data.cars.length && valid.length < 50; i++) {
@@ -165,10 +167,16 @@ function loadSavedCars() {
       }
       var migrado = false;
       if (valid.length >= 1) {
-        var limpio = limpiarCochesRetirados(valid, data.carIdx, { conSesion: tieneAccesoContador() });
+        var idxValido = typeof data.carIdx === "number" && Number.isInteger(data.carIdx) && data.carIdx >= 0 && data.carIdx < valid.length;
+        var limpio = limpiarCochesRetirados(valid, idxValido ? data.carIdx : -1, { conSesion: tieneAccesoContador() });
         var migrados = migrarCochesCuenta(limpio.cars, PRESETS_CUENTA);
         state.cars = migrados;
-        state.carIdx = limpio.carIdx;
+        var idxFinal = limpio.carIdx;
+        if (!idxValido && ultimoCocheGuardado) {
+          var idxGuardado = state.cars.findIndex(function (c) { return claveCoche(c) === ultimoCocheGuardado; });
+          if (idxGuardado >= 0) idxFinal = idxGuardado;
+        }
+        state.carIdx = idxFinal;
         carsEdited = true;
         migrado = limpio.cambiado || JSON.stringify(migrados) !== JSON.stringify(limpio.cars);
       }
@@ -178,7 +186,10 @@ function loadSavedCars() {
       if (typeof idx === "number" && Number.isInteger(idx) && idx >= 0 && idx < state.cars.length) {
         state.carIdx = idx;
       } else {
-        state.carIdx = indiceTrasBorrar(state.cars, { conSesion: tieneAccesoContador() });
+        var idxGuardadoBase = ultimoCocheGuardado
+          ? state.cars.findIndex(function (c) { return claveCoche(c) === ultimoCocheGuardado; })
+          : -1;
+        state.carIdx = idxGuardadoBase >= 0 ? idxGuardadoBase : indiceTrasBorrar(state.cars, { conSesion: tieneAccesoContador() });
       }
     }
     if (migrado) saveCars(true, { sinPerfil: true });
@@ -193,12 +204,13 @@ function aplicarCochesPerfil(nuevos) {
   // Sin cambios no se toca nada: repintar cierra las fichas y los mapas abiertos.
   if (JSON.stringify(nuevos) === JSON.stringify(state.cars)) return;
   var actual = car();
-  var claveActual = actual ? claveCoche(actual) : "";
   state.cars = nuevos;
-  var idx = claveActual
-    ? state.cars.findIndex(function (c) { return claveCoche(c) === claveActual; })
-    : -1;
-  state.carIdx = idx >= 0 ? idx : indiceTrasBorrar(state.cars, { conSesion: tieneAccesoContador() });
+  state.carIdx = elegirIndiceTrasPerfil({
+    nuevos: state.cars,
+    actual: actual,
+    ultimoGuardado: ultimoCocheGuardado,
+    fallbackIdx: indiceTrasBorrar(state.cars, { conSesion: tieneAccesoContador() }),
+  });
   saveCars(true, { sinPerfil: true });
   var editorAbierto = Boolean($("car-edit") && !$("car-edit").hidden);
   renderCars();
@@ -238,11 +250,20 @@ function programarSincronizacionPerfil() {
 }
 
 function saveCars(edited, opts) {
-  if (edited === true) carsEdited = true;
+  if (edited === true) {
+    carsEdited = true;
+    if (!(opts && opts.sinPerfil)) {
+      var cActual = car();
+      if (cActual && !esCocheGenerico(cActual)) {
+        ultimoCocheGuardado = claveCoche(cActual);
+      }
+    }
+  }
   try {
     var payload = carsEdited
       ? { carIdx: state.carIdx, cars: state.cars }
       : { carIdx: state.carIdx };
+    if (ultimoCocheGuardado) payload.ultimoGuardado = ultimoCocheGuardado;
     safeStorage("localStorage", "set", CARS_KEY, JSON.stringify(payload));
   } catch (e) {}
   if (edited === true && !(opts && opts.sinPerfil)) {

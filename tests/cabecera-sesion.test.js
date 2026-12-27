@@ -69,26 +69,62 @@ test("estadoBotonSesion y actualizarBotonSesion configuran texto y aria-label ac
   });
 });
 
-test("manejarClickBotonSesion cierra sesión con sesión iniciada y abre login sin sesión", () => {
+test("manejarClickBotonSesion pide confirmación antes de cerrar sesión; cancelar no hace nada y sin sesión abre login", () => {
   let logins = 0;
   let logouts = 0;
+  let confirmaciones = 0;
   const onLogin = () => { logins++; };
   const onLogout = () => { logouts++; };
 
-  assert.equal(manejarClickBotonSesion({ conSesion: true, onLogin, onLogout }), "logout");
+  // Con sesión y cancelar: no cierra sesión ni abre login
+  assert.equal(
+    manejarClickBotonSesion({
+      conSesion: true,
+      confirmar: () => { confirmaciones++; return false; },
+      onLogin,
+      onLogout,
+    }),
+    "cancel",
+  );
+  assert.equal(confirmaciones, 1);
+  assert.equal(logouts, 0);
+  assert.equal(logins, 0);
+
+  // Con sesión y confirmar: cierra sesión
+  assert.equal(
+    manejarClickBotonSesion({
+      conSesion: true,
+      confirmar: () => { confirmaciones++; return true; },
+      onLogin,
+      onLogout,
+    }),
+    "logout",
+  );
+  assert.equal(confirmaciones, 2);
   assert.equal(logouts, 1);
   assert.equal(logins, 0);
 
-  assert.equal(manejarClickBotonSesion({ conSesion: false, onLogin, onLogout }), "login");
+  // Sin sesión: abre login sin pedir confirmación
+  assert.equal(
+    manejarClickBotonSesion({
+      conSesion: false,
+      confirmar: () => { confirmaciones++; return false; },
+      onLogin,
+      onLogout,
+    }),
+    "login",
+  );
+  assert.equal(confirmaciones, 2);
   assert.equal(logouts, 1);
   assert.equal(logins, 1);
 });
 
-test("i18n traduce Hola <nombre> y Cerrar sesión al inglés", () => {
+test("i18n traduce Hola <nombre>, Cerrar sesión y confirmación al inglés", () => {
   assert.equal(translateText("Hola Aleix"), "Hi Aleix");
   assert.equal(translateText("Hola María José"), "Hi María José");
   assert.equal(translateText("Hola"), "Hi");
   assert.equal(translateText("Cerrar sesión"), "Sign out");
+  assert.equal(translateText("¿Cerrar sesión?"), "Sign out?");
   assert.equal(translateText("Iniciar sesión"), "Sign in");
 });
 
@@ -105,16 +141,23 @@ test("index.html mantiene un <button> accesible #session-btn en la cabecera sin 
   assert.match(header, /id="theme-toggle"/);
 });
 
-test("CSS garantiza área táctil >= 48px y elipsis para nombres largos en #session-btn", () => {
+test("CSS mantiene #session-btn a la misma altura accesible (44px) que el resto de la cabecera y con elipsis", () => {
   const styles = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
   const layout = readFileSync(new URL("../layout.css", import.meta.url), "utf8");
 
   for (const [name, css] of [["styles.css", styles], ["layout.css", layout]]) {
+    const btnMatch = css.match(/\.top-actions\s+\.btn\s*\{([^}]*)\}/);
+    assert.ok(btnMatch, `debe existir regla .top-actions .btn en ${name}`);
+    const btnMinH = Number(btnMatch[1].match(/min-height:\s*(\d+)px/)?.[1] || 0);
+
     const blockMatch = css.match(/\.top-actions\s+#session-btn\s*\{([^}]*)\}/);
     assert.ok(blockMatch, `debe existir regla .top-actions #session-btn en ${name}`);
     const body = blockMatch[1];
-    assert.match(body, /min-height:\s*48px/, `${name}: min-height >= 48px`);
-    assert.match(body, /min-width:\s*48px/, `${name}: min-width >= 48px`);
+    const sesMinH = Number(body.match(/min-height:\s*(\d+)px/)?.[1] || 0);
+    const sesMinW = Number(body.match(/min-width:\s*(\d+)px/)?.[1] || 0);
+    assert.ok(sesMinH >= 44, `${name}: min-height >= 44px`);
+    assert.ok(sesMinW >= 44, `${name}: min-width >= 44px`);
+    assert.ok(sesMinH <= btnMinH, `${name}: #session-btn (${sesMinH}px) no debe ser más alto que .top-actions .btn (${btnMinH}px)`);
     assert.match(body, /max-width:\s*\d+px/, `${name}: max-width para activar elipsis`);
     assert.match(body, /overflow:\s*hidden/, `${name}: overflow hidden`);
     assert.match(body, /text-overflow:\s*ellipsis/, `${name}: text-overflow ellipsis`);
@@ -122,8 +165,11 @@ test("CSS garantiza área táctil >= 48px y elipsis para nombres largos en #sess
   }
 });
 
-test("src/counter.js conecta #session-btn para cerrar sesión con sesión activa y abrir login sin sesión", () => {
+test("src/counter.js conecta #session-btn pidiendo confirmación antes de cerrar sesión y sin ir a Contador", () => {
   const counterJs = readFileSync(new URL("../src/counter.js", import.meta.url), "utf8");
   assert.match(counterJs, /actualizarBotonSesion\s*\(/);
-  assert.match(counterJs, /manejarClickBotonSesion\s*\(\s*\{[\s\S]*onLogin:\s*openLoginModal[\s\S]*onLogout:\s*cerrarSesion/);
+  assert.match(counterJs, /manejarClickBotonSesion\s*\(\s*\{[\s\S]*confirmar\s*:[\s\S]*window\.confirm[\s\S]*onLogin:\s*openLoginModal[\s\S]*onLogout:\s*cerrarSesion/);
+  const openLoginMatch = counterJs.match(/function openLoginModal\s*\(\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(openLoginMatch, "debe existir openLoginModal");
+  assert.doesNotMatch(openLoginMatch[1], /goView\s*\(\s*["']contador["']\s*\)/);
 });

@@ -38,6 +38,7 @@ var I18N_PHRASES = {
     "Not the cheapest or nearest: the one that pays off after the trip. Only fuel used counts.",
   "Iniciar sesión": "Sign in",
   "Cerrar sesión": "Sign out",
+  "¿Cerrar sesión?": "Sign out?",
   "Hola": "Hi",
   "Secciones": "Sections",
   "Cambiar a modo claro": "Switch to light mode",

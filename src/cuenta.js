@@ -194,8 +194,9 @@ export function actualizarBotonSesion(btn, sesion = {}, { translate = null } = {
   return estado;
 }
 
-export function manejarClickBotonSesion({ conSesion = false, onLogin, onLogout } = {}) {
+export function manejarClickBotonSesion({ conSesion = false, confirmar, onLogin, onLogout } = {}) {
   if (conSesion) {
+    if (typeof confirmar === "function" && !confirmar()) return "cancel";
     if (typeof onLogout === "function") onLogout();
     return "logout";
   }
