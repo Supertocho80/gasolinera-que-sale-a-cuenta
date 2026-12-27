@@ -20,8 +20,8 @@ Versión en inglés: [README.md](README.md)
 | Pieza | Fuente |
 |---|---|
 | Precios de carburante | Geoportal del Ministerio, datos oficiales abiertos publicados cada media hora. La página los pide en directo desde el navegador a la API pública de davito.es (CORS abierto, descarga del Ministerio cada 30 minutos), con botón de actualizar al momento; GitHub Actions refresca además la copia de respaldo `precios.json` de este repo cada 6 horas |
-| Distancia por carretera y desvío | Rutas OSRM |
+| Distancia por carretera y desvío | Rutas OSRM (datos OpenStreetMap); al evitar peajes en Ruta usa [Valhalla](https://valhalla.github.io/valhalla/) público (FOSSGIS) sobre OpenStreetMap ([Corregir el mapa](https://www.openstreetmap.org/fixthemap)) |
 | Consumo ciudad vs autovía | Tramos de la ruta clasificados por tipo de vía y velocidad |
-| Cómo llegar | Enlace a Google Maps con origen, parada y destino |
+| Cómo llegar | Enlace a Google Maps con origen, parada y destino (añade `avoid=tolls` en modo sin peajes) y Waze |
 
 Sitio estático compilado con Vite (`npm ci`, `npm run dev`, `npm run build`, `npm run preview`): `index.html`, `styles.css`, `layout.css` y el `precios.json` generado en la raíz, con los módulos de la aplicación en `src/` (Leaflet y la fuente Newsreader van empaquetados en local; `precios.json` se copia a `dist/` al compilar). El backend del contador es un Worker de Cloudflare + D1 gratuito en `backend/`, con login por PIN para Aleix y Samuel.

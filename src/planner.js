@@ -4,14 +4,15 @@ import { currentLang, translateText } from "./i18n.js";
 import { campoNumerico } from "./campo-numerico.js";
 import { loadLeaflet } from "./leaflet-loader.js";
 import { classifyStep, routeMix, routeSteps } from "./osrm.js";
+import { valhallaMedirDesvios, valhallaRouteSteps } from "./valhalla.js";
 import { consumoViaje, firmaPlan, litrosMostrados } from "./plan-viaje.js";
 import { enlacesPlan } from "./enlaces-plan.js";
-import { CLAVE_PLAN_CACHE, borrarPlanCache, guardarPlanCache, leerPlanCache } from "./plan-cache.js";
+import { clavePlanCache, borrarPlanCache, guardarPlanCache, leerPlanCache } from "./plan-cache.js";
 import { calcularPlanRuta, construirRutaDesdeSteps, crearClienteWorkerPlan, planConDesvioReal, textoResumenRuta } from "./planner-engine.js";
 import { sanear, validar } from "./validacion.js";
 
 /* ---------- Planificador de viaje largo + histórico de precios ---------- */
-var planner = { gauge: 50, reserve: 25, strategy: "barato", detour: 3, lastPlan: null, lastSig: null, seq: 0 };
+var planner = { gauge: 50, reserve: 25, strategy: "barato", detour: 3, avoidTolls: false, lastPlan: null, lastSig: null, seq: 0, abortCtl: null };
 var plannerUi = {
   rafId: 0,
   lastStale: null,
@@ -20,7 +21,8 @@ var plannerUi = {
   lastTankMax: null,
   lastReserveText: null,
   lastReserve: null,
-  lastStrategy: null
+  lastStrategy: null,
+  lastAvoidTolls: null
 };
 var rafFn = typeof requestAnimationFrame === "function"
   ? requestAnimationFrame
@@ -29,6 +31,7 @@ var planLitresField = null;
 var planMap = null;
 var planMapLayer = null;
 var planMapBounds = null;
+var planMapAttributionText = "";
 var planMapResizeObserver = null;
 var planMapResizeRaf = 0;
 var planWorkerClient = crearClienteWorkerPlan({
@@ -70,6 +73,7 @@ function currentPlanSignature() {
     max: $("plan-max") ? $("plan-max").value : "",
     min: $("plan-min") ? $("plan-min").value : "",
     only24: $("plan-24h") ? $("plan-24h").checked : false,
+    avoidTolls: Boolean(planner.avoidTolls),
     discounts: activeDiscounts,
     stationsLen: state.stations ? state.stations.length : 0,
     stationsFirst: s0 ? (s0.diesel || s0.gasolina || null) : null,
@@ -201,15 +205,63 @@ function syncPlanner() {
       b.setAttribute("aria-pressed", String(b.getAttribute("data-strategy") === planner.strategy));
     });
   }
+  var avoidTolls = Boolean(planner.avoidTolls);
+  if (plannerUi.lastAvoidTolls !== avoidTolls) {
+    plannerUi.lastAvoidTolls = avoidTolls;
+    var modeTolls = avoidTolls ? "avoid" : "allow";
+    Array.prototype.forEach.call(document.querySelectorAll("[data-tolls]"), function (b) {
+      b.setAttribute("aria-pressed", String(b.getAttribute("data-tolls") === modeTolls));
+    });
+  }
 }
 
-function fetchRouteGeometry(o, d, c) {
+function fetchRouteGeometry(o, d, c, avoidTolls, signal) {
   var carData = c || car();
-  return routeSteps([o, d]).then(function (steps) {
+  var reqOpts = signal ? { signal: signal } : undefined;
+  var req = avoidTolls ? valhallaRouteSteps([o, d], reqOpts) : routeSteps([o, d], reqOpts);
+  return req.then(function (steps) {
     var route = construirRutaDesdeSteps(steps, carData, classifyStep);
     if (!isFinite(route.consumoAplicado)) route.consumoAplicado = consumoViaje(carData);
     return route;
   });
+}
+
+function valhallaErrorText(err) {
+  var code = err && err.code;
+  if (code === "VALHALLA_NO_ROUTE") {
+    return t(
+      "No hay ruta sin peajes entre este origen y destino. Prueba con «Con peajes» o cambia el origen o el destino.",
+      "There is no toll-free route between this origin and destination. Try “With tolls” or change your origin or destination."
+    );
+  }
+  if (code === "VALHALLA_HAS_TOLL") {
+    return t(
+      "No se ha encontrado una ruta sin peajes: el recorrido devuelto incluye peajes. Prueba con «Con peajes» o cambia el destino.",
+      "No toll-free route was found: the returned route includes tolls. Try “With tolls” or change your destination."
+    );
+  }
+  if (code === "VALHALLA_RATE_LIMIT") {
+    return t(
+      "El servicio de rutas sin peajes (Valhalla) está saturado ahora mismo. Espera unos segundos e inténtalo otra vez.",
+      "The toll-free routing service (Valhalla) is busy right now. Wait a few seconds and try again."
+    );
+  }
+  if (code === "VALHALLA_TIMEOUT") {
+    return t(
+      "El servicio de rutas sin peajes (Valhalla) tardó demasiado en responder. Inténtalo otra vez en unos segundos.",
+      "The toll-free routing service (Valhalla) took too long to respond. Try again in a few seconds."
+    );
+  }
+  if (code === "VALHALLA_MATRIX_LIMIT" || code === "VALHALLA_BAD_REQUEST" || (err && err.status >= 400 && err.status < 500)) {
+    return t(
+      "No se ha podido calcular la ruta sin peajes: Valhalla ha rechazado la consulta por límites del servicio. No se usa OSRM para no mezclar peajes; prueba a acortar el trayecto o cambia el origen o el destino.",
+      "Couldn't work out the toll-free route: Valhalla rejected the request due to service limits. OSRM is not used so tolls aren't mixed; try shortening the trip or changing your origin or destination."
+    );
+  }
+  return t(
+    "No se ha podido calcular la ruta sin peajes (Valhalla no responde). No se usa OSRM para no mezclar peajes; inténtalo otra vez en unos segundos.",
+    "Couldn't work out the toll-free route (Valhalla is unavailable). OSRM is not used so tolls aren't mixed; try again in a few seconds."
+  );
 }
 
 function whyText(st) {
@@ -396,6 +448,23 @@ function observePlanMapResize(box) {
   }
 }
 
+function planMapAttribution(avoidTolls) {
+  var base = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
+  if (!avoidTolls) return base;
+  return base +
+    ' · <a href="https://valhalla.github.io/valhalla/" target="_blank" rel="noopener">Valhalla</a> (FOSSGIS) · ' +
+    '<a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">' + esc(t("Corregir el mapa", "Fix the map")) + "</a>";
+}
+
+function updatePlanMapAttribution(avoidTolls) {
+  if (!planMap || !planMap.attributionControl) return;
+  var next = planMapAttribution(Boolean(avoidTolls));
+  if (next === planMapAttributionText) return;
+  if (planMapAttributionText) planMap.attributionControl.removeAttribution(planMapAttributionText);
+  planMap.attributionControl.addAttribution(next);
+  planMapAttributionText = next;
+}
+
 function renderPlanMap(plan, route, ctx) {
   var wrap = $("plan-map-wrap");
   var box = $("plan-map");
@@ -415,11 +484,12 @@ function renderPlanMap(plan, route, ctx) {
       planMap = L.map(box, { scrollWheelZoom: false, zoomSnap: 0.25, zoomDelta: 0.5 }).setView([ctx.origin.lat, ctx.origin.lon], 7);
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 19,
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'
+        attribution: ""
       }).addTo(planMap);
       planMapLayer = L.layerGroup().addTo(planMap);
       observePlanMapResize(box);
     }
+    updatePlanMapAttribution(Boolean(ctx && ctx.avoidTolls));
     planMapLayer.clearLayers();
     var latlngs = route.points.map(function (p) { return [p.lat, p.lon]; });
     var routeLine = L.polyline(latlngs, { color: "#1d4ed8", weight: 4, opacity: 0.8 }).addTo(planMapLayer);
@@ -468,6 +538,10 @@ function showPlanError(cls, msg, errCode) {
 function runPlanner() {
   var out = $("plan-out");
   var seq = ++planner.seq;
+  if (planner.abortCtl) {
+    try { planner.abortCtl.abort(); } catch (e) {}
+    planner.abortCtl = null;
+  }
   if (!state.destination) {
     showPlanError(
       "empty",
@@ -556,6 +630,7 @@ function runPlanner() {
   var o = Object.assign({}, state.origin);
   var d = Object.assign({}, state.destination);
   var only24 = $("plan-24h").checked;
+  var avoidTolls = Boolean(planner.avoidTolls);
   var maxDetour = planner.detour;
   var startL = c.tank * planner.gauge / 100;
   var reserveL = c.tank * planner.reserve / 100;
@@ -566,10 +641,26 @@ function runPlanner() {
   out.classList.remove("stale");
   plannerUi.lastStale = false;
   out.innerHTML = '<div class="loading"><span class="spin"></span>' +
-    esc(t("Calculando la ruta y las paradas…", "Working out the route and stops…")) + "</div>";
+    esc(avoidTolls
+      ? t("Calculando la ruta sin peajes y las paradas…", "Working out the toll-free route and stops…")
+      : t("Calculando la ruta y las paradas…", "Working out the route and stops…")) + "</div>";
 
-  fetchRouteGeometry(o, d, c).then(function (route) {
+  var abortCtl = typeof AbortController === "function" ? new AbortController() : null;
+  planner.abortCtl = abortCtl;
+  var signal = abortCtl ? abortCtl.signal : null;
+
+  fetchRouteGeometry(o, d, c, avoidTolls, signal).then(function (route) {
     if (seq !== planner.seq) return;
+    var medir = avoidTolls
+      ? null
+      : function (puntos) { return routeMix(puntos, { timeoutMs: 6000, signal: signal }).then(function (mix) { return mix.km; }); };
+    var medirOpts = avoidTolls
+      ? {
+          estricto: true,
+          precargarRespaldo: 4,
+          medirLote: function (triples) { return valhallaMedirDesvios(triples, { signal: signal }); }
+        }
+      : undefined;
     return planConDesvioReal({
       stations: stations,
       stationsKey: stationsKey,
@@ -587,35 +678,49 @@ function runPlanner() {
       maxBuyEur: maxBuyEur
     }, function (args) {
       return planWorkerClient.planificarAsync(seq, args);
-    }, function (puntos) {
-      return routeMix(puntos, { timeoutMs: 6000 }).then(function (mix) { return mix.km; });
-    }, function () {
+    }, medir, function () {
       return seq === planner.seq;
-    }).then(function (plan) {
+    }, medirOpts).then(function (plan) {
       if (seq !== planner.seq) return;
-      var ctx = {
-        origin: o,
-        destination: d,
-        tank: c.tank,
-        fuel: c.fuel,
-        startL: startL,
-        reserveL: reserveL,
-        minBuyL: minBuyL,
-        maxBuyL: maxBuyL,
-        maxBuyEur: maxBuyEur,
-        maxDetour: maxDetour,
-        only24: only24
-      };
-      planner.lastPlan = { plan: plan, route: route, ctx: ctx };
-      planner.lastSig = sig;
-      try {
-        guardarPlanCache(window.sessionStorage, { plan: plan, route: route, ctx: ctx, sig: sig });
-      } catch (e) {}
-      renderPlan(plan, route, ctx);
-      checkStale();
+      var verificarFinal = (avoidTolls && plan && plan.ok && plan.stops && plan.stops.length > 0)
+        ? valhallaRouteSteps([o].concat(plan.stops.map(function (st) { return st.cand.s; }), [d]), { signal: signal }).then(function (finalSteps) {
+            var finalRoute = construirRutaDesdeSteps(finalSteps, c, classifyStep);
+            return Object.assign({}, route, { points: finalRoute.points });
+          })
+        : Promise.resolve(route);
+      return verificarFinal.then(function (routeFinal) {
+        if (seq !== planner.seq) return;
+        if (planner.abortCtl === abortCtl) planner.abortCtl = null;
+        var ctx = {
+          origin: o,
+          destination: d,
+          tank: c.tank,
+          fuel: c.fuel,
+          startL: startL,
+          reserveL: reserveL,
+          minBuyL: minBuyL,
+          maxBuyL: maxBuyL,
+          maxBuyEur: maxBuyEur,
+          maxDetour: maxDetour,
+          only24: only24,
+          avoidTolls: avoidTolls
+        };
+        planner.lastPlan = { plan: plan, route: routeFinal, ctx: ctx };
+        planner.lastSig = sig;
+        try {
+          guardarPlanCache(window.sessionStorage, { plan: plan, route: routeFinal, ctx: ctx, sig: sig });
+        } catch (e) {}
+        renderPlan(plan, routeFinal, ctx);
+        checkStale();
+      });
     });
-  }).catch(function () {
+  }).catch(function (err) {
+    if (planner.abortCtl === abortCtl) planner.abortCtl = null;
     if (seq !== planner.seq) return;
+    if (avoidTolls) {
+      showPlanError("warn", valhallaErrorText(err));
+      return;
+    }
     showPlanError(
       "empty",
       t(
@@ -727,15 +832,24 @@ function renderPlan(plan, route, ctx) {
     );
   }
 
+  var avoidTolls = Boolean(ctx.avoidTolls);
+  var tollTag = avoidTolls ? t(" (sin peajes)", " (toll-free)") : "";
+  var navHint = avoidTolls
+    ? t(
+        "Google Maps lleva todas las paradas (hasta 9 por enlace) y evita peajes. Waze solo admite un destino y no permite activar «evitar peajes» desde el enlace: actívalo en los ajustes de Waze y abre cada parada cuando llegues a la anterior.",
+        "Google Maps carries every stop (up to 9 per link) and avoids tolls. Waze only takes one destination and does not support avoiding tolls from the link: enable it in Waze settings and open each stop once you reach the previous one."
+      )
+    : t(
+        "Google Maps lleva todas las paradas (hasta 9 por enlace). Waze solo admite un destino: abre cada parada cuando llegues a la anterior.",
+        "Google Maps carries every stop (up to 9 per link). Waze only takes one destination: open each stop once you reach the previous one."
+      );
+
   $("plan-out").innerHTML =
-    '<p class="hint">' + headerRoute + summaryTail + "</p>" + notasLugar + rows +
-    '<div class="nav-options plan-nav">' + enlacesPlan(plan.stops, o, d, t).map(function (e) {
+    '<p class="hint">' + headerRoute + esc(tollTag) + summaryTail + "</p>" + notasLugar + rows +
+    '<div class="nav-options plan-nav">' + enlacesPlan(plan.stops, o, d, t, { avoidTolls: avoidTolls }).map(function (e) {
       return '<a class="nav-opt" href="' + e.url + '" target="_blank" rel="noopener">' + esc(e.texto) + "</a>";
     }).join("") + "</div>" +
-    '<p class="hint">' + esc(t(
-      "Google Maps lleva todas las paradas (hasta 9 por enlace). Waze solo admite un destino: abre cada parada cuando llegues a la anterior.",
-      "Google Maps carries every stop (up to 9 per link). Waze only takes one destination: open each stop once you reach the previous one."
-    )) + "</p>";
+    '<p class="hint">' + esc(navHint) + "</p>";
   renderPlanMap(plan, route, ctx);
 }
 
@@ -820,6 +934,8 @@ export function initPlanner() {
   try {
     var savedDetour = localStorage.getItem("planDetourKm");
     if (savedDetour !== null) planner.detour = sanear("desvio", savedDetour, 3);
+    var savedTolls = localStorage.getItem("planAvoidTolls");
+    if (savedTolls !== null) planner.avoidTolls = savedTolls === "1" || savedTolls === "true";
   } catch (e) {}
   $("plan-detour").value = planner.detour;
   campoNumerico($("plan-detour"), {
@@ -866,6 +982,30 @@ export function initPlanner() {
       checkStale();
     });
   });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-tolls]"), function (b) {
+    b.addEventListener("click", function () {
+      var nextAvoid = b.getAttribute("data-tolls") === "avoid";
+      if (nextAvoid !== Boolean(planner.avoidTolls)) {
+        planner.avoidTolls = nextAvoid;
+        var enVuelo = Boolean(planner.abortCtl);
+        planner.seq++;
+        if (planner.abortCtl) {
+          try { planner.abortCtl.abort(); } catch (err) {}
+          planner.abortCtl = null;
+        }
+        try { localStorage.setItem("planAvoidTolls", planner.avoidTolls ? "1" : "0"); } catch (err) {}
+        if (enVuelo) {
+          if (planner.lastPlan) {
+            renderPlan(planner.lastPlan.plan, planner.lastPlan.route, planner.lastPlan.ctx);
+          } else if ($("plan-out")) {
+            $("plan-out").innerHTML = "";
+          }
+        }
+      }
+      syncPlanner();
+      checkStale();
+    });
+  });
   var panel = $("planner-panel");
   if (panel) {
     panel.addEventListener("input", function (e) {
@@ -874,7 +1014,7 @@ export function initPlanner() {
     });
     panel.addEventListener("change", checkStale);
     panel.addEventListener("click", function (e) {
-      if (e.target && e.target.closest && e.target.closest("#plan-run, [data-reserve], [data-strategy]")) return;
+      if (e.target && e.target.closest && e.target.closest("#plan-run, [data-reserve], [data-strategy], [data-tolls]")) return;
       checkStale();
     });
   }
@@ -890,11 +1030,12 @@ export function initPlanner() {
 export function restaurarPlanGuardado() {
   try {
     if (!$("plan-out") || !state || !state.destination) return false;
-    var cached = leerPlanCache(window.sessionStorage);
+    var avoidTolls = Boolean(planner.avoidTolls);
+    var cached = leerPlanCache(window.sessionStorage, { avoidTolls: avoidTolls });
     if (!cached || !cached.plan || !cached.route || !cached.ctx) {
       try {
-        if (window.sessionStorage && window.sessionStorage.getItem(CLAVE_PLAN_CACHE) !== null) {
-          borrarPlanCache(window.sessionStorage);
+        if (window.sessionStorage && window.sessionStorage.getItem(clavePlanCache(avoidTolls)) !== null) {
+          borrarPlanCache(window.sessionStorage, { avoidTolls: avoidTolls });
         }
       } catch (err) {}
       return false;

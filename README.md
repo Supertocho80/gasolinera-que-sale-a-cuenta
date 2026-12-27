@@ -20,8 +20,8 @@ Spanish version: [README.es.md](README.es.md)
 | Piece | Source |
 |---|---|
 | Fuel prices | Ministry Geoportal, official open data published every 30 minutes. The page fetches them live in the browser from the public davito.es API (open CORS, downloads from the Ministry every 30 minutes), with an "update now" button; a GitHub Actions job also refreshes the `precios.json` fallback copy in this repo every 6 hours |
-| Road distance and detour | OSRM routing |
+| Road distance and detour | OSRM routing (OpenStreetMap data); toll-free routes in Route mode use public [Valhalla](https://valhalla.github.io/valhalla/) (FOSSGIS) over OpenStreetMap ([Fix the map](https://www.openstreetmap.org/fixthemap)) |
 | City vs motorway consumption | Route segments classified by road type and speed |
-| Directions | Google Maps link with origin, station waypoint and destination |
+| Directions | Google Maps link with origin, station waypoint and destination (adds `avoid=tolls` in toll-free mode) and Waze |
 
 Static site built with Vite (`npm ci`, `npm run dev`, `npm run build`, `npm run preview`): `index.html`, `styles.css`, `layout.css` and the generated `precios.json` at the root, with application modules in `src/` (Leaflet and the Newsreader font are bundled locally; `precios.json` is copied into `dist/` on build). The counter backend is a free Cloudflare Worker + D1 in `backend/`, with PIN login for Aleix and Samuel.

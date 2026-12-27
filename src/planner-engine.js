@@ -312,20 +312,160 @@ export function ventanaDesvio(route, km) {
    a planificar con los desvíos reales. medir(puntos) devuelve los km o falla; sin
    medida, la parada conserva su estimación. */
 var RONDAS_DESVIO = 12;
-export function planConDesvioReal(args, planificarFn, medir, vigente) {
-  var reales = {}, intentadas = {};
+var PRECARGA_MATRIZ_KM = 90;
+var PRECARGA_MAX_ROUTE = 3;
+
+function puntosEnRadio(ptsA, ptsB, maxKm) {
+  for (var i = 0; i < ptsA.length; i++) {
+    for (var j = 0; j < ptsB.length; j++) {
+      var d = haversineKm(ptsA[i].lat, ptsA[i].lon, ptsB[j].lat, ptsB[j].lon);
+      if (!isFinite(d) || d > maxKm) return false;
+    }
+  }
+  return true;
+}
+
+function seleccionarRespaldos(args, baseItems, excluidas, maxExtra) {
+  if (!(maxExtra > 0) || !args || !Array.isArray(args.stations) || !args.route || !args.car || !args.origin) {
+    return [];
+  }
+  var basePts = [];
+  for (var b = 0; b < baseItems.length; b++) {
+    basePts.push(baseItems[b].triple[0], baseItems[b].triple[1], baseItems[b].triple[2]);
+  }
+  var cabeEnMatriz = puntosEnRadio(basePts, basePts, PRECARGA_MATRIZ_KM);
+  var limite = cabeEnMatriz ? maxExtra : Math.max(0, PRECARGA_MAX_ROUTE - baseItems.length);
+  if (limite <= 0) return [];
+
+  prepararIndiceRuta(args.route);
+  var maxDetour = args.maxDetour;
+  var maxDist = maxDetour / 2;
+  var only24 = !!args.only24;
+  var fuel = args.car.fuel;
+  var discounts = args.discounts || [];
+  var cache = crearCacheDescuento();
+  var o = args.origin;
+  var candList = [];
+
+  for (var i = 0; i < args.stations.length; i++) {
+    var s = args.stations[i];
+    var clave = claveEstacion(s);
+    if (excluidas[clave]) continue;
+    var eff = effPriceForStation(s, fuel, discounts, cache);
+    if (!eff) continue;
+    if (only24 && !is24hStation(s)) continue;
+    if (Math.abs(s.lat - o.lat) > 12 || Math.abs(s.lon - o.lon) > 12) continue;
+    var p = projectOnRoute(args.route, s.lat, s.lon, maxDist);
+    if (!p || 2 * p.dist > maxDetour) continue;
+    candList.push({ s: s, clave: clave, eff: eff, km: p.km, dist: p.dist });
+  }
+  if (!candList.length) return [];
+
+  candList.sort(function (a, b) {
+    if (a.eff !== b.eff) return a.eff - b.eff;
+    return a.dist - b.dist;
+  });
+
+  var extras = [];
+  var batchPts = basePts.slice();
+  for (var k = 0; k < candList.length && extras.length < limite; k++) {
+    var c = candList[k];
+    var v = ventanaDesvio(args.route, c.km);
+    var triple = [v.antes, c.s, v.despues];
+    if (cabeEnMatriz && !puntosEnRadio(batchPts, triple, PRECARGA_MATRIZ_KM)) continue;
+    if (cabeEnMatriz && !puntosEnRadio(triple, triple, PRECARGA_MATRIZ_KM)) continue;
+    extras.push({ clave: c.clave, v: v, triple: triple });
+    if (cabeEnMatriz) batchPts.push(triple[0], triple[1], triple[2]);
+  }
+  return extras;
+}
+
+export function planConDesvioReal(args, planificarFn, medir, vigente, opts) {
+  opts = opts || {};
+  var estricto = !!opts.estricto;
+  var medirLote = typeof opts.medirLote === "function" ? opts.medirLote : null;
+  var precargarRespaldo = typeof opts.precargarRespaldo === "number" && opts.precargarRespaldo > 0
+    ? Math.floor(opts.precargarRespaldo)
+    : 0;
+  var reales = {}, intentadas = {}, cacheLote = Object.create(null);
+
+  function aplicarMedida(item, km) {
+    if (typeof km === "number" && isFinite(km)) {
+      reales[item.clave] = Math.max(0, km - item.v.km);
+      return true;
+    }
+    if (km === null && estricto) {
+      reales[item.clave] = null;
+      return true;
+    }
+    return false;
+  }
+
   function ronda(n) {
     return planificarFn(Object.assign({}, args, { desviosReales: reales })).then(function (plan) {
       if (n >= RONDAS_DESVIO || !plan || !plan.ok || !vigente()) return plan;
       var nuevas = plan.stops.filter(function (st) { return !intentadas[claveEstacion(st.cand.s)]; });
       if (!nuevas.length) return plan;
+      if (medirLote) {
+        var alguno = false;
+        var pendientes = [];
+        for (var p = 0; p < nuevas.length; p++) {
+          var st = nuevas[p];
+          var clave = claveEstacion(st.cand.s);
+          var v = ventanaDesvio(args.route, st.cand.km);
+          intentadas[clave] = true;
+          var item = { clave: clave, v: v, triple: [v.antes, st.cand.s, v.despues] };
+          if (Object.prototype.hasOwnProperty.call(cacheLote, clave)) {
+            if (aplicarMedida(item, cacheLote[clave])) alguno = true;
+          } else {
+            pendientes.push(item);
+          }
+        }
+        if (!pendientes.length) {
+          return alguno && vigente() ? ronda(n + 1) : plan;
+        }
+        var excluidas = Object.create(null);
+        for (var k in intentadas) excluidas[k] = true;
+        for (var cKey in cacheLote) excluidas[cKey] = true;
+        var extras = precargarRespaldo > 0
+          ? seleccionarRespaldos(args, pendientes, excluidas, precargarRespaldo)
+          : [];
+        var lote = pendientes.concat(extras);
+        return Promise.resolve(medirLote(lote.map(function (it) { return it.triple; }))).then(function (kms) {
+          if (!vigente()) return plan;
+          for (var i = 0; i < lote.length; i++) {
+            var km = Array.isArray(kms) ? kms[i] : undefined;
+            if (km === null || (typeof km === "number" && isFinite(km))) {
+              cacheLote[lote[i].clave] = km;
+            }
+            if (i < pendientes.length && aplicarMedida(pendientes[i], km)) {
+              alguno = true;
+            }
+          }
+          return alguno && vigente() ? ronda(n + 1) : plan;
+        }, function (err) {
+          if (estricto) throw err;
+          return plan;
+        });
+      }
       return Promise.all(nuevas.map(function (st) {
         var clave = claveEstacion(st.cand.s), v = ventanaDesvio(args.route, st.cand.km);
         intentadas[clave] = true;
         return medir([v.antes, st.cand.s, v.despues]).then(function (km) {
+          if (km === null) {
+            if (estricto) {
+              reales[clave] = null;
+              return true;
+            }
+            return false;
+          }
+          if (typeof km !== "number" || !isFinite(km)) return false;
           reales[clave] = Math.max(0, km - v.km);
           return true;
-        }).catch(function () { return false; });
+        }).catch(function (err) {
+          if (estricto) throw err;
+          return false;
+        });
       })).then(function (ok) {
         return ok.some(Boolean) && vigente() ? ronda(n + 1) : plan;
       });
@@ -358,6 +498,7 @@ export function calcularPlanRuta(args, discountCache) {
     var p = projectOnRoute(route, s.lat, s.lon, maxDist);
     if (!p || 2 * p.dist > maxDetour) continue;
     var real = desvios[claveEstacion(s)];
+    if (real === null || real === Infinity) continue;
     var medido = typeof real === "number" && isFinite(real);
     if (medido && real > maxDetour) continue;
     var detourKm = medido ? real : 2 * p.dist;

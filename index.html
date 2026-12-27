@@ -272,6 +272,11 @@
       <button type="button" data-strategy="barato" aria-pressed="true">Lo más barato</button>
       <button type="button" data-strategy="paradas" aria-pressed="false">Menos paradas</button>
     </div>
+    <p class="hint">Peajes</p>
+    <div class="seg" role="group" aria-label="Peajes">
+      <button type="button" data-tolls="allow" aria-pressed="true">Con peajes</button>
+      <button type="button" data-tolls="avoid" aria-pressed="false">Evitar peajes</button>
+    </div>
     <label class="check"><input type="checkbox" id="plan-24h"> Solo gasolineras 24 h</label>
     <div class="counter-actions"><button type="button" class="go" id="plan-run">Calcular paradas</button></div>
     </div>
@@ -476,7 +481,7 @@
 
   <footer>
     <p><b>Cómo se calcula:</b> para cada gasolinera se mide la ruta por carretera desde tu origen exacto (ida y vuelta, o solo el desvío si pones destino). Cada tramo gasta según sea ciudad o autovía, con los consumos de tu coche, y se suma medio litro de margen. En Ruta se aplica el consumo urbano en los tramos de ciudad de la ruta y el de autovía en el resto y en el desvío a la gasolinera, más 0,5 l/100 km de margen. En modo euros gana quien más litros netos te deja (si llenas el depósito, lo que no gastas cuenta como ahorro); en modo litros, quien menos te cuesta en total.</p>
-    <p>Precios oficiales del Ministerio para la Transición Ecológica (Geoportal de Gasolineras), que se publican cada media hora. Al abrir la página se piden en directo a la API pública de <a href="https://davito.es/api/gasolineras/docs">davito.es</a>, que los descarga del Ministerio cada 30 minutos; si esa API no responde, se usa la copia de respaldo guardada en el repositorio. Búsqueda de lugares: <a href="https://photon.komoot.io" target="_blank" rel="noopener">Photon</a> y, si no responde, Nominatim (datos OpenStreetMap). Rutas por carretera: OSRM / OpenStreetMap. Para calcular, se envían tu origen y destino al servicio de rutas y tu zona aproximada al buscador; el mapa pide a OpenStreetMap la zona que ves. Los coches y descuentos que edites se guardan en este navegador; si inicias sesión, tus coches se guardan también en tu cuenta (Cloudflare).</p>
+    <p>Precios oficiales del Ministerio para la Transición Ecológica (Geoportal de Gasolineras), que se publican cada media hora. Al abrir la página se piden en directo a la API pública de <a href="https://davito.es/api/gasolineras/docs">davito.es</a>, que los descarga del Ministerio cada 30 minutos; si esa API no responde, se usa la copia de respaldo guardada en el repositorio. Búsqueda de lugares: <a href="https://photon.komoot.io" target="_blank" rel="noopener">Photon</a> y, si no responde, Nominatim (datos OpenStreetMap). Rutas por carretera: OSRM y, al evitar peajes en Ruta, <a href="https://valhalla.github.io/valhalla/" target="_blank" rel="noopener">Valhalla</a> (servidor público FOSSGIS) sobre datos de OpenStreetMap (<a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">Corregir el mapa</a>). Para calcular, se envían tu origen y destino al servicio de rutas (OSRM o Valhalla/FOSSGIS si evitas peajes) y tu zona aproximada al buscador; el mapa pide a OpenStreetMap la zona que ves. Los coches y descuentos que edites se guardan en este navegador; si inicias sesión, tus coches se guardan también en tu cuenta (Cloudflare).</p>
   </footer>
 </main>
 

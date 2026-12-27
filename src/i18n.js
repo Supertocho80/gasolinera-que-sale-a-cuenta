@@ -347,6 +347,16 @@ var I18N_PHRASES = {
     "Official prices from Spain's Ministry for Ecological Transition (Geoportal de Gasolineras), published every half hour. When the page opens they are fetched live from the public API at",
   ", que los descarga del Ministerio cada 30 minutos; si esa API no responde, se usa la copia de respaldo guardada en el repositorio. Búsqueda de lugares:":
     ", which downloads them from the Ministry every 30 minutes; if that API doesn't respond, the backup copy stored in the repository is used. Place search:",
+  "y, si no responde, Nominatim (datos OpenStreetMap). Rutas por carretera: OSRM y, al evitar peajes en Ruta,":
+    "and, if it doesn't respond, Nominatim (OpenStreetMap data). Road routes: OSRM and, when avoiding tolls in Route mode,",
+  "(servidor público FOSSGIS) sobre datos de OpenStreetMap (":
+    "(FOSSGIS public server) using OpenStreetMap data (",
+  "Corregir el mapa": "Fix the map",
+  "). Para calcular, se envían tu origen y destino al servicio de rutas (OSRM o Valhalla/FOSSGIS si evitas peajes) y tu zona aproximada al buscador; el mapa pide a OpenStreetMap la zona que ves. Los coches y descuentos que edites se guardan en este navegador; si inicias sesión, tus coches se guardan también en tu cuenta (Cloudflare).":
+    "). To work things out, your origin and destination are sent to the routing service (OSRM or Valhalla/FOSSGIS when avoiding tolls) and your approximate area to the place search; the map asks OpenStreetMap for the area you view. Cars and discounts you edit are saved in this browser; if you sign in, your cars are also saved to your account (Cloudflare).",
+  "Peajes": "Tolls",
+  "Con peajes": "With tolls",
+  "Evitar peajes": "Avoid tolls",
   "y, si no responde, Nominatim (datos OpenStreetMap). Rutas por carretera: OSRM / OpenStreetMap. Para calcular, se envían tu origen y destino al servicio de rutas y tu zona aproximada al buscador; el mapa pide a OpenStreetMap la zona que ves. Los coches y descuentos que edites se guardan en este navegador; si inicias sesión, tus coches se guardan también en tu cuenta (Cloudflare).":
     "and, if it doesn't respond, Nominatim (OpenStreetMap data). Road routes: OSRM / OpenStreetMap. To work things out, your origin and destination are sent to the routing service and your approximate area to the place search; the map asks OpenStreetMap for the area you view. Cars and discounts you edit are saved in this browser; if you sign in, your cars are also saved to your account (Cloudflare).",
   ", que los descarga del Ministerio cada 30 minutos; si esa API no responde, se usa la copia de respaldo guardada en el repositorio. Rutas por carretera: OSRM / OpenStreetMap. Para calcular, se envían tu origen y destino al servicio de rutas y tu zona aproximada al buscador; el mapa pide a OpenStreetMap la zona que ves. Los coches y descuentos que edites se guardan en este navegador; si inicias sesión, tus coches se guardan también en tu cuenta (Cloudflare).":

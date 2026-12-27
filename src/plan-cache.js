@@ -1,5 +1,10 @@
 // Subir la versión si cambia el cálculo: los planes guardados antes no deben reaparecer.
 export const CLAVE_PLAN_CACHE = "gasolinera_plan_resultado_v3";
+export const CLAVE_PLAN_CACHE_SIN_PEAJES = "gasolinera_plan_resultado_v3_notolls";
+
+export function clavePlanCache(avoidTolls) {
+  return avoidTolls ? CLAVE_PLAN_CACHE_SIN_PEAJES : CLAVE_PLAN_CACHE;
+}
 
 function round5(n) {
   return Math.round(n * 1e5) / 1e5;
@@ -64,11 +69,12 @@ export function guardarPlanCache(storage, data) {
   if (!data || !data.plan || typeof data.plan.ok !== "boolean" || !data.route || !data.ctx) {
     return false;
   }
+  const key = clavePlanCache(Boolean(data.ctx.avoidTolls));
   const niveles = [6000, 400, 0];
   for (let i = 0; i < niveles.length; i++) {
     try {
       const raw = serializarPayload(data, niveles[i]);
-      storage.setItem(CLAVE_PLAN_CACHE, raw);
+      storage.setItem(key, raw);
       return true;
     } catch {
       // Si excede cuota con la polilínea completa, reintenta con menos puntos
@@ -94,10 +100,11 @@ function esParadaValida(st) {
   return true;
 }
 
-export function leerPlanCache(storage) {
+export function leerPlanCache(storage, opts) {
   try {
     if (!storage || typeof storage.getItem !== "function") return null;
-    const raw = storage.getItem(CLAVE_PLAN_CACHE);
+    const avoidTolls = Boolean(opts && opts.avoidTolls);
+    const raw = storage.getItem(clavePlanCache(avoidTolls));
     if (typeof raw !== "string" || !raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
@@ -140,10 +147,15 @@ export function leerPlanCache(storage) {
   }
 }
 
-export function borrarPlanCache(storage) {
+export function borrarPlanCache(storage, opts) {
   try {
     if (!storage || typeof storage.removeItem !== "function") return false;
-    storage.removeItem(CLAVE_PLAN_CACHE);
+    if (opts && typeof opts.avoidTolls === "boolean") {
+      storage.removeItem(clavePlanCache(opts.avoidTolls));
+    } else {
+      storage.removeItem(CLAVE_PLAN_CACHE);
+      storage.removeItem(CLAVE_PLAN_CACHE_SIN_PEAJES);
+    }
     return true;
   } catch {
     return false;

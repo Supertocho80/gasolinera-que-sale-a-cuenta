@@ -27,18 +27,19 @@ export function claveGasolinera(station) {
  * Sin destino: ruta SOLO DE IDA (origen -> gasolinera, sin vuelta).
  * Con destino: ruta origen -> destino con parada en la gasolinera.
  */
-export function urlGoogleMaps(origin, station, dest) {
+export function urlGoogleMaps(origin, station, dest, opts) {
   if (!origin || !station) return "";
   var oLat = origin.lat, oLon = origin.lon;
   var sLat = station.lat, sLon = station.lon;
   if (!coordValida(oLat) || !coordValida(oLon) || !coordValida(sLat) || !coordValida(sLon)) return "";
+  var avoidParam = (opts && opts.avoidTolls) ? "&avoid=tolls" : "";
   if (dest && coordValida(dest.lat) && coordValida(dest.lon)) {
     return "https://www.google.com/maps/dir/?api=1&origin=" + oLat + "," + oLon +
       "&destination=" + dest.lat + "," + dest.lon +
-      "&waypoints=" + sLat + "," + sLon + "&travelmode=driving";
+      "&waypoints=" + sLat + "," + sLon + "&travelmode=driving" + avoidParam;
   }
   return "https://www.google.com/maps/dir/?api=1&origin=" + oLat + "," + oLon +
-    "&destination=" + sLat + "," + sLon + "&travelmode=driving";
+    "&destination=" + sLat + "," + sLon + "&travelmode=driving" + avoidParam;
 }
 
 /**
