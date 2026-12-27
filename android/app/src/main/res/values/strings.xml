@@ -2,6 +2,10 @@
 <resources>
     <string name="app_name">Gasolinera que sale a cuenta</string>
     <string name="launcher_name">Gasolinera</string>
+    <string name="location_dialog_title">Permiso de ubicación</string>
+    <string name="location_dialog_message">Para encontrar las gasolineras más cercanas, activa el permiso de ubicación en:\n\nAjustes &gt; Aplicaciones &gt; Gasolinera &gt; Permisos &gt; Ubicación &gt; «Permitir solo mientras se usa la app»</string>
+    <string name="location_dialog_open_settings">Abrir ajustes</string>
+    <string name="location_dialog_continue">Seguir sin ubicación</string>
     <string name="asset_statements" translatable="false">
         [{
             \"relation\": [\"delegate_permission/common.handle_all_urls\"],

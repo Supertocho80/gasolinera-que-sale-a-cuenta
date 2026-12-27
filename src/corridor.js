@@ -204,15 +204,14 @@ export function collectWithinDetour(pool, evaluate, opts) {
   var maxTries = opts.maxTries;
   var batchSize = Math.max(1, opts.batchSize || 1);
   var signal = opts.signal || null;
+  var preparar = typeof opts.preparar === "function" ? opts.preparar : null;
   var limit = Math.min(pool.length, typeof maxTries === "number" ? maxTries : pool.length);
   var accepted = [];
   var i = 0;
 
-  function next() {
-    if (signal && signal.aborted) return Promise.resolve(accepted);
-    if (accepted.length >= want || i >= limit) return Promise.resolve(accepted);
-    var end = Math.min(i + batchSize, limit);
-    var batch = pool.slice(i, end);
+  function evalBatch(start) {
+    var end = Math.min(start + batchSize, limit);
+    var batch = pool.slice(start, end);
     i = end;
     return Promise.all(batch.map(function (cand) {
       return Promise.resolve(evaluate(cand)).then(function () { return cand; });
@@ -223,6 +222,19 @@ export function collectWithinDetour(pool, evaluate, opts) {
       }
       return next();
     });
+  }
+
+  function next() {
+    if (signal && signal.aborted) return Promise.resolve(accepted);
+    if (accepted.length >= want || i >= limit) return Promise.resolve(accepted);
+    var start = i;
+    if (preparar) {
+      return Promise.resolve(preparar(start)).then(function () {
+        if (signal && signal.aborted) return accepted;
+        return evalBatch(start);
+      });
+    }
+    return evalBatch(start);
   }
 
   return next();

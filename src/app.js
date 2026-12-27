@@ -13,12 +13,12 @@ import { initEditarCoche } from "./editar-coche.js";
 import { columnasFila, ordenBloques, separarPines, textoProgreso } from "./escritorio.js";
 import { currentLang, initI18n, translateText } from "./i18n.js";
 import { loadLeaflet } from "./leaflet-loader.js";
-import { classifyStep, routeMix, routeSegments, routeSteps } from "./osrm.js";
+import { classifyStep, precargarMixes, routeMix, routeSegments, routeSteps } from "./osrm.js";
 import { avisoSinDestino, directaEstimada, puntuar, reintentarFallidas, textoComparadas } from "./puntuacion.js";
 import { renderPanelDescuentos } from "./panel-descuentos.js";
 import { claveCoche, limpiarPerfilAlSalir } from "./perfil-coches.js";
 import { claveLineaRuta, claveListaMapa, crearCacheDescuento, crearCacheFiltrado } from "./perf-cache.js";
-import { decidirInicio, puedeLocalizarSolo } from "./permiso-ubicacion.js";
+import { decidirInicio, esAppAndroid, mensajeFalloGps, puedeLocalizarSolo } from "./permiso-ubicacion.js";
 import { checkStale, initPlanner, openHistory, restaurarPlanGuardado, syncPlannerSummary } from "./planner.js";
 import { textoCuandoPrecios } from "./precios-texto.js";
 import { enlaceReferencia, enlaceReferenciaDetallada } from "./ref-link.js";
@@ -576,6 +576,9 @@ function maybeAutoRefresh() {
 
 /* ---------- Rutas por carretera (OSRM en src/osrm.js) ---------- */
 var LOTE_RUTAS = 7;
+var MAX_CANDIDATAS = 34;
+var MAX_INTENTOS_DESTINO = 49;
+var PRECARGA_INICIAL_DESTINO = MAX_CANDIDATAS + 1;
 function inBatches(items, size, fn, signal) {
   var out = [], i = 0;
   function next() {
@@ -831,32 +834,45 @@ function compute() {
         });
       }
 
+      function rutaCand(cand) { return [o, cand.s, final]; }
       var doneP, pool = [];
       if (dest) {
         var wantCount;
         if (refInCands) {
           pool = [nearest].concat(cands.filter(function (x) { return x !== nearest; }));
-          wantCount = cands.indexOf(nearest) < 34 ? 34 : 35;
+          wantCount = cands.indexOf(nearest) < MAX_CANDIDATAS ? MAX_CANDIDATAS : PRECARGA_INICIAL_DESTINO;
           evalTotal = Math.min(pool.length, wantCount);
         } else {
           pool = cands;
-          wantCount = 34;
+          wantCount = MAX_CANDIDATAS;
           evalTotal = Math.min(pool.length, wantCount) + 1;
         }
         setRecalculando(true, 0, evalTotal);
         doneP = collectWithinDetour(pool, evaluateCand, {
           maxKm: state.radiusKm,
           want: wantCount,
-          maxTries: 49,
+          maxTries: MAX_INTENTOS_DESTINO,
           batchSize: LOTE_RUTAS,
-          signal: signal
+          signal: signal,
+          preparar: function (i) {
+            if (i === 0) {
+              var bloque = pool.slice(0, PRECARGA_INICIAL_DESTINO);
+              if (nearest && pool.indexOf(nearest) < 0) bloque.push(nearest);
+              return precargarMixes(bloque.map(rutaCand), { signal: signal });
+            }
+            if (i === PRECARGA_INICIAL_DESTINO && fallosSeguidos < LOTE_RUTAS) {
+              return precargarMixes(pool.slice(PRECARGA_INICIAL_DESTINO, MAX_INTENTOS_DESTINO).map(rutaCand), { signal: signal });
+            }
+          }
         });
       } else {
-        var top = cands.slice(0, 34);
+        var top = cands.slice(0, MAX_CANDIDATAS);
         if (top.indexOf(nearest) < 0) top.push(nearest);
         evalTotal = top.length;
         setRecalculando(true, 0, evalTotal);
-        doneP = inBatches(top, LOTE_RUTAS, function (cand) { return evaluateCand(cand); }, signal).then(function (done) {
+        doneP = precargarMixes(top.map(rutaCand), { signal: signal }).then(function () {
+          return inBatches(top, LOTE_RUTAS, function (cand) { return evaluateCand(cand); }, signal);
+        }).then(function (done) {
           fallosSeguidos = 0;
           return reintentarFallidas(done, evaluateCand, { signal: signal, lote: LOTE_RUTAS }).then(function () { return done; });
         });
@@ -864,7 +880,7 @@ function compute() {
 
       return doneP.then(function (done) {
         if (seq !== state.seq || (signal && signal.aborted)) return;
-        capped = !!dest && pool.length > 49 && done.length < 34;
+        capped = !!dest && pool.length > MAX_INTENTOS_DESTINO && done.length < MAX_CANDIDATAS;
         if (!done.length) {
           showEmpty();
           return;
@@ -2303,20 +2319,17 @@ function coordsDiffer(a, b) {
     Number(a.lon).toFixed(5) !== Number(b.lon).toFixed(5);
 }
 
+function isAndroidApp() {
+  var storage = null;
+  try { storage = window.sessionStorage; } catch (e) {}
+  return esAppAndroid({
+    referrer: typeof document !== "undefined" ? document.referrer : "",
+    storage: storage
+  });
+}
+
 function gpsFailHint(err, mode) {
-  if (mode === "saved") {
-    return err && err.code === 1
-      ? " Ubicación denegada: actívala para esta web en los ajustes del navegador y vuelve a tocar «Mi ubicación». Se mantiene la última ubicación guardada."
-      : " No se pudo obtener tu ubicación (sin señal GPS): se mantiene la última ubicación guardada. Prueba otra vez o busca tu origen a mano.";
-  }
-  if (mode === "manual") {
-    return err && err.code === 1
-      ? " Ubicación denegada: actívala para esta web en los ajustes del navegador y vuelve a tocar «Mi ubicación»."
-      : " No se pudo obtener tu ubicación (sin señal GPS). Prueba otra vez o busca tu origen a mano.";
-  }
-  return err && err.code === 1
-    ? " Ubicación denegada: actívala para esta web en los ajustes del navegador y vuelve a tocar «Mi ubicación». De momento se usa la reserva."
-    : " No se pudo obtener tu ubicación (sin señal GPS): se usa la reserva. Prueba otra vez o busca tu origen a mano.";
+  return mensajeFalloGps(err, mode, { enAppAndroid: isAndroidApp() });
 }
 
 function setLocationWarn(msg) {
@@ -3162,6 +3175,7 @@ export function init() {
   });
   restaurarPlanificador(document, sesionInicial);
   conectarSesionPlanificador(document, window.sessionStorage);
+  isAndroidApp();
   initTabs();
   initTheme();
   initI18n();

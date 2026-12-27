@@ -180,6 +180,35 @@ if (typeof document !== "undefined") {
   });
 }
 
+function mixFromLegs(legs, outSteps) {
+  var cityM = 0, hwM = 0;
+  legs.forEach(function (leg) {
+    (leg.steps || []).forEach(function (s) {
+      var ref = s.ref || "";
+      if (classifyStep(s.distance, s.duration, ref) === "hw") hwM += s.distance;
+      else cityM += s.distance;
+      if (outSteps) {
+        var geomCoords = (s.geometry && Array.isArray(s.geometry.coordinates))
+          ? s.geometry.coordinates : [];
+        outSteps.push([s.distance, s.duration, ref, geomCoords]);
+      }
+    });
+  });
+  return { cityKm: cityM / 1000, hwKm: hwM / 1000, km: (cityM + hwM) / 1000, road: true };
+}
+
+function saveMixEntry(store, key, mix) {
+  var existing = store[key];
+  if (existing && existing.hasGeo && Date.now() - existing.t <= TTL_MS) {
+    // No degradar una entrada con geometría que ya estaba cacheada.
+    return existing;
+  }
+  var entry = { t: Date.now(), hasGeo: false, mix: mix };
+  store[key] = entry;
+  scheduleSave();
+  return entry;
+}
+
 function startJob(key, points, withGeo, timeoutMs) {
   var map = withGeo ? inflightGeo : inflightMix;
   var ctl = (typeof AbortController !== "undefined") ? new AbortController() : null;
@@ -227,35 +256,16 @@ function startJob(key, points, withGeo, timeoutMs) {
     cleanup();
     var route = data && data.routes && data.routes[0];
     if (!route || !Array.isArray(route.legs)) throw new Error("sin ruta");
-    var cityM = 0, hwM = 0;
     var steps = withGeo ? [] : null;
-    route.legs.forEach(function (leg) {
-      (leg.steps || []).forEach(function (s) {
-        var ref = s.ref || "";
-        if (classifyStep(s.distance, s.duration, ref) === "hw") hwM += s.distance;
-        else cityM += s.distance;
-        if (withGeo) {
-          var geomCoords = (s.geometry && Array.isArray(s.geometry.coordinates))
-            ? s.geometry.coordinates : [];
-          steps.push([s.distance, s.duration, ref, geomCoords]);
-        }
-      });
-    });
-    var mix = { cityKm: cityM / 1000, hwKm: hwM / 1000, km: (cityM + hwM) / 1000, road: true };
+    var mix = mixFromLegs(route.legs, steps);
     var store = ensureLoaded();
-    var existing = store[key];
     var entry;
     if (withGeo) {
       entry = { t: Date.now(), hasGeo: true, mix: mix, steps: steps };
       store[key] = entry;
       scheduleSave();
-    } else if (existing && existing.hasGeo && Date.now() - existing.t <= TTL_MS) {
-      // No degradar una entrada con geometría que ya estaba cacheada.
-      entry = existing;
     } else {
-      entry = { t: Date.now(), hasGeo: false, mix: mix };
-      store[key] = entry;
-      scheduleSave();
+      entry = saveMixEntry(store, key, mix);
     }
     return entry;
   }, function (err) {
@@ -379,4 +389,248 @@ export function routeSteps(points, opts) {
       };
     });
   });
+}
+
+function legDistanceM(leg) {
+  if (!leg) return 0;
+  if (typeof leg.distance === "number") return isFinite(leg.distance) ? leg.distance : 0;
+  if (!Array.isArray(leg.steps)) return 0;
+  var total = 0;
+  for (var i = 0; i < leg.steps.length; i++) {
+    var d = leg.steps[i] && leg.steps[i].distance;
+    if (typeof d === "number" && isFinite(d)) total += d;
+  }
+  return total;
+}
+
+function coordsStr(pts) {
+  return pts.map(function (p) { return p.lon + "," + p.lat; }).join(";");
+}
+
+function fetchLote(url, signal, esperaMs, descargaMs) {
+  if (signal && signal.aborted) return Promise.resolve(null);
+  return new Promise(function (resolve) {
+    var ctl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+    var onAbort = null;
+    var timer = null;
+    var done = false;
+
+    function cleanup() {
+      if (timer) { clearTimeout(timer); timer = null; }
+      if (signal && onAbort) {
+        signal.removeEventListener("abort", onAbort);
+        onAbort = null;
+      }
+    }
+
+    function finish(val) {
+      if (done) return;
+      done = true;
+      cleanup();
+      resolve(val);
+    }
+
+    function armarTimer(ms) {
+      if (timer) { clearTimeout(timer); timer = null; }
+      timer = setTimeout(function () {
+        timer = null;
+        if (ctl) { try { ctl.abort(); } catch (e) {} }
+        finish(null);
+      }, ms);
+    }
+
+    if (signal) {
+      onAbort = function () {
+        if (ctl) { try { ctl.abort(); } catch (e) {} }
+        finish(null);
+      };
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+
+    armarTimer(esperaMs);
+
+    var req;
+    try {
+      req = fetch(url, ctl ? { signal: ctl.signal } : {});
+    } catch (e) {
+      finish(null);
+      return;
+    }
+
+    Promise.resolve(req).then(function (r) {
+      if (done || (signal && signal.aborted)) {
+        finish(null);
+        return null;
+      }
+      if (!r || !r.ok) {
+        finish(null);
+        return null;
+      }
+      armarTimer(descargaMs);
+      return r.json();
+    }).then(function (data) {
+      if (done || (signal && signal.aborted)) {
+        finish(null);
+        return;
+      }
+      finish(data);
+    }, function () {
+      finish(null);
+    });
+  });
+}
+
+function parseLoteData(data) {
+  if (!data || (data.code && data.code !== "Ok")) return null;
+  var route = data.routes && data.routes[0];
+  if (!route || !Array.isArray(route.legs) || !Array.isArray(data.waypoints)) return null;
+  return { legs: route.legs, waypoints: data.waypoints };
+}
+
+export function precargarMixes(rutas, opts) {
+  opts = opts || {};
+  var signal = opts.signal || null;
+  var esperaMs = opts.esperaMs || 6000;
+  var descargaMs = opts.descargaMs || 15000;
+  if (signal && signal.aborted) return Promise.resolve();
+  if (!Array.isArray(rutas) || rutas.length < 3) return Promise.resolve();
+
+  var store = ensureLoaded();
+  var now = Date.now();
+  var seen = Object.create(null);
+  var items = [];
+  for (var i = 0; i < rutas.length; i++) {
+    var r = rutas[i];
+    if (!Array.isArray(r) || r.length !== 3 || !r[0] || !r[1] || !r[2]) continue;
+    var key = routeKey(r);
+    if (seen[key]) continue;
+    seen[key] = true;
+    var cached = store[key];
+    if (cached && now - cached.t <= TTL_MS) continue;
+    items.push({ key: key, points: r });
+  }
+  if (items.length < 3) return Promise.resolve();
+
+  var O = items[0].points[0];
+  var F = items[0].points[2];
+  var esVuelta = routeKey([O]) === routeKey([F]);
+  var por = esVuelta ? 2 : 3;
+
+  var pts1 = [];
+  for (var k = 0; k < items.length; k++) {
+    pts1.push(O, items[k].points[1]);
+    if (!esVuelta) pts1.push(F);
+  }
+  if (esVuelta) pts1.push(O);
+
+  var url1 = "https://router.project-osrm.org/route/v1/driving/" + coordsStr(pts1) +
+    "?overview=false&steps=true&continue_straight=false";
+
+  return fetchLote(url1, signal, esperaMs, descargaMs).then(function (data) {
+    if (signal && signal.aborted) return;
+    var parsed = parseLoteData(data);
+    if (!parsed) return;
+    var legs = parsed.legs;
+    var waypoints = parsed.waypoints;
+    var pendientes = [];
+
+    /* La petición individual no deja dar media vuelta en la gasolinera
+       (continue_straight por defecto); con false cada tramo es independiente,
+       y si en S no hay media vuelta el resultado es la misma ruta óptima. */
+    for (var j = 0; j < items.length; j++) {
+      if (signal && signal.aborted) return;
+      var leg1 = legs[j * por];
+      var leg2 = legs[j * por + 1];
+      var wp = waypoints[j * por + 1];
+      if (!leg1 || !leg2) continue;
+      var s1 = leg1.steps, s2 = leg2.steps;
+      if (!Array.isArray(s1) || !s1.length || !Array.isArray(s2) || !s2.length) continue;
+      if (!(legDistanceM(leg1) > 0) || !(legDistanceM(leg2) > 0)) continue;
+      var last1 = s1[s1.length - 1];
+      var first2 = s2[0];
+      var A = last1 && last1.maneuver && last1.maneuver.bearing_before;
+      var B = first2 && first2.maneuver && first2.maneuver.bearing_after;
+      if (typeof A !== "number" || !isFinite(A) || typeof B !== "number" || !isFinite(B)) continue;
+      var dif = Math.abs((((A - B + 540) % 360) + 360) % 360 - 180);
+      if (dif <= 20) {
+        saveMixEntry(store, items[j].key, mixFromLegs([leg1, leg2], null));
+      } else if (dif >= 160) {
+        if (!wp || !Array.isArray(wp.location) || wp.location.length < 2) continue;
+        if (typeof wp.location[0] !== "number" || !isFinite(wp.location[0])) continue;
+        if (typeof wp.location[1] !== "number" || !isFinite(wp.location[1])) continue;
+        pendientes.push({ item: items[j], rumbo: B, loc: wp.location });
+      }
+    }
+
+    if (!pendientes.length || (signal && signal.aborted)) return;
+
+    var MAX_GRUPO = 17;
+    var grupos = [];
+    for (var g = 0; g < pendientes.length; g += MAX_GRUPO) {
+      grupos.push(pendientes.slice(g, g + MAX_GRUPO));
+    }
+
+    return Promise.all(grupos.map(function (grupo) {
+      if (signal && signal.aborted) return;
+      var pts2 = [];
+      var bearings = [];
+      for (var m = 0; m < grupo.length; m++) {
+        var p = grupo[m];
+        var S = p.item.points[1];
+        var b0 = ((p.rumbo % 360) + 360) % 360;
+        var b1 = (b0 + 180) % 360;
+        pts2.push(O, S);
+        bearings.push("", b0 + ",45");
+        if (!esVuelta) { pts2.push(F); bearings.push(""); }
+        pts2.push(O, S);
+        bearings.push("", b1 + ",45");
+        if (!esVuelta) { pts2.push(F); bearings.push(""); }
+      }
+      if (esVuelta) {
+        pts2.push(O);
+        bearings.push("");
+      }
+
+      var url2 = "https://router.project-osrm.org/route/v1/driving/" + coordsStr(pts2) +
+        "?overview=false&steps=true&continue_straight=false&bearings=" + bearings.join(";");
+
+      return fetchLote(url2, signal, esperaMs, descargaMs).then(function (data2) {
+        if (signal && signal.aborted) return;
+        var parsed2 = parseLoteData(data2);
+        if (!parsed2) return;
+        var legs2 = parsed2.legs;
+        var wps2 = parsed2.waypoints;
+
+        function evalVariante(slot, locEsperada) {
+          var l1 = legs2[slot * por];
+          var l2 = legs2[slot * por + 1];
+          var w = wps2[slot * por + 1];
+          if (!l1 || !l2 || !w || !Array.isArray(w.location) || w.location.length < 2) return null;
+          if (w.location[0] !== locEsperada[0] || w.location[1] !== locEsperada[1]) return null;
+          if (typeof l1.weight !== "number" || !isFinite(l1.weight)) return null;
+          if (typeof l2.weight !== "number" || !isFinite(l2.weight)) return null;
+          return {
+            weight: l1.weight + l2.weight,
+            mix: mixFromLegs([l1, l2], null)
+          };
+        }
+
+        for (var idx = 0; idx < grupo.length; idx++) {
+          if (signal && signal.aborted) return;
+          var pend = grupo[idx];
+          var v0 = evalVariante(2 * idx, pend.loc);
+          var v1 = evalVariante(2 * idx + 1, pend.loc);
+          if (!v0 || !v1) continue;
+          if (Math.abs(v0.weight - v1.weight) < 0.15) {
+            if (Math.abs(v0.mix.cityKm - v1.mix.cityKm) < 0.0002 &&
+                Math.abs(v0.mix.hwKm - v1.mix.hwKm) < 0.0002) {
+              saveMixEntry(store, pend.item.key, v0.weight <= v1.weight ? v0.mix : v1.mix);
+            }
+          } else {
+            saveMixEntry(store, pend.item.key, v0.weight < v1.weight ? v0.mix : v1.mix);
+          }
+        }
+      }, function () {});
+    })).then(function () {});
+  }, function () {});
 }
