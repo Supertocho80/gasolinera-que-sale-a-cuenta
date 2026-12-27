@@ -37,6 +37,8 @@ CREATE TABLE IF NOT EXISTS login_attempts (
 
 CREATE INDEX IF NOT EXISTS idx_refuels_car_date ON refuels(car_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_login_attempts_user_ip ON login_attempts(username, ip, created_at);
+CREATE INDEX IF NOT EXISTS idx_login_attempts_ip_date ON login_attempts(ip, created_at);
+CREATE INDEX IF NOT EXISTS idx_login_attempts_date ON login_attempts(created_at);
 
 INSERT OR IGNORE INTO cars (id, name, owner, fuel, tank_litres) VALUES
   ('corsa-b', 'Aleix · Opel Corsa B 1.7 diésel', 'aleix', 'diesel', 46),

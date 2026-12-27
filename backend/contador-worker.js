@@ -31,6 +31,32 @@ function json(request, data, status = 200) {
   });
 }
 
+// Lee el cuerpo JSON sin pasar de `max` bytes. null = demasiado grande; {} = ilegible o no es un objeto.
+async function readJson(request, max = 8192) {
+  if (!request.body) return {};
+  try {
+    const reader = request.body.getReader();
+    const decoder = new TextDecoder();
+    let text = "", size = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > max) {
+        reader.cancel().catch(() => {});
+        return null;
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    const data = JSON.parse(text + decoder.decode());
+    return data && typeof data === "object" && !Array.isArray(data) ? data : {};
+  } catch { return {}; }
+}
+
+function tooLarge(request) {
+  return json(request, { error: "La petición es demasiado grande." }, 413);
+}
+
 async function sha256Hex(text) {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -129,8 +155,8 @@ async function fetchGoogleJwks(force = false) {
   if (!force && jwksCache.keys && now < jwksCache.expiresAt) {
     return { keys: jwksCache.keys, fromCache: true };
   }
-  const res = await fetch(GOOGLE_JWKS_URL);
-  if (!res.ok) return { keys: null, fromCache: false };
+  const res = await fetch(GOOGLE_JWKS_URL).catch(() => null);
+  if (!res || !res.ok) return { keys: null, fromCache: false };
   const data = await res.json().catch(() => null);
   if (!data || !Array.isArray(data.keys)) return { keys: null, fromCache: false };
   const cc = res.headers.get("Cache-Control") || "";
@@ -140,6 +166,7 @@ async function fetchGoogleJwks(force = false) {
   return { keys: data.keys, fromCache: false };
 }
 
+// null = credencial no válida; { unavailable: true } = no se pudieron obtener las claves de Google.
 async function verifyGoogleIdToken(credential, clientId) {
   if (typeof credential !== "string" || !credential) return null;
   const parts = credential.split(".");
@@ -167,6 +194,7 @@ async function verifyGoogleIdToken(credential, clientId) {
       ({ keys } = await fetchGoogleJwks(true));
       jwk = findKey(keys);
     }
+    if (!keys) return { unavailable: true };
     if (!jwk) return null;
     const key = await crypto.subtle.importKey(
       "jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"],
@@ -186,9 +214,9 @@ export function computeRefuel({ litres, pumpPrice, discountType, discountValue }
   let effective = pumpPrice;
   if (discountType === "cents") effective = pumpPrice - discountValue / 100;
   if (discountType === "percent") effective = pumpPrice * (1 - discountValue / 100);
-  effective = Math.round(effective * 1000) / 1000;
+  // Solo se redondea lo que se guarda: con el precio ya redondeado, 50 € salían 50,02 €.
   return {
-    effectivePrice: effective,
+    effectivePrice: Math.round(effective * 1000) / 1000,
     totalPaid: Math.round(litres * effective * 100) / 100,
     savings: Math.round(litres * (pumpPrice - effective) * 100) / 100,
   };
@@ -229,28 +257,53 @@ function googleClientId(env) {
   return id || null;
 }
 
+function googleUnavailable(request) {
+  return json(request, { error: "No se ha podido comprobar la cuenta con Google. Inténtalo más tarde." }, 503);
+}
+
+// Reserva un intento como fallo y devuelve su id, o null si se ha llegado al límite. Contar e
+// insertar en una sola sentencia evita que peticiones en paralelo se salten el tope.
+// Con PIN hay además un tope por usuario e IP y otro diario por usuario entre todas las IP.
+async function reserveAttempt(env, username, ip, { pin = false } = {}) {
+  await env.DB.prepare(
+    "DELETE FROM login_attempts WHERE created_at <= datetime('now', '-1 day')",
+  ).run();
+  const res = await env.DB.prepare(
+    `INSERT INTO login_attempts (username, ip, success)
+     SELECT ?1, ?2, 0
+     WHERE (SELECT COUNT(*) FROM login_attempts
+            WHERE ip = ?2 AND success = 0 AND created_at > datetime('now', '-15 minutes')) < 20
+     ${pin ? `AND (SELECT COUNT(*) FROM login_attempts
+            WHERE username = ?1 AND ip = ?2 AND success = 0
+              AND created_at > datetime('now', '-15 minutes')) < 5
+       AND (SELECT COUNT(*) FROM login_attempts
+            WHERE username = ?1 AND success = 0 AND created_at > datetime('now', '-1 day')) < 50` : ""}`,
+  ).bind(username, ip).run();
+  return res.meta.changes ? res.meta.last_row_id : null;
+}
+
+async function markSuccess(env, attempt, username) {
+  await env.DB.prepare(
+    "UPDATE login_attempts SET success = 1, username = ? WHERE id = ?",
+  ).bind(username, attempt).run();
+}
+
 async function authGoogle(request, env) {
   const clientId = googleClientId(env);
   if (!clientId) return json(request, { error: "Login con Google no configurado" }, 503);
 
-  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-  await env.DB.prepare(
-    "DELETE FROM login_attempts WHERE created_at <= datetime('now', '-1 day')",
-  ).run();
-  const byIp = await env.DB.prepare(
-    `SELECT COUNT(*) AS fails FROM login_attempts
-     WHERE ip = ? AND success = 0 AND created_at > datetime('now', '-15 minutes')`,
-  ).bind(ip).first();
-  if (byIp && byIp.fails >= 20) {
+  const body = await readJson(request);
+  if (!body) return tooLarge(request);
+  const attempt = await reserveAttempt(env, "google", clientKey(request));
+  if (attempt === null) {
     return json(request, { error: "Demasiados intentos. Espera 15 minutos." }, 429);
   }
-
-  const body = await request.json().catch(() => ({}));
-  const verified = await verifyGoogleIdToken(body && body.credential, clientId);
+  const verified = await verifyGoogleIdToken(body.credential, clientId);
+  if (verified && verified.unavailable) {
+    await env.DB.prepare("DELETE FROM login_attempts WHERE id = ?").bind(attempt).run();
+    return googleUnavailable(request);
+  }
   if (!verified) {
-    await env.DB.prepare(
-      "INSERT INTO login_attempts (username, ip, success) VALUES ('google', ?, 0)",
-    ).bind(ip).run();
     return json(request, { error: "Credencial de Google no válida" }, 401);
   }
 
@@ -260,9 +313,7 @@ async function authGoogle(request, env) {
   const username = link && USERS.has(link.username) ? link.username : `g:${verified.sub}`;
   const name = verified.name || (USERS.has(username) ? username : "");
 
-  await env.DB.prepare(
-    "INSERT INTO login_attempts (username, ip, success) VALUES (?, ?, 1)",
-  ).bind(username, ip).run();
+  await markSuccess(env, attempt, username);
 
   const token = await signToken(env, username, { name, via: "google" });
   return json(request, { token, username, name });
@@ -275,8 +326,10 @@ async function linkGoogle(request, env, session) {
     return json(request, { error: "Solo una sesión con PIN puede vincular Google" }, 403);
   }
 
-  const body = await request.json().catch(() => ({}));
-  const verified = await verifyGoogleIdToken(body && body.credential, clientId);
+  const body = await readJson(request);
+  if (!body) return tooLarge(request);
+  const verified = await verifyGoogleIdToken(body.credential, clientId);
+  if (verified && verified.unavailable) return googleUnavailable(request);
   if (!verified) {
     return json(request, { error: "Credencial de Google no válida" }, 401);
   }
@@ -330,45 +383,60 @@ function normalizeUsername(raw) {
 }
 
 async function login(request, env) {
-  const body = await request.json().catch(() => ({}));
+  const body = await readJson(request);
+  if (!body) return tooLarge(request);
   const username = normalizeUsername(body.username);
   const pin = String(body.pin || "");
   if (!username || username.length > 40 || pin.length < 4 || pin.length > 12) {
     return json(request, { error: "Usuario o PIN no válidos" }, 401);
   }
-  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-  // Purga y tope por IP: sin él, rotando nombres se llena la tabla sin límite.
-  await env.DB.prepare(
-    "DELETE FROM login_attempts WHERE created_at <= datetime('now', '-1 day')",
-  ).run();
-  const byIp = await env.DB.prepare(
-    `SELECT COUNT(*) AS fails FROM login_attempts
-     WHERE ip = ? AND success = 0 AND created_at > datetime('now', '-15 minutes')`,
-  ).bind(ip).first();
-  const recent = await env.DB.prepare(
-    `SELECT COUNT(*) AS fails FROM login_attempts
-     WHERE username = ? AND ip = ? AND success = 0
-       AND created_at > datetime('now', '-15 minutes')`,
-  ).bind(username, ip).first();
-  if ((recent && recent.fails >= 5) || (byIp && byIp.fails >= 20)) {
-    return json(request, { error: "Demasiados intentos. Espera 15 minutos." }, 429);
+  const attempt = await reserveAttempt(env, username, clientKey(request), { pin: true });
+  if (attempt === null) {
+    return json(request, { error: "Demasiados intentos. Inténtalo más tarde." }, 429);
   }
   const isKnown = USERS.has(username);
   const expected = isKnown ? env[username.toUpperCase() + "_PIN_HASH"] : null;
   const salt = (isKnown && env[username.toUpperCase() + "_PIN_SALT"]) || env.PIN_SALT;
   const actual = await sha256Hex(`${salt}:${username}:${pin}`);
   const ok = isKnown && Boolean(expected) && timingSafeEqual(actual, expected);
-  await env.DB.prepare(
-    "INSERT INTO login_attempts (username, ip, success) VALUES (?, ?, ?)",
-  ).bind(username, ip, ok ? 1 : 0).run();
   if (!ok) return json(request, { error: "Usuario o PIN no válidos" }, 401);
+  await markSuccess(env, attempt, username);
   return json(request, { token: await signToken(env, username), username });
+}
+
+// Litros y euros con los que se han hecho los km entre la primera y la última lectura del
+// cuentakilómetros: todo lo repostado después de la primera y hasta la última, inclusive.
+// Lo echado en la primera se gastó antes o no se sabe, y lo posterior a la última aún no tiene km.
+function usageByCar(rows) {
+  const cars = {};
+  for (const r of rows) {
+    const c = cars[r.car_id];
+    if (!c) {
+      if (r.odometer_km !== null) {
+        cars[r.car_id] = { first: r.odometer_km, km: 0, litres: 0, eur: 0, sumLitres: 0, sumEur: 0 };
+      }
+      continue;
+    }
+    c.sumLitres += r.litres;
+    c.sumEur += r.total_paid;
+    if (r.odometer_km !== null) {
+      c.km = r.odometer_km - c.first;
+      c.litres = c.sumLitres;
+      c.eur = c.sumEur;
+    }
+  }
+  return cars;
 }
 
 async function stats(env, period) {
   const joinFilter = period === "month"
     ? "AND r.created_at >= datetime('now', 'start of month')"
     : "";
+  const { results: rows } = await env.DB.prepare(
+    `SELECT r.car_id, r.litres, r.total_paid, r.odometer_km FROM refuels r
+     WHERE 1 = 1 ${joinFilter} ORDER BY r.created_at, r.id`,
+  ).all();
+  const usage = usageByCar(rows);
   const { results } = await env.DB.prepare(
     `SELECT c.id, c.name, c.owner, c.fuel, c.tank_litres,
        COUNT(r.id) AS refuels,
@@ -382,16 +450,16 @@ async function stats(env, period) {
      GROUP BY c.id ORDER BY total_eur DESC`,
   ).all();
   return results.map((row) => {
-    const km = row.odo_min !== null && row.odo_max !== null && row.odo_max > row.odo_min
-      ? row.odo_max - row.odo_min : null;
+    const used = usage[row.id];
+    const km = used && used.km > 0 ? used.km : null;
     return {
       ...row,
       total_eur: Math.round(row.total_eur * 100) / 100,
       total_litres: Math.round(row.total_litres * 100) / 100,
       total_savings: Math.round(row.total_savings * 100) / 100,
       km_driven: km,
-      eur_per_km: km ? Math.round((row.total_eur / km) * 1000) / 1000 : null,
-      litres_per_100km: km ? Math.round((row.total_litres / km) * 10000) / 100 : null,
+      eur_per_km: km ? Math.round((used.eur / km) * 1000) / 1000 : null,
+      litres_per_100km: km ? Math.round((used.litres / km) * 10000) / 100 : null,
       avg_price: row.total_litres > 0
         ? Math.round((row.total_eur / row.total_litres) * 1000) / 1000 : null,
     };
@@ -409,6 +477,10 @@ function rateKey(ip) {
     groups.push(...end);
   }
   return groups.slice(0, 4).map((g) => parseInt(g, 16).toString(16)).join(":");
+}
+
+function clientKey(request) {
+  return rateKey(request.headers.get("CF-Connecting-IP") || "unknown");
 }
 
 async function postSuggestion(request, env) {
@@ -453,8 +525,7 @@ async function postSuggestion(request, env) {
     }
     contact = trimmedContact.length > 0 ? trimmedContact : null;
   }
-  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-  const ipHash = await hmacSha256Hex(env.TOKEN_SECRET, "suggestion-ip:" + rateKey(ip));
+  const ipHash = await hmacSha256Hex(env.TOKEN_SECRET, "suggestion-ip:" + clientKey(request));
   await env.DB.prepare(
     "DELETE FROM suggestion_rate WHERE created_at <= datetime('now', '-1 day')",
   ).run();
@@ -532,6 +603,17 @@ async function putProfileCars(request, env, username) {
 
 export default {
   async fetch(request, env) {
+    try {
+      return await routes.fetch(request, env);
+    } catch (err) {
+      console.error(err);
+      return json(request, { error: "Error interno. Inténtalo más tarde." }, 500);
+    }
+  },
+};
+
+const routes = {
+  async fetch(request, env) {
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: corsHeaders(request) });
     }
@@ -608,7 +690,8 @@ export default {
     }
 
     if (path === "/cars" && request.method === "POST") {
-      const body = await request.json().catch(() => ({}));
+      const body = await readJson(request);
+      if (!body) return tooLarge(request);
       const name = String(body.name || "").trim();
       const fuel = body.fuel;
       const tank = Number(body.tank_litres);
@@ -640,7 +723,8 @@ export default {
     }
 
     if (path === "/refuels" && request.method === "POST") {
-      const body = await request.json().catch(() => ({}));
+      const body = await readJson(request);
+      if (!body) return tooLarge(request);
       const car = await env.DB.prepare(
         "SELECT * FROM cars WHERE id = ? AND active = 1",
       ).bind(String(body.car_id || "")).first();

@@ -286,6 +286,7 @@ function updateSessionButton() {
 var loginOnlyMode = false;
 var pendingPrefillCar = false;
 var carsPromise = null;
+var guardando = false;
 var loadSeq = 0;
 function populateCars(cars) {
   var sel = $("ref-car");
@@ -302,11 +303,19 @@ function populateCars(cars) {
   }
   pendingPrefillCar = false;
 }
+// Guardar se bloquea mientras se cargan los coches o hay un repostaje enviándose.
+function actualizarGuardar() {
+  $("ref-save").disabled = Boolean(carsPromise) || guardando;
+}
+// El estado del contador queda tapado (u oculto en otra pestaña) con el modal abierto.
+function avisar(texto) {
+  var el = $($("refuel-modal").open ? "modal-status" : "counter-status");
+  el.textContent = texto;
+  el.scrollIntoView({ block: "nearest" });
+}
 function ensureCars() {
   if (!COUNTER_API || !counter.token || counter.cars.length) return Promise.resolve(counter.cars);
   if (carsPromise) return carsPromise;
-  var saveBtn = $("ref-save");
-  if (saveBtn) saveBtn.disabled = true;
   carsPromise = counterFetch("/cars").then(function (data) {
     populateCars(data.cars);
     return counter.cars;
@@ -328,9 +337,10 @@ function ensureCars() {
     }
   }).then(function (res) {
     carsPromise = null;
-    if (saveBtn) saveBtn.disabled = false;
+    actualizarGuardar();
     return res;
   });
+  actualizarGuardar();
   return carsPromise;
 }
 function openLoginModal() {
@@ -430,6 +440,9 @@ export function initCounter() {
   $("ref-save").addEventListener("click", function () {
     var malo = ["ref-amount", "ref-litres", "ref-price", "ref-odo"].map($).find(function (el) { return el.getAttribute("aria-invalid") === "true"; });
     if (malo) { malo.focus(); return; }
+    if (guardando) return;
+    guardando = true;
+    actualizarGuardar();
     var d = refDiscount();
     counterFetch("/refuels", { method: "POST", body: JSON.stringify({
       car_id: $("ref-car").value, station_name: $("ref-station").value,
@@ -438,7 +451,8 @@ export function initCounter() {
       odometer_km: $("ref-odo").value === "" ? null : Number($("ref-odo").value),
       full_tank: $("ref-full").value === "1" }) })
       .then(function () { $("counter-status").textContent = "Repostaje guardado ✓"; if ($("refuel-modal").open) closeRefuelModal(); loadCounter(); })
-      .catch(function (err) { $("counter-status").textContent = err.message; });
+      .catch(function (err) { avisar(err.message); })
+      .then(function () { guardando = false; actualizarGuardar(); });
   });
   $("counter-history").addEventListener("click", function (e) {
     var btn = e.target.closest ? e.target.closest("[data-delete-ref]") : null;

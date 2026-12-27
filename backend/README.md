@@ -14,6 +14,7 @@ leer el contador o añadir repostajes, a cualquier coche dado de alta.
    - `PIN_SALT`: cadena aleatoria.
    - `ALEIX_PIN_HASH`: SHA-256 hex de `PIN_SALT:aleix:PIN`.
    - `SAMUEL_PIN_HASH`: SHA-256 hex de `PIN_SALT:samuel:PIN`.
+   - `VERONICA_PIN_HASH`: SHA-256 hex de `PIN_SALT:veronica:PIN`.
 5. Desplegar el Worker y poner su URL en `COUNTER_API` de `index.html`.
 
 ## API
@@ -32,6 +33,14 @@ leer el contador o añadir repostajes, a cualquier coche dado de alta.
 
 Los usuarios `g:...` (Google sin vincular) solo pueden usar `/profile/cars`, `/auth/refresh` y las rutas públicas; cualquier otra ruta autenticada responde `403`.
 
+## Límites de inicio de sesión
+
+- `/login` y `/auth/google`: 20 fallos cada 15 minutos por IP (en IPv6 cuenta el prefijo /64).
+- `/login`, además: 5 fallos cada 15 minutos por usuario e IP, y 50 fallos cada 24 horas por usuario entre todas las IP. Al llegar a ese tope diario tampoco entra el PIN correcto hasta que caduquen los fallos; el acceso con Google no se ve afectado.
+- Si no se pueden obtener las claves públicas de Google, `/auth/google` responde `503` y el intento no cuenta.
+- Los cuerpos JSON de más de 8 KB se rechazan con `413` en estas rutas y al crear coches o repostajes.
+- `migraciones/003-indices-login.sql` añade los índices de `login_attempts`. Es idempotente y el Worker funciona igual sin ella, solo más lento si la tabla crece.
+
 ## Sugerencias
 
 - `POST /suggestions` es público (sin sesión) y admite `idea` (1–2000 caracteres) y `contact` opcional (hasta 120 caracteres), más honeypot `website`.
@@ -48,6 +57,7 @@ npx wrangler login
 npx wrangler d1 execute gasolinera-contador --remote --file=schema.sql
 npx wrangler d1 execute gasolinera-contador --remote --file=migraciones/001-perfil-coches.sql
 npx wrangler d1 execute gasolinera-contador --remote --file=migraciones/002-google.sql
+npx wrangler d1 execute gasolinera-contador --remote --file=migraciones/003-indices-login.sql
 npx wrangler deploy
 ```
 
@@ -65,6 +75,7 @@ npx wrangler deploy
    npx wrangler login
    npx wrangler d1 execute gasolinera-contador --remote --file=migraciones/001-perfil-coches.sql
    npx wrangler d1 execute gasolinera-contador --remote --file=migraciones/002-google.sql
+   npx wrangler d1 execute gasolinera-contador --remote --file=migraciones/003-indices-login.sql
    npx wrangler deploy
    ```
    > **Nota sobre `001-perfil-coches.sql`:** sí conviene aplicarla también si aún no se ejecutó en producción, ya que crea la tabla `user_cars` usada por `/profile/cars` y por la migración de coches en `/auth/google/link`. Tanto `001-perfil-coches.sql` como `002-google.sql` son idempotentes (`CREATE TABLE IF NOT EXISTS`), así que ejecutarlas de nuevo no borra ni modifica datos existentes.
