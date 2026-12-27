@@ -2890,7 +2890,8 @@ details.panel summary {
   min-width: 5.5rem;
 }
 
-dialog#car-modal {
+dialog#car-modal,
+dialog#logout-modal {
   border: 1px solid var(--line-strong);
   border-radius: 4px;
   padding: 0 20px 20px;
@@ -2904,34 +2905,44 @@ dialog#car-modal {
   transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out), overlay 200ms allow-discrete, display 200ms allow-discrete;
 }
 
-dialog#car-modal[open] {
+dialog#logout-modal {
+  width: min(440px, calc(100vw - 28px));
+}
+
+dialog#car-modal[open],
+dialog#logout-modal[open] {
   opacity: 1;
   transform: translateY(0) scale(1);
 }
 
 @starting-style {
-  dialog#car-modal[open] {
+  dialog#car-modal[open],
+  dialog#logout-modal[open] {
     opacity: 0;
     transform: translateY(10px) scale(0.98);
   }
 }
 
-dialog#car-modal::backdrop {
+dialog#car-modal::backdrop,
+dialog#logout-modal::backdrop {
   background: rgba(0, 0, 0, 0);
   transition: background-color 200ms var(--ease-out), overlay 200ms allow-discrete, display 200ms allow-discrete;
 }
 
-dialog#car-modal[open]::backdrop {
+dialog#car-modal[open]::backdrop,
+dialog#logout-modal[open]::backdrop {
   background: rgba(0, 0, 0, 0.72);
 }
 
 @starting-style {
-  dialog#car-modal[open]::backdrop {
+  dialog#car-modal[open]::backdrop,
+  dialog#logout-modal[open]::backdrop {
     background: rgba(0, 0, 0, 0);
   }
 }
 
-dialog#car-modal .modal-head {
+dialog#car-modal .modal-head,
+dialog#logout-modal .modal-head {
   position: sticky;
   top: 0;
   z-index: 2;
@@ -2939,6 +2950,20 @@ dialog#car-modal .modal-head {
   padding: 18px 0 12px;
   margin-bottom: 12px;
   border-bottom: 1px solid var(--line);
+}
+
+dialog#logout-modal .logout-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+dialog#logout-modal #logout-confirm {
+  background: var(--accent-fill);
+  color: var(--accent-ink);
+  border-color: var(--accent-fill);
 }
 
 dialog#car-modal .cars {
@@ -3175,7 +3200,9 @@ footer a {
 /* ---------- Preferencia de movimiento reducido ---------- */
 @media (prefers-reduced-motion: reduce) {
   dialog#car-modal,
-  dialog#car-modal::backdrop {
+  dialog#car-modal::backdrop,
+  dialog#logout-modal,
+  dialog#logout-modal::backdrop {
     transition: none !important;
   }
 

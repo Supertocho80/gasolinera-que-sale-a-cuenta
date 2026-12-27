@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   actualizarBotonSesion,
+  conectarModalCerrarSesion,
   estadoBotonSesion,
   etiquetaBotonSesion,
   manejarClickBotonSesion,
@@ -69,63 +70,141 @@ test("estadoBotonSesion y actualizarBotonSesion configuran texto y aria-label ac
   });
 });
 
-test("manejarClickBotonSesion pide confirmación antes de cerrar sesión; cancelar no hace nada y sin sesión abre login", () => {
+test("manejarClickBotonSesion abre confirmación de cierre con sesión activa y login sin sesión", () => {
   let logins = 0;
-  let logouts = 0;
-  let confirmaciones = 0;
+  let requests = 0;
   const onLogin = () => { logins++; };
-  const onLogout = () => { logouts++; };
+  const onRequestLogout = () => { requests++; };
 
-  // Con sesión y cancelar: no cierra sesión ni abre login
   assert.equal(
-    manejarClickBotonSesion({
-      conSesion: true,
-      confirmar: () => { confirmaciones++; return false; },
-      onLogin,
-      onLogout,
-    }),
-    "cancel",
+    manejarClickBotonSesion({ conSesion: true, onLogin, onRequestLogout }),
+    "confirm",
   );
-  assert.equal(confirmaciones, 1);
-  assert.equal(logouts, 0);
+  assert.equal(requests, 1);
   assert.equal(logins, 0);
 
-  // Con sesión y confirmar: cierra sesión
   assert.equal(
-    manejarClickBotonSesion({
-      conSesion: true,
-      confirmar: () => { confirmaciones++; return true; },
-      onLogin,
-      onLogout,
-    }),
-    "logout",
-  );
-  assert.equal(confirmaciones, 2);
-  assert.equal(logouts, 1);
-  assert.equal(logins, 0);
-
-  // Sin sesión: abre login sin pedir confirmación
-  assert.equal(
-    manejarClickBotonSesion({
-      conSesion: false,
-      confirmar: () => { confirmaciones++; return false; },
-      onLogin,
-      onLogout,
-    }),
+    manejarClickBotonSesion({ conSesion: false, onLogin, onRequestLogout }),
     "login",
   );
-  assert.equal(confirmaciones, 2);
-  assert.equal(logouts, 1);
+  assert.equal(requests, 1);
   assert.equal(logins, 1);
 });
 
-test("i18n traduce Hola <nombre>, Cerrar sesión y confirmación al inglés", () => {
+test("conectarModalCerrarSesion gestiona apertura, foco, cancelar, Escape, fondo y confirmar", () => {
+  let focused = null;
+  function makeTarget(id) {
+    const listeners = new Map();
+    return {
+      id,
+      open: false,
+      addEventListener(ev, fn) {
+        if (!listeners.has(ev)) listeners.set(ev, []);
+        listeners.get(ev).push(fn);
+      },
+      emit(ev, payload = {}) {
+        for (const fn of listeners.get(ev) || []) fn(payload);
+      },
+      focus() { focused = id; },
+      showModal() { this.open = true; },
+      close() {
+        if (!this.open) return;
+        this.open = false;
+        this.emit("close");
+      },
+    };
+  }
+
+  const modal = makeTarget("logout-modal");
+  const btnCancelar = makeTarget("logout-cancel");
+  const btnCerrar = makeTarget("logout-modal-close");
+  const btnConfirmar = makeTarget("logout-confirm");
+  const trigger = makeTarget("session-btn");
+  let confirmed = 0;
+
+  const ctrl = conectarModalCerrarSesion({
+    modal,
+    btnCancelar,
+    btnCerrar,
+    btnConfirmar,
+    trigger,
+    onConfirm: () => { confirmed++; },
+  });
+
+  // Abrir -> showModal y foco en Cancelar
+  ctrl.abrir();
+  assert.equal(modal.open, true);
+  assert.equal(focused, "logout-cancel");
+
+  // Cancelar -> cierra sin cerrar sesión y devuelve foco al botón de sesión
+  btnCancelar.emit("click");
+  assert.equal(modal.open, false);
+  assert.equal(confirmed, 0);
+  assert.equal(focused, "session-btn");
+
+  // Botón Cerrar -> cierra sin cerrar sesión
+  ctrl.abrir();
+  btnCerrar.emit("click");
+  assert.equal(modal.open, false);
+  assert.equal(confirmed, 0);
+  assert.equal(focused, "session-btn");
+
+  // Clic en fondo (backdrop) -> cierra sin cerrar sesión; clic dentro no cierra
+  ctrl.abrir();
+  modal.emit("click", { target: btnCancelar });
+  assert.equal(modal.open, true);
+  modal.emit("click", { target: modal });
+  assert.equal(modal.open, false);
+  assert.equal(confirmed, 0);
+  assert.equal(focused, "session-btn");
+
+  // Escape (cierre nativo del dialog) -> dispara close, no cierra sesión y devuelve foco
+  ctrl.abrir();
+  modal.close();
+  assert.equal(modal.open, false);
+  assert.equal(confirmed, 0);
+  assert.equal(focused, "session-btn");
+
+  // Confirmar -> cierra modal y llama onConfirm exactamente una vez
+  ctrl.abrir();
+  btnConfirmar.emit("click");
+  assert.equal(modal.open, false);
+  assert.equal(confirmed, 1);
+  assert.equal(focused, "session-btn");
+});
+
+test("i18n traduce Hola <nombre>, Cerrar sesión y textos del modal de cierre al inglés", () => {
   assert.equal(translateText("Hola Aleix"), "Hi Aleix");
   assert.equal(translateText("Hola María José"), "Hi María José");
   assert.equal(translateText("Hola"), "Hi");
   assert.equal(translateText("Cerrar sesión"), "Sign out");
   assert.equal(translateText("¿Cerrar sesión?"), "Sign out?");
+  assert.equal(translateText("Cancelar"), "Cancel");
+  assert.equal(translateText("Cerrar"), "Close");
+  assert.equal(
+    translateText("Dejarás de sincronizar tus coches y el contador en este dispositivo hasta que vuelvas a iniciar sesión."),
+    "You will stop syncing your cars and the counter on this device until you sign in again.",
+  );
   assert.equal(translateText("Iniciar sesión"), "Sign in");
+});
+
+test("index.html y styles.css definen #logout-modal con el mismo componente y estilo que #car-modal", () => {
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const styles = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+
+  const dialogMatch = html.match(/<dialog\b[^>]*\bid="logout-modal"[^>]*>([\s\S]*?)<\/dialog>/);
+  assert.ok(dialogMatch, "debe existir <dialog id=\"logout-modal\"> en index.html");
+  const fullDialog = dialogMatch[0];
+  assert.match(fullDialog, /aria-labelledby="logout-modal-title"/);
+  assert.match(fullDialog, /aria-describedby="logout-modal-desc"/);
+  assert.match(fullDialog, /class="modal-head"/);
+  assert.match(fullDialog, /id="logout-modal-close"/);
+  assert.match(fullDialog, /id="logout-cancel"[^>]*>Cancelar</);
+  assert.match(fullDialog, /id="logout-confirm"[^>]*>Cerrar sesión</);
+
+  assert.match(styles, /dialog#car-modal,\s*dialog#logout-modal\s*\{/);
+  assert.match(styles, /dialog#car-modal\[open\],\s*dialog#logout-modal\[open\]\s*\{/);
+  assert.match(styles, /dialog#car-modal::backdrop,\s*dialog#logout-modal::backdrop\s*\{/);
 });
 
 test("index.html mantiene un <button> accesible #session-btn en la cabecera sin elementos extra de cuenta", () => {
@@ -165,10 +244,14 @@ test("CSS mantiene #session-btn a la misma altura accesible (44px) que el resto 
   }
 });
 
-test("src/counter.js conecta #session-btn pidiendo confirmación antes de cerrar sesión y sin ir a Contador", () => {
+test("src/counter.js conecta #session-btn con el modal propio #logout-modal sin window.confirm ni ir a Contador", () => {
   const counterJs = readFileSync(new URL("../src/counter.js", import.meta.url), "utf8");
   assert.match(counterJs, /actualizarBotonSesion\s*\(/);
-  assert.match(counterJs, /manejarClickBotonSesion\s*\(\s*\{[\s\S]*confirmar\s*:[\s\S]*window\.confirm[\s\S]*onLogin:\s*openLoginModal[\s\S]*onLogout:\s*cerrarSesion/);
+  assert.match(counterJs, /conectarModalCerrarSesion\s*\(/);
+  assert.match(counterJs, /manejarClickBotonSesion\s*\(\s*\{[\s\S]*onLogin:\s*openLoginModal[\s\S]*onRequestLogout/);
+  const sessionBlock = counterJs.match(/var sessionBtn = \$\("session-btn"\);[\s\S]*?\}\s*\n/);
+  assert.ok(sessionBlock, "debe existir bloque de sessionBtn");
+  assert.doesNotMatch(sessionBlock[0], /window\.confirm/);
   const openLoginMatch = counterJs.match(/function openLoginModal\s*\(\)\s*\{([\s\S]*?)\n\}/);
   assert.ok(openLoginMatch, "debe existir openLoginModal");
   assert.doesNotMatch(openLoginMatch[1], /goView\s*\(\s*["']contador["']\s*\)/);

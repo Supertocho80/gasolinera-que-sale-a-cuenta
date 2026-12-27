@@ -39,6 +39,8 @@ var I18N_PHRASES = {
   "Iniciar sesión": "Sign in",
   "Cerrar sesión": "Sign out",
   "¿Cerrar sesión?": "Sign out?",
+  "Dejarás de sincronizar tus coches y el contador en este dispositivo hasta que vuelvas a iniciar sesión.":
+    "You will stop syncing your cars and the counter on this device until you sign in again.",
   "Hola": "Hi",
   "Secciones": "Sections",
   "Cambiar a modo claro": "Switch to light mode",

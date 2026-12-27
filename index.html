@@ -430,6 +430,18 @@
     <p class="hint car-notice" id="car-notice" role="status" aria-live="polite" hidden></p>
   </dialog>
 
+  <dialog id="logout-modal" aria-labelledby="logout-modal-title" aria-describedby="logout-modal-desc">
+    <div class="modal-head">
+      <h3 id="logout-modal-title">¿Cerrar sesión?</h3>
+      <button type="button" class="btn ghost modal-close" id="logout-modal-close">Cerrar</button>
+    </div>
+    <p class="hint" id="logout-modal-desc">Dejarás de sincronizar tus coches y el contador en este dispositivo hasta que vuelvas a iniciar sesión.</p>
+    <div class="row logout-modal-actions">
+      <button type="button" class="btn ghost" id="logout-cancel">Cancelar</button>
+      <button type="button" class="btn" id="logout-confirm">Cerrar sesión</button>
+    </div>
+  </dialog>
+
   <dialog id="refuel-modal">
     <div class="modal-head"><h3 id="modal-title">Registrar repostaje</h3>
       <button type="button" class="btn ghost modal-close" id="modal-close">Cerrar</button></div>

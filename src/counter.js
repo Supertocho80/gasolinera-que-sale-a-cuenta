@@ -3,6 +3,7 @@ import { campoNumerico } from "./campo-numerico.js";
 import {
   actualizarBotonSesion,
   cocheContador,
+  conectarModalCerrarSesion,
   crearControladorBotonGoogle,
   descuentoRepostaje,
   esUsuarioGoogle,
@@ -465,16 +466,20 @@ export function initCounter() {
       .catch(function (err) { $("counter-status").textContent = err.message; });
   });
   var sessionBtn = $("session-btn");
+  var logoutModalCtrl = conectarModalCerrarSesion({
+    modal: $("logout-modal"),
+    btnCancelar: $("logout-cancel"),
+    btnCerrar: $("logout-modal-close"),
+    btnConfirmar: $("logout-confirm"),
+    trigger: sessionBtn,
+    onConfirm: cerrarSesion,
+  });
   if (sessionBtn) {
     sessionBtn.addEventListener("click", function () {
       manejarClickBotonSesion({
         conSesion: Boolean(counter.token),
-        confirmar: function () {
-          var msg = "¿Cerrar sesión?";
-          return window.confirm(currentLang() === "en" ? translateText(msg) : msg);
-        },
         onLogin: openLoginModal,
-        onLogout: cerrarSesion,
+        onRequestLogout: logoutModalCtrl.abrir,
       });
     });
   }

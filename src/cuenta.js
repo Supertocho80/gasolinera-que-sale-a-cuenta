@@ -194,14 +194,65 @@ export function actualizarBotonSesion(btn, sesion = {}, { translate = null } = {
   return estado;
 }
 
-export function manejarClickBotonSesion({ conSesion = false, confirmar, onLogin, onLogout } = {}) {
+export function manejarClickBotonSesion({ conSesion = false, onLogin, onLogout, onRequestLogout } = {}) {
   if (conSesion) {
-    if (typeof confirmar === "function" && !confirmar()) return "cancel";
+    if (typeof onRequestLogout === "function") {
+      onRequestLogout();
+      return "confirm";
+    }
     if (typeof onLogout === "function") onLogout();
     return "logout";
   }
   if (typeof onLogin === "function") onLogin();
   return "login";
+}
+
+export function conectarModalCerrarSesion({
+  modal,
+  btnCancelar,
+  btnCerrar,
+  btnConfirmar,
+  trigger,
+  onConfirm,
+} = {}) {
+  function cerrar() {
+    if (modal && modal.open && typeof modal.close === "function") {
+      modal.close();
+    }
+  }
+
+  function abrir() {
+    if (!modal || typeof modal.showModal !== "function") return;
+    if (!modal.open) modal.showModal();
+    if (btnCancelar && typeof btnCancelar.focus === "function") {
+      btnCancelar.focus();
+    }
+  }
+
+  if (modal && typeof modal.addEventListener === "function") {
+    modal.addEventListener("click", (e) => {
+      if (e && e.target === modal) cerrar();
+    });
+    modal.addEventListener("close", () => {
+      if (trigger && typeof trigger.focus === "function") {
+        trigger.focus();
+      }
+    });
+  }
+  if (btnCancelar && typeof btnCancelar.addEventListener === "function") {
+    btnCancelar.addEventListener("click", cerrar);
+  }
+  if (btnCerrar && typeof btnCerrar.addEventListener === "function") {
+    btnCerrar.addEventListener("click", cerrar);
+  }
+  if (btnConfirmar && typeof btnConfirmar.addEventListener === "function") {
+    btnConfirmar.addEventListener("click", () => {
+      cerrar();
+      if (typeof onConfirm === "function") onConfirm();
+    });
+  }
+
+  return { abrir, cerrar };
 }
 
 export const MSG_GOOGLE_NO_CONFIGURADO =
