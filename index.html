@@ -36,7 +36,7 @@
 
   <nav class="tabs" role="tablist" aria-label="Secciones">
     <button type="button" role="tab" data-tab="ranking" aria-selected="true">Ranking</button>
-    <button type="button" role="tab" data-tab="viaje" aria-selected="false" tabindex="-1">Viaje largo</button>
+    <button type="button" role="tab" data-tab="viaje" aria-selected="false" tabindex="-1">Ruta</button>
     <button type="button" role="tab" data-tab="contador" aria-selected="false" tabindex="-1">Contador</button>
     <button type="button" role="tab" data-tab="sugerencias" aria-selected="false" tabindex="-1">Sugerencias</button>
   </nav>
@@ -219,11 +219,11 @@
 
   <div data-view="viaje" hidden>
   <section class="panel" id="planner-panel">
-    <h2>Planificar viaje largo</h2>
+    <h2>Planificar ruta</h2>
     <div class="plan-form">
     <div class="plan-summary"><span id="plan-summary-text" data-no-i18n></span>
       <button type="button" class="btn ghost" id="plan-change-car">Cambiar coche</button></div>
-    <p class="hint">El viaje largo aplica el consumo urbano de tu coche en los tramos de ciudad de la ruta y el de autovía en el resto y en el desvío a la gasolinera, más 0,5 l/100 km de margen sobre el homologado.</p>
+    <p class="hint">En Ruta se aplica el consumo urbano de tu coche en los tramos de ciudad de la ruta y el de autovía en el resto y en el desvío a la gasolinera, más 0,5 l/100 km de margen sobre el homologado.</p>
     <div class="plan-places">
       <div class="placewrap">
         <label class="fld" for="plan-origin-input"><span>Origen</span></label>
@@ -475,7 +475,7 @@
   </dialog>
 
   <footer>
-    <p><b>Cómo se calcula:</b> para cada gasolinera se mide la ruta por carretera desde tu origen exacto (ida y vuelta, o solo el desvío si pones destino). Cada tramo gasta según sea ciudad o autovía, con los consumos de tu coche, y se suma medio litro de margen. En Viaje largo se aplica el consumo urbano en los tramos de ciudad de la ruta y el de autovía en el resto y en el desvío a la gasolinera, más 0,5 l/100 km de margen. En modo euros gana quien más litros netos te deja (si llenas el depósito, lo que no gastas cuenta como ahorro); en modo litros, quien menos te cuesta en total.</p>
+    <p><b>Cómo se calcula:</b> para cada gasolinera se mide la ruta por carretera desde tu origen exacto (ida y vuelta, o solo el desvío si pones destino). Cada tramo gasta según sea ciudad o autovía, con los consumos de tu coche, y se suma medio litro de margen. En Ruta se aplica el consumo urbano en los tramos de ciudad de la ruta y el de autovía en el resto y en el desvío a la gasolinera, más 0,5 l/100 km de margen. En modo euros gana quien más litros netos te deja (si llenas el depósito, lo que no gastas cuenta como ahorro); en modo litros, quien menos te cuesta en total.</p>
     <p>Precios oficiales del Ministerio para la Transición Ecológica (Geoportal de Gasolineras), que se publican cada media hora. Al abrir la página se piden en directo a la API pública de <a href="https://davito.es/api/gasolineras/docs">davito.es</a>, que los descarga del Ministerio cada 30 minutos; si esa API no responde, se usa la copia de respaldo guardada en el repositorio. Búsqueda de lugares: <a href="https://photon.komoot.io" target="_blank" rel="noopener">Photon</a> y, si no responde, Nominatim (datos OpenStreetMap). Rutas por carretera: OSRM / OpenStreetMap. Para calcular, se envían tu origen y destino al servicio de rutas y tu zona aproximada al buscador; el mapa pide a OpenStreetMap la zona que ves. Los coches y descuentos que edites se guardan en este navegador; si inicias sesión, tus coches se guardan también en tu cuenta (Cloudflare).</p>
   </footer>
 </main>

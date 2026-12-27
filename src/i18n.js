@@ -133,7 +133,7 @@ var I18N_PHRASES = {
   "Se guarda tu texto, la categoría y el contacto si lo pones; no se guarda tu IP en claro. No escribas datos personales que no quieras compartir.":
     "Your text, category and contact (if provided) are saved; your IP is never stored in clear text. Don't include personal data you don't want to share.",
   "Ranking": "Ranking",
-  "Viaje largo": "Long trip",
+  "Ruta": "Route",
   "Contador": "Counter",
   "Tu coche": "Your car",
   "Editar coche": "Edit car",
@@ -239,7 +239,7 @@ var I18N_PHRASES = {
     "Official prices couldn't be loaded right now. Check your connection and reload in a moment.",
   "Actualizar precios ahora": "Update prices now",
   "Cargando precios oficiales…": "Loading official prices…",
-  "Planificar viaje largo": "Plan a long trip",
+  "Planificar ruta": "Plan a route",
   "Cambiar coche o ruta": "Change car or route",
   "Cambiar coche": "Change car",
   "Destino": "Destination",
@@ -339,10 +339,10 @@ var I18N_PHRASES = {
   "¿Quién eres?": "Who are you?",
   "Para guardar un repostaje hace falta una cuenta. Si no tienes, puedes seguir usando la web igual.":
     "You need an account to save a refuel. If you don't have one, you can still use the rest of the site as usual.",
-  "El viaje largo aplica el consumo urbano de tu coche en los tramos de ciudad de la ruta y el de autovía en el resto y en el desvío a la gasolinera, más 0,5 l/100 km de margen sobre el homologado.":
-    "Long trips apply your car's city consumption on urban stretches of the route and motorway consumption on the rest and on the detour to the station, plus a 0.5 l/100 km margin over the rated figure.",
-  "para cada gasolinera se mide la ruta por carretera desde tu origen exacto (ida y vuelta, o solo el desvío si pones destino). Cada tramo gasta según sea ciudad o autovía, con los consumos de tu coche, y se suma medio litro de margen. En Viaje largo se aplica el consumo urbano en los tramos de ciudad de la ruta y el de autovía en el resto y en el desvío a la gasolinera, más 0,5 l/100 km de margen. En modo euros gana quien más litros netos te deja (si llenas el depósito, lo que no gastas cuenta como ahorro); en modo litros, quien menos te cuesta en total.":
-    "for each station the road route from your exact origin is measured (round trip, or just the detour if you set a destination). Each stretch burns fuel at your car's city or motorway consumption, plus a half-litre safety margin. Long trips apply your car's city consumption on urban stretches of the route and motorway consumption on the rest and on the detour to the station, plus a 0.5 l/100 km margin. In euros mode the winner leaves you the most net litres (if you fill the tank, what you don't spend counts as saving); in litres mode, the one that costs you least overall.",
+  "En Ruta se aplica el consumo urbano de tu coche en los tramos de ciudad de la ruta y el de autovía en el resto y en el desvío a la gasolinera, más 0,5 l/100 km de margen sobre el homologado.":
+    "Route mode applies your car's city consumption on urban stretches of the route and motorway consumption on the rest and on the detour to the station, plus a 0.5 l/100 km margin over the rated figure.",
+  "para cada gasolinera se mide la ruta por carretera desde tu origen exacto (ida y vuelta, o solo el desvío si pones destino). Cada tramo gasta según sea ciudad o autovía, con los consumos de tu coche, y se suma medio litro de margen. En Ruta se aplica el consumo urbano en los tramos de ciudad de la ruta y el de autovía en el resto y en el desvío a la gasolinera, más 0,5 l/100 km de margen. En modo euros gana quien más litros netos te deja (si llenas el depósito, lo que no gastas cuenta como ahorro); en modo litros, quien menos te cuesta en total.":
+    "for each station the road route from your exact origin is measured (round trip, or just the detour if you set a destination). Each stretch burns fuel at your car's city or motorway consumption, plus a half-litre safety margin. Route mode applies your car's city consumption on urban stretches of the route and motorway consumption on the rest and on the detour to the station, plus a 0.5 l/100 km margin. In euros mode the winner leaves you the most net litres (if you fill the tank, what you don't spend counts as saving); in litres mode, the one that costs you least overall.",
   "Precios oficiales del Ministerio para la Transición Ecológica (Geoportal de Gasolineras), que se publican cada media hora. Al abrir la página se piden en directo a la API pública de":
     "Official prices from Spain's Ministry for Ecological Transition (Geoportal de Gasolineras), published every half hour. When the page opens they are fetched live from the public API at",
   ", que los descarga del Ministerio cada 30 minutos; si esa API no responde, se usa la copia de respaldo guardada en el repositorio. Búsqueda de lugares:":

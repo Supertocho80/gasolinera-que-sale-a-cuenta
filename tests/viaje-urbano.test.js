@@ -118,14 +118,14 @@ describe("B.4: texto explicativo e i18n (es y en)", () => {
     assert.match(viaje, /0,5 l\/100 km/);
     assert.match(footer, /desvío a la gasolinera/);
 
-    const hintEs = "El viaje largo aplica el consumo urbano de tu coche en los tramos de ciudad de la ruta y el de autovía en el resto y en el desvío a la gasolinera, más 0,5 l/100 km de margen sobre el homologado.";
+    const hintEs = "En Ruta se aplica el consumo urbano de tu coche en los tramos de ciudad de la ruta y el de autovía en el resto y en el desvío a la gasolinera, más 0,5 l/100 km de margen sobre el homologado.";
     const hintEn = translateText(hintEs);
     assert.notEqual(hintEn, hintEs);
     assert.match(hintEn, /city/i);
     assert.match(hintEn, /motorway/i);
     assert.match(hintEn, /detour/i);
 
-    const footerEs = "para cada gasolinera se mide la ruta por carretera desde tu origen exacto (ida y vuelta, o solo el desvío si pones destino). Cada tramo gasta según sea ciudad o autovía, con los consumos de tu coche, y se suma medio litro de margen. En Viaje largo se aplica el consumo urbano en los tramos de ciudad de la ruta y el de autovía en el resto y en el desvío a la gasolinera, más 0,5 l/100 km de margen. En modo euros gana quien más litros netos te deja (si llenas el depósito, lo que no gastas cuenta como ahorro); en modo litros, quien menos te cuesta en total.";
+    const footerEs = "para cada gasolinera se mide la ruta por carretera desde tu origen exacto (ida y vuelta, o solo el desvío si pones destino). Cada tramo gasta según sea ciudad o autovía, con los consumos de tu coche, y se suma medio litro de margen. En Ruta se aplica el consumo urbano en los tramos de ciudad de la ruta y el de autovía en el resto y en el desvío a la gasolinera, más 0,5 l/100 km de margen. En modo euros gana quien más litros netos te deja (si llenas el depósito, lo que no gastas cuenta como ahorro); en modo litros, quien menos te cuesta en total.";
     const footerEn = translateText(footerEs);
     assert.notEqual(footerEn, footerEs);
     assert.match(footerEn, /detour/i);
