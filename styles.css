@@ -2952,12 +2952,25 @@ dialog#logout-modal .modal-head {
   border-bottom: 1px solid var(--line);
 }
 
+dialog#logout-modal .modal-head {
+  justify-content: center;
+  text-align: center;
+}
+
 dialog#logout-modal .logout-modal-actions {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
+  justify-content: center;
   gap: 8px;
   margin-top: 16px;
+}
+
+dialog#logout-modal .logout-modal-actions .btn {
+  flex: 1 1 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
 }
 
 dialog#logout-modal #logout-confirm {

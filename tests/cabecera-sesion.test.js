@@ -136,15 +136,8 @@ test("conectarModalCerrarSesion gestiona apertura, foco, cancelar, Escape, fondo
   assert.equal(modal.open, true);
   assert.equal(focused, "logout-cancel");
 
-  // Cancelar -> cierra sin cerrar sesión y devuelve foco al botón de sesión
+  // Sin botón Cerrar: Cancelar, fondo y Escape cierran sin cerrar sesión
   btnCancelar.emit("click");
-  assert.equal(modal.open, false);
-  assert.equal(confirmed, 0);
-  assert.equal(focused, "session-btn");
-
-  // Botón Cerrar -> cierra sin cerrar sesión
-  ctrl.abrir();
-  btnCerrar.emit("click");
   assert.equal(modal.open, false);
   assert.equal(confirmed, 0);
   assert.equal(focused, "session-btn");
@@ -198,13 +191,15 @@ test("index.html y styles.css definen #logout-modal con el mismo componente y es
   assert.match(fullDialog, /aria-labelledby="logout-modal-title"/);
   assert.match(fullDialog, /aria-describedby="logout-modal-desc"/);
   assert.match(fullDialog, /class="modal-head"/);
-  assert.match(fullDialog, /id="logout-modal-close"/);
+  assert.doesNotMatch(fullDialog, /id="logout-modal-close"/, "#logout-modal no debe tener botón Cerrar");
   assert.match(fullDialog, /id="logout-cancel"[^>]*>Cancelar</);
   assert.match(fullDialog, /id="logout-confirm"[^>]*>Cerrar sesión</);
 
   assert.match(styles, /dialog#car-modal,\s*dialog#logout-modal\s*\{/);
   assert.match(styles, /dialog#car-modal\[open\],\s*dialog#logout-modal\[open\]\s*\{/);
   assert.match(styles, /dialog#car-modal::backdrop,\s*dialog#logout-modal::backdrop\s*\{/);
+  assert.match(styles, /dialog#logout-modal\s+\.modal-head\s*\{[^}]*justify-content:\s*center/);
+  assert.match(styles, /dialog#logout-modal\s+\.logout-modal-actions\s+\.btn\s*\{[^}]*text-align:\s*center/);
 });
 
 test("index.html mantiene un <button> accesible #session-btn en la cabecera sin elementos extra de cuenta", () => {

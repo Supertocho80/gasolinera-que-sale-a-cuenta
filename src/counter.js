@@ -469,7 +469,6 @@ export function initCounter() {
   var logoutModalCtrl = conectarModalCerrarSesion({
     modal: $("logout-modal"),
     btnCancelar: $("logout-cancel"),
-    btnCerrar: $("logout-modal-close"),
     btnConfirmar: $("logout-confirm"),
     trigger: sessionBtn,
     onConfirm: cerrarSesion,
