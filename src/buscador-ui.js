@@ -3,6 +3,12 @@ import { crearBuscador } from './lugares.js';
 export const ERROR_BUSQUEDA = 'No se han podido buscar lugares. Comprueba tu conexión.';
 export const ERROR_SUGERENCIAS = 'Las sugerencias no responden ahora. Pulsa la lupa o Intro para buscar.';
 
+let seqListaId = 0;
+
+function textoCantidadSugerencias(n) {
+  return n === 1 ? '1 sugerencia' : `${n} sugerencias`;
+}
+
 export function avisoZona(lugar, rol = 'origen') {
   if (!lugar || !lugar.esZona || !lugar.label) return '';
   if (rol === 'destino') {
@@ -20,6 +26,7 @@ export function conectarBuscador({
   sesgo,
   onPick,
   trText = (s) => s,
+  listLabel = 'Sugerencias de lugares',
   espera = 350,
   minimo = 3,
   setTimeout: setT = globalThis.setTimeout,
@@ -27,8 +34,41 @@ export function conectarBuscador({
 } = {}) {
   if (!doc || !input || !box) return () => {};
 
+  // Patrón ARIA combobox con listbox (APG 1.2)
+  const idExistente = box.id || box.getAttribute?.('id');
+  const listId = idExistente || `suggest-list-${++seqListaId}`;
+  if (!idExistente) {
+    box.id = listId;
+    box.setAttribute('id', listId);
+  }
+  input.setAttribute('role', 'combobox');
+  input.setAttribute('aria-autocomplete', 'list');
+  input.setAttribute('aria-haspopup', 'listbox');
+  input.setAttribute('aria-expanded', 'false');
+  input.setAttribute('aria-controls', listId);
+  input.removeAttribute('aria-activedescendant');
+
+  // Región viva presente en el DOM antes de anunciar resultados o errores
+  let live = null;
+  if (typeof doc.createElement === 'function') {
+    live = doc.createElement('div');
+    live.className = 'sr-only';
+    live.setAttribute('role', 'status');
+    live.setAttribute('aria-live', 'polite');
+    live.setAttribute('aria-atomic', 'true');
+    if (box.parentNode?.insertBefore) {
+      box.parentNode.insertBefore(live, box.nextSibling || null);
+    } else if (doc.body?.appendChild) {
+      doc.body.appendChild(live);
+    }
+  }
+
   let items = [];
   let activeIdx = -1;
+
+  function anunciar(texto) {
+    if (live) live.textContent = texto;
+  }
 
   function setActive(idx) {
     activeIdx = idx;
@@ -38,6 +78,14 @@ export function conectarBuscador({
       buttons[i].classList.toggle('is-active', on);
       buttons[i].setAttribute('aria-selected', String(on));
     }
+    const activo = activeIdx >= 0 ? buttons[activeIdx] : null;
+    if (activo) {
+      const actId = activo.id || activo.getAttribute?.('id');
+      if (actId) input.setAttribute('aria-activedescendant', actId);
+      activo.scrollIntoView?.({ block: 'nearest' });
+    } else {
+      input.removeAttribute('aria-activedescendant');
+    }
   }
 
   function cerrar() {
@@ -45,6 +93,11 @@ export function conectarBuscador({
     activeIdx = -1;
     box.hidden = true;
     box.replaceChildren();
+    box.removeAttribute('role');
+    box.removeAttribute('aria-label');
+    input.setAttribute('aria-expanded', 'false');
+    input.removeAttribute('aria-activedescendant');
+    anunciar('');
   }
 
   function elegir(idx) {
@@ -59,11 +112,17 @@ export function conectarBuscador({
   function mostrarMensaje(texto, extraClass) {
     items = [];
     activeIdx = -1;
+    const msg = trText(texto);
+    box.removeAttribute('role');
+    box.removeAttribute('aria-label');
+    input.setAttribute('aria-expanded', 'false');
+    input.removeAttribute('aria-activedescendant');
     const div = doc.createElement('div');
     div.className = extraClass ? `suggest-empty ${extraClass}` : 'suggest-empty';
-    div.textContent = trText(texto);
+    div.textContent = msg;
     box.replaceChildren(div);
     box.hidden = false;
+    anunciar(msg);
   }
 
   function renderLista(lista) {
@@ -77,6 +136,11 @@ export function conectarBuscador({
       const b = doc.createElement('button');
       b.type = 'button';
       b.className = 'suggest-item';
+      const optId = `${listId}-opt-${i}`;
+      b.id = optId;
+      b.setAttribute('id', optId);
+      b.setAttribute('role', 'option');
+      b.setAttribute('tabindex', '-1');
       b.setAttribute('data-i', String(i));
       b.setAttribute('data-no-i18n', '');
       b.setAttribute('aria-selected', 'false');
@@ -96,8 +160,13 @@ export function conectarBuscador({
       b.addEventListener('click', () => elegir(i));
       return b;
     });
+    box.setAttribute('role', 'listbox');
+    box.setAttribute('aria-label', trText(listLabel));
     box.replaceChildren(...nodes);
     box.hidden = false;
+    input.setAttribute('aria-expanded', 'true');
+    input.removeAttribute('aria-activedescendant');
+    anunciar(trText(textoCantidadSugerencias(lista.length)));
   }
 
   const buscador = crearBuscador({

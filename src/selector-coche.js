@@ -207,17 +207,25 @@ export function initSelectorCoche(contenedor, alElegir) {
   inputBuscar.type = 'search';
   inputBuscar.autocomplete = 'off';
   inputBuscar.placeholder = t.buscarPlaceholder;
+  inputBuscar.setAttribute('role', 'combobox');
+  inputBuscar.setAttribute('aria-autocomplete', 'list');
+  inputBuscar.setAttribute('aria-haspopup', 'listbox');
   inputBuscar.setAttribute('aria-controls', idListaSug);
   inputBuscar.setAttribute('aria-expanded', 'false');
 
   const listaSug = document.createElement('div');
   listaSug.className = 'sc-suggestions';
   listaSug.id = idListaSug;
-  listaSug.setAttribute('role', 'listbox');
-  listaSug.setAttribute('aria-label', t.sugerenciasAria);
   listaSug.hidden = true;
 
-  bloqueBuscar.append(labelBuscar, inputBuscar, listaSug);
+  // Región viva presente en el DOM antes de anunciar sugerencias
+  const estadoSug = document.createElement('div');
+  estadoSug.className = 'sr-only';
+  estadoSug.setAttribute('role', 'status');
+  estadoSug.setAttribute('aria-live', 'polite');
+  estadoSug.setAttribute('aria-atomic', 'true');
+
+  bloqueBuscar.append(labelBuscar, inputBuscar, listaSug, estadoSug);
   cuerpo.appendChild(bloqueBuscar);
 
   // Selects y depósito
@@ -412,10 +420,37 @@ export function initSelectorCoche(contenedor, alElegir) {
     preview.hidden = false;
   }
 
+  let sugerenciasActuales = [];
+  let sugActiva = -1;
+
+  function setSugActiva(idx) {
+    sugActiva = idx;
+    const botones = [...listaSug.querySelectorAll('.sc-suggestion')];
+    for (let i = 0; i < botones.length; i++) {
+      const on = i === sugActiva;
+      botones[i].classList?.toggle?.('is-active', on);
+      botones[i].setAttribute('aria-selected', String(on));
+    }
+    const activo = sugActiva >= 0 ? botones[sugActiva] : null;
+    if (activo) {
+      const actId = activo.id || activo.getAttribute?.('id');
+      if (actId) inputBuscar.setAttribute('aria-activedescendant', actId);
+      activo.scrollIntoView?.({ block: 'nearest' });
+    } else {
+      inputBuscar.removeAttribute?.('aria-activedescendant');
+    }
+  }
+
   function ocultarSugerencias() {
+    sugerenciasActuales = [];
+    sugActiva = -1;
     listaSug.replaceChildren();
     listaSug.hidden = true;
+    listaSug.removeAttribute?.('role');
+    listaSug.removeAttribute?.('aria-label');
     inputBuscar.setAttribute('aria-expanded', 'false');
+    inputBuscar.removeAttribute?.('aria-activedescendant');
+    estadoSug.textContent = '';
   }
 
   function resetMotor() {
@@ -620,66 +655,64 @@ export function initSelectorCoche(contenedor, alElegir) {
     const resultados = buscarModelos(catalogo, texto, 8);
     listaSug.replaceChildren();
     if (resultados.length === 0) {
+      sugerenciasActuales = [];
+      sugActiva = -1;
+      listaSug.removeAttribute?.('role');
+      listaSug.removeAttribute?.('aria-label');
+      inputBuscar.setAttribute('aria-expanded', 'false');
+      inputBuscar.removeAttribute?.('aria-activedescendant');
       const vacio = document.createElement('p');
       vacio.className = 'sc-suggestions-empty';
       vacio.textContent = t.sinSugerencias;
       listaSug.appendChild(vacio);
       listaSug.hidden = false;
-      inputBuscar.setAttribute('aria-expanded', 'true');
+      estadoSug.textContent = t.sinSugerencias;
       return;
     }
 
-    for (const item of resultados) {
+    sugerenciasActuales = resultados;
+    sugActiva = -1;
+    for (let i = 0; i < resultados.length; i++) {
+      const item = resultados[i];
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'sc-suggestion';
+      const optId = `${idListaSug}-opt-${i}`;
+      btn.id = optId;
+      btn.setAttribute('id', optId);
       btn.setAttribute('role', 'option');
+      btn.setAttribute('tabindex', '-1');
+      btn.setAttribute('aria-selected', 'false');
       btn.textContent = `${item.marca} ${item.modelo}`;
       btn.addEventListener('click', () => elegirSugerencia(item));
-      btn.addEventListener('keydown', (ev) => {
-        const botones = [...listaSug.querySelectorAll('.sc-suggestion')];
-        const idx = botones.indexOf(btn);
-        if (ev.key === 'ArrowDown') {
-          ev.preventDefault();
-          const next = botones[idx + 1] || botones[0];
-          next?.focus();
-        } else if (ev.key === 'ArrowUp') {
-          ev.preventDefault();
-          if (idx <= 0) {
-            inputBuscar.focus();
-          } else {
-            botones[idx - 1].focus();
-          }
-        } else if (ev.key === 'Escape') {
-          ev.preventDefault();
-          ocultarSugerencias();
-          inputBuscar.focus();
-        }
-      });
       listaSug.appendChild(btn);
     }
+    listaSug.setAttribute('role', 'listbox');
+    listaSug.setAttribute('aria-label', t.sugerenciasAria);
     listaSug.hidden = false;
     inputBuscar.setAttribute('aria-expanded', 'true');
+    inputBuscar.removeAttribute?.('aria-activedescendant');
+    estadoSug.textContent = t.nSugerencias(resultados.length);
   }
 
   inputBuscar.addEventListener('input', renderSugerencias);
   inputBuscar.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape') {
-      ocultarSugerencias();
+      if (!listaSug.hidden) {
+        ev.preventDefault?.();
+        ocultarSugerencias();
+      }
       return;
     }
-    if (ev.key === 'ArrowDown' && !listaSug.hidden) {
-      const primero = listaSug.querySelector('.sc-suggestion');
-      if (primero) {
-        ev.preventDefault();
-        primero.focus();
-      }
-    } else if (ev.key === 'Enter' && !listaSug.hidden) {
-      const primero = listaSug.querySelector('.sc-suggestion');
-      if (primero) {
-        ev.preventDefault();
-        primero.click();
-      }
+    if (ev.key === 'ArrowDown' && !listaSug.hidden && sugerenciasActuales.length > 0) {
+      ev.preventDefault?.();
+      setSugActiva((sugActiva + 1) % sugerenciasActuales.length);
+    } else if (ev.key === 'ArrowUp' && !listaSug.hidden && sugerenciasActuales.length > 0) {
+      ev.preventDefault?.();
+      setSugActiva(sugActiva <= 0 ? sugerenciasActuales.length - 1 : sugActiva - 1);
+    } else if (ev.key === 'Enter' && !listaSug.hidden && sugerenciasActuales.length > 0) {
+      ev.preventDefault?.();
+      elegirSugerencia(sugerenciasActuales[sugActiva >= 0 ? sugActiva : 0]);
     }
   });
 

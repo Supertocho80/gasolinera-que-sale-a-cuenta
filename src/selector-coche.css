@@ -94,7 +94,7 @@
   display: flex;
   flex-direction: column;
   margin-top: 4px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-line);
   border-radius: 3px;
   background: var(--surface);
   overflow: hidden;
@@ -120,7 +120,8 @@
   border-bottom: 0;
 }
 
-.sc-suggestion:hover {
+.sc-suggestion:hover,
+.sc-suggestion.is-active {
   background: var(--chip, var(--surface));
 }
 
@@ -166,7 +167,7 @@
   width: 100%;
   min-height: 44px;
   padding: 8px 10px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-line);
   border-radius: 3px;
   background: var(--surface);
   color: var(--ink);
@@ -223,7 +224,10 @@
 }
 
 .sc-select:disabled {
-  opacity: 0.55;
+  opacity: 1;
+  color: var(--muted);
+  background: var(--chip, var(--surface));
+  border-style: dashed;
   cursor: not-allowed;
 }
 
@@ -235,7 +239,7 @@
 .sc-retry {
   min-height: 44px;
   padding: 10px 16px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-line);
   border-radius: 3px;
   background: var(--ink);
   color: var(--surface);
@@ -246,7 +250,11 @@
 }
 
 .sc-btn:disabled {
-  opacity: 0.45;
+  opacity: 1;
+  color: var(--muted);
+  background: var(--chip, var(--surface));
+  border-color: var(--control-line);
+  border-style: dashed;
   cursor: not-allowed;
 }
 
