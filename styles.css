@@ -1179,8 +1179,8 @@ input[aria-invalid="true"] {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 7px 12px;
-  min-height: 40px;
+  padding: 7px 14px;
+  min-height: 48px;
   border: 1px solid var(--accent);
   background: var(--chip);
   color: var(--ink);
@@ -1863,7 +1863,7 @@ details.panel summary {
   padding: 6px 12px;
   font-size: 0.84rem;
   font-weight: 600;
-  min-height: 44px;
+  min-height: 48px;
 }
 
 .refresh[disabled] {
@@ -1884,6 +1884,49 @@ details.panel summary {
   border-bottom: 1px solid var(--line);
   padding: 12px 0;
   margin: 8px 0 4px;
+}
+
+.sort-field {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.sort-label {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--muted);
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+.sort-seg {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 1px solid var(--control-line);
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.sort-seg button {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  min-height: 48px;
+  padding: 8px 10px;
+  font-weight: 700;
+  font-size: 0.88rem;
+  white-space: nowrap;
+}
+
+.sort-seg button + button {
+  border-left: 1px solid var(--control-line);
+}
+
+.sort-seg button[aria-pressed="true"] {
+  background: var(--ink-fill);
+  color: var(--ink-fill-text);
 }
 
 .filter-field {
@@ -1907,15 +1950,15 @@ details.panel summary {
 }
 
 .filter-input-wrap input {
-  padding-right: 46px;
+  padding-right: 50px;
 }
 
 .filter-clear {
   position: absolute;
   right: 0;
-  min-height: 44px;
-  width: 44px;
-  height: 44px;
+  min-height: 48px;
+  width: 48px;
+  height: 48px;
   padding: 0;
   border: 0;
   border-radius: 3px;
@@ -1993,16 +2036,17 @@ details.panel summary {
   font-family: var(--font-serif);
   font-size: 1.9rem;
   font-weight: 500;
-  line-height: 0.95;
+  line-height: 1.1;
   color: var(--muted);
   text-align: center;
   font-variant-numeric: tabular-nums;
-  padding-bottom: 4px;
+  padding-bottom: 0;
 }
 
 .winner .rank {
   color: var(--ink);
   font-weight: 600;
+  padding-bottom: 8px;
   border-bottom: 2px solid var(--accent);
 }
 
@@ -2319,7 +2363,8 @@ details.panel summary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 44px;
+  gap: 7px;
+  min-height: 48px;
   background: var(--ink-fill);
   color: var(--ink-fill-text);
   border: 1.5px solid var(--ink-fill);
@@ -2344,6 +2389,10 @@ details.panel summary {
 
 .map-btn {
   width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
   border: 1px solid var(--line-strong);
   background: var(--surface);
   color: var(--ink);
@@ -2351,7 +2400,11 @@ details.panel summary {
   font-size: 0.88rem;
   border-radius: 3px;
   padding: 8px 12px;
-  min-height: 44px;
+  min-height: 48px;
+}
+
+.btn-ico {
+  flex: 0 0 auto;
 }
 
 .nav-options {
@@ -2368,7 +2421,7 @@ details.panel summary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 44px;
+  min-height: 48px;
   border: 1px solid var(--control-line);
   background: var(--surface);
   color: var(--ink);
@@ -3015,6 +3068,10 @@ footer a {
     color: var(--ink);
   }
 
+  .sort-seg button:not([aria-pressed="true"]):hover {
+    background: var(--chip);
+  }
+
   .suggest button:hover {
     background: var(--chip);
   }
@@ -3053,11 +3110,6 @@ footer a {
   .seg button,
   .unit-seg button,
   .tabs button,
-  .nav-opt,
-  .go,
-  .map-btn,
-  .refresh,
-  .filter-clear,
   .check,
   input[type="text"],
   input[type="number"],
@@ -3065,6 +3117,16 @@ footer a {
   input[type="password"],
   select {
     min-height: 44px;
+  }
+
+  .sort-seg button,
+  .refresh,
+  .filter-clear,
+  .filter-chip,
+  .nav-opt,
+  .go,
+  .map-btn {
+    min-height: 48px;
   }
 
   .leaflet-bar a {
