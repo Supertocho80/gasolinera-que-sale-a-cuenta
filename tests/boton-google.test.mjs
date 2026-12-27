@@ -115,12 +115,13 @@ describe("Botón Continuar con Google en modal Iniciar sesión (HTML, CSS y wiri
     assert.match(modal, /id="modal-google-msg"[^>]*aria-live="polite"/, "Falta #modal-google-msg con aria-live=polite");
   });
 
-  it("styles.css estiliza .google-fallback-btn como el botón oficial rectangular (4px, 40px, claro/oscuro, icono G sobre blanco en claro y foco visible)", () => {
+  it("styles.css estiliza .google-fallback-btn como el botón oficial rectangular (4px, >=44px adaptable, claro/oscuro, icono G sobre blanco en claro y foco visible)", () => {
     const match = STYLES_CSS.match(/\.google-fallback-btn\s*\{([^}]*)\}/);
     assert.ok(match, "Falta .google-fallback-btn en styles.css");
     const block = match[1];
     assert.match(block, /border-radius:\s*4px\b/, "Debe ser rectangular con border-radius: 4px");
-    assert.match(block, /(?:^|;|\s)height:\s*40px\b/, "Debe medir 40px de alto");
+    assert.match(block, /(?:^|;|\s)min-height:\s*44px\b/, "Debe medir al menos 44px de alto");
+    assert.match(block, /(?:^|;|\s)height:\s*auto\b/, "Debe crecer con height: auto al escalar fuente");
     assert.match(block, /width:\s*min\(100%,\s*320px\)/, "Debe tener width: min(100%, 320px)");
     assert.match(block, /background:\s*#202124\b/i, "En tema claro debe usar fondo #202124");
     assert.match(block, /color:\s*#fff(?:fff)?\b/i, "En tema claro debe usar texto #fff");

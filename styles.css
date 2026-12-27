@@ -1920,35 +1920,35 @@ details.panel summary {
 
 .sort-label {
   display: block;
-  font-size: 0.78rem;
+  font-size: 0.9375rem;
   color: var(--muted);
   margin-bottom: 4px;
   font-weight: 600;
 }
 
 .sort-seg {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
   border: 1px solid var(--control-line);
   border-radius: 3px;
   overflow: hidden;
-  background: var(--bg);
+  background: var(--control-line);
 }
 
 .sort-seg button {
+  flex: 1 1 5.5rem;
+  min-width: 0;
   border: 0;
   border-radius: 0;
-  background: transparent;
+  background: var(--bg);
   color: var(--ink);
   min-height: 48px;
   padding: 8px 10px;
   font-weight: 700;
-  font-size: 0.88rem;
-  white-space: nowrap;
-}
-
-.sort-seg button + button {
-  border-left: 1px solid var(--control-line);
+  font-size: 0.9375rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .sort-seg button[aria-pressed="true"] {

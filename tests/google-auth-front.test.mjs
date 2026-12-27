@@ -63,14 +63,14 @@ test("esUsuarioGoogle y tieneAccesoContador distinguen usuarios g:... de USERS",
   );
 });
 
-test("nombreSesion y etiquetaBotonSesion muestran nombre para Google y Contador para USERS", () => {
+test("nombreSesion y etiquetaBotonSesion muestran solo Hola <nombre> con sesión activa", () => {
   assert.equal(nombreSesion({ user: "g:123", name: "Ana García" }), "Ana García");
   assert.equal(nombreSesion({ user: "g:123", name: "" }), "Google");
   assert.equal(nombreSesion({ user: "aleix", name: "" }), "Aleix");
 
   assert.equal(etiquetaBotonSesion({ token: "", user: "", name: "" }), "Iniciar sesión");
-  assert.equal(etiquetaBotonSesion({ token: "t", user: "aleix", name: "" }), "Hola, Aleix · Contador");
-  assert.equal(etiquetaBotonSesion({ token: "t", user: "g:123", name: "Ana García" }), "Hola, Ana García");
+  assert.equal(etiquetaBotonSesion({ token: "t", user: "aleix", name: "" }), "Hola Aleix");
+  assert.equal(etiquetaBotonSesion({ token: "t", user: "g:123", name: "Ana García" }), "Hola Ana García");
 });
 
 test("al cerrar sesión o cambiar de cuenta los coches de perfil NO se mezclan ni suben a otra cuenta", async () => {
@@ -292,7 +292,7 @@ test("al recargar, si /auth/refresh asciende g:<sub> a aleix: guarda token/usuar
       user: storage.getItem("counter-user"),
       name: storage.getItem("counter-name"),
     }),
-    "Hola, Aleix Díaz",
+    "Hola Aleix Díaz",
   );
   assert.equal(tieneAccesoContador(storage), false);
 
@@ -316,14 +316,14 @@ test("al recargar, si /auth/refresh asciende g:<sub> a aleix: guarda token/usuar
   assert.equal(storage.getItem("counter-user"), "aleix");
   assert.equal(storage.getItem("counter-auth"), "google");
 
-  // 3. Botón arriba a la derecha se actualiza a "Hola, Aleix · Contador" sin recargar
+  // 3. Botón arriba a la derecha se actualiza a "Hola Aleix" sin recargar
   assert.equal(
     etiquetaBotonSesion({
       token: storage.getItem("counter-token"),
       user: storage.getItem("counter-user"),
       name: storage.getItem("counter-name"),
     }),
-    "Hola, Aleix · Contador",
+    "Hola Aleix",
   );
   assert.equal(tieneAccesoContador(storage), true);
   for (const preset of PRESETS_CUENTA) {

@@ -125,12 +125,11 @@ describe("Cabecera: (1) texto de arriba a la derecha en máximo 2 líneas", () =
     );
   });
 
-  it("styles.css limita .sub a un máximo de 2 líneas", () => {
+  it("styles.css permite que .sub envuelva sin recortar líneas al escalar fuente", () => {
     const subBlocks = getBlock(STYLES_CSS, ".sub");
     assert.ok(subBlocks.length > 0, "Debe existir regla .sub en styles.css");
     const css = subBlocks.join("\n");
-    assert.match(css, /-webkit-line-clamp\s*:\s*2\b/, ".sub debe tener -webkit-line-clamp: 2");
-    assert.match(css, /overflow\s*:\s*hidden\b/, ".sub debe tener overflow: hidden");
+    assert.doesNotMatch(css, /-webkit-line-clamp\s*:/, ".sub no debe recortar líneas con -webkit-line-clamp");
   });
 });
 
@@ -169,7 +168,7 @@ describe("Cabecera: (3) botón de tema solo icono sol/luna, aria-label y persist
     assert.doesNotMatch(LAYOUT_CSS, /\.theme-btn-txt\s*\{[^}]*display\s*:\s*inline/);
   });
 
-  it("initTheme muestra solo icono, actualiza aria-label y persiste en localStorage", () => {
+  it("initTheme muestra solo icono, actualiza aria-label y sigue al sistema al recargar sin persistir en localStorage", () => {
     const dom = createFakeDom("light", false);
     initTheme();
 
@@ -181,18 +180,17 @@ describe("Cabecera: (3) botón de tema solo icono sol/luna, aria-label y persist
 
     dom.themeBtn.click();
     assert.equal(dom.docAttrs.get("data-theme"), "dark");
-    assert.equal(dom.storage.get("theme"), "dark");
+    assert.equal(dom.storage.get("theme"), undefined);
     assert.equal(dom.themeBtn.children.length, 1);
     assert.equal(dom.themeBtn.children[0].getAttribute("aria-hidden"), "true");
     assert.equal(dom.themeBtn.textContent, "\u2600\uFE0F");
     assert.match(dom.themeBtn.getAttribute("aria-label"), /claro|light/i);
 
-    // Simula recarga conservando localStorage
-    const savedAfterClick = dom.storage.get("theme");
-    const dom2 = createFakeDom(savedAfterClick, false);
+    // Simula recarga: vuelve a seguir al sistema (claro en este caso)
+    const dom2 = createFakeDom(undefined, false);
     initTheme();
-    assert.equal(dom2.docAttrs.get("data-theme"), "dark");
-    assert.equal(dom2.themeBtn.textContent, "\u2600\uFE0F");
+    assert.equal(dom2.docAttrs.get("data-theme"), "light");
+    assert.equal(dom2.themeBtn.textContent, "\u{1F319}");
   });
 });
 
