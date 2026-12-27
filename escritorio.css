@@ -66,11 +66,11 @@
 }
 
 .calc-progress-text {
-  font-size: 0.82rem;
+  font-size: 0.9375rem;
   font-weight: 600;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
-  line-height: 1.25;
+  line-height: 1.3;
 }
 
 /* 2. Columnas extra por fila mediante container query en .results-col */
@@ -108,24 +108,23 @@
 }
 
 .st-col-lbl {
-  font-size: 0.68rem;
+  font-size: 0.9375rem;
   font-weight: 600;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.02em;
   text-transform: uppercase;
   color: var(--muted);
-  line-height: 1.2;
+  line-height: 1.25;
   overflow-wrap: anywhere;
 }
 
 .st-col-val {
-  font-size: 0.84rem;
+  font-size: 1rem;
   font-weight: 600;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
-  line-height: 1.25;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.3;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .st-col.is-missing .st-col-val {
@@ -220,7 +219,7 @@
   border-radius: 3px;
   padding: 2px 6px;
   font-family: var(--font-sans);
-  font-size: 0.72rem;
+  font-size: 0.9375rem;
   font-weight: 700;
   line-height: 1.25;
   pointer-events: none;
@@ -235,7 +234,7 @@
   border-radius: 4px;
   padding: 4px 8px;
   font-family: var(--font-sans);
-  font-size: 0.78rem;
+  font-size: 0.9375rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.24);
@@ -263,7 +262,7 @@
   margin: 12px 14px;
   font-family: var(--font-sans);
   color: var(--ink);
-  min-width: 190px;
+  min-width: min(190px, 70vw);
 }
 
 .leaflet-popup.map-station-popup a.leaflet-popup-close-button {
@@ -330,7 +329,7 @@
   border: 1px solid var(--line);
   background: var(--chip);
   color: var(--saving);
-  font-size: 0.76rem;
+  font-size: 0.9375rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -344,7 +343,7 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 0.8rem;
+  font-size: 0.9375rem;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -367,7 +366,7 @@
   background: var(--accent-fill);
   color: var(--accent-ink);
   font-family: var(--font-sans);
-  font-size: 0.86rem;
+  font-size: 1rem;
   font-weight: 700;
   cursor: pointer;
 }
@@ -390,7 +389,7 @@
   background: var(--ink-fill);
   color: var(--ink-fill-text);
   font-family: var(--font-sans);
-  font-size: 0.88rem;
+  font-size: 1rem;
   font-weight: 700;
   cursor: pointer;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);

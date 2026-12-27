@@ -55,8 +55,8 @@
     flex: 1 1 100px;
     min-width: 0;
     gap: 0.35em;
-    font-size: 0.72rem;
-    letter-spacing: 0.06em;
+    font-size: 0.9375rem;
+    letter-spacing: 0.05em;
   }
 
   .masthead-sep,
@@ -72,7 +72,7 @@
     min-height: 44px;
     min-width: 44px;
     padding: 6px 8px;
-    font-size: 0.78rem;
+    font-size: 0.9375rem;
   }
 
   .top-actions #session-btn {
@@ -85,9 +85,9 @@
   }
 
   .masthead-title {
-    font-size: clamp(2rem, 11vw, 2.7rem);
-    line-height: 0.94;
-    letter-spacing: -0.03em;
+    font-size: clamp(1.65rem, 9.5vw, 2.6rem);
+    line-height: 1;
+    letter-spacing: -0.025em;
     margin: 8px 0;
     text-wrap: initial;
   }
@@ -98,12 +98,10 @@
     gap: 8px;
     margin: 0 0 8px;
     font-family: var(--font-serif);
-    font-size: 0.9rem;
-    line-height: 1.25;
+    font-size: 0.9375rem;
+    line-height: 1.35;
     color: var(--muted);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
   }
 
   .masthead-tagline::before {
@@ -133,7 +131,7 @@
   }
 
   .answer-metric b {
-    font-size: 1.1rem;
+    font-size: 1.15rem;
   }
 
   .ranking-map {
@@ -150,7 +148,7 @@
   }
 
   .seg {
-    grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr));
   }
 
   .actions {
@@ -184,7 +182,7 @@
   }
 
   .stat b {
-    font-size: 0.88rem;
+    font-size: 1rem;
   }
 
   .rm-item {
@@ -192,21 +190,21 @@
   }
 
   .rm-item b {
-    font-size: 0.84rem;
+    font-size: 0.9375rem;
   }
 
   .grid2 {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
     gap: 8px;
   }
 
   .counter-grid {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
     gap: 10px;
   }
 
   .tabs button {
-    font-size: 0.88rem;
+    font-size: 0.9375rem;
   }
 }
 
@@ -254,17 +252,33 @@
     grid-template-columns: 1fr;
   }
 
+  .st-row-btn {
+    grid-template-columns: auto minmax(0, 1fr) 16px;
+    gap: 6px 8px;
+  }
+
+  .pricebox {
+    grid-column: 2 / 3;
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .st-chevron {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+  }
+
   .unit-seg button {
-    padding: 0 10px;
-    font-size: 0.86rem;
+    padding: 6px 10px;
+    font-size: 0.9375rem;
   }
 
   .price {
-    font-size: 1.1rem;
+    font-size: 1.15rem;
   }
 
   .price-saving {
-    font-size: 0.82rem;
+    font-size: 0.9375rem;
   }
 }
 
@@ -382,8 +396,8 @@
   .sub {
     max-width: 48ch;
     margin: 0;
-    font-size: 0.9rem;
-    line-height: 1.32;
+    font-size: 0.9375rem;
+    line-height: 1.35;
     border-left: 1px solid var(--line);
     padding-left: 16px;
   }
@@ -535,8 +549,8 @@
   }
 
   .sub {
-    font-size: 0.86rem;
-    line-height: 1.28;
+    font-size: 0.9375rem;
+    line-height: 1.32;
     margin: 0;
   }
 

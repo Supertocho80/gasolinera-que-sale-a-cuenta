@@ -16,7 +16,7 @@
   min-height: 44px;
   padding: 10px 14px;
   font-weight: 600;
-  font-size: 0.95rem;
+  font-size: 1.0625rem;
   cursor: pointer;
   list-style: none;
   color: var(--ink);
@@ -61,14 +61,14 @@
   border-radius: 3px;
   background: var(--chip, var(--surface));
   color: var(--ink);
-  font-size: 0.88rem;
+  font-size: 0.9375rem;
   line-height: 1.4;
 }
 
 .sc-aviso-indice,
 .sc-aviso-marca {
   margin: 10px 0 0;
-  font-size: 0.85rem;
+  font-size: 0.9375rem;
   line-height: 1.4;
   color: var(--muted);
 }
@@ -79,7 +79,7 @@
   align-items: center;
   gap: 8px;
   padding: 12px 0 4px;
-  font-size: 0.9rem;
+  font-size: 1rem;
   color: var(--muted);
 }
 
@@ -111,7 +111,7 @@
   background: var(--surface);
   color: var(--ink);
   font: inherit;
-  font-size: 0.95rem;
+  font-size: 1.0625rem;
   text-align: left;
   cursor: pointer;
 }
@@ -128,13 +128,13 @@
 .sc-suggestions-empty {
   margin: 0;
   padding: 10px 12px;
-  font-size: 0.88rem;
+  font-size: 0.9375rem;
   color: var(--muted);
 }
 
 .sc-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
   gap: 10px;
   margin-top: 12px;
 }
@@ -157,7 +157,7 @@
 }
 
 .sc-label {
-  font-size: 0.82rem;
+  font-size: 0.9375rem;
   font-weight: 600;
   color: var(--muted);
 }
@@ -172,13 +172,13 @@
   background: var(--surface);
   color: var(--ink);
   font: inherit;
-  font-size: 1rem;
+  font-size: 1.0625rem;
   box-sizing: border-box;
 }
 
 .sc-field-note {
   margin: 2px 0 0;
-  font-size: 0.8rem;
+  font-size: 0.9375rem;
   line-height: 1.35;
   color: var(--muted);
 }
@@ -191,7 +191,7 @@
   border-radius: 3px;
   background: var(--chip, var(--surface));
   color: var(--ink);
-  font-size: 0.88rem;
+  font-size: 0.9375rem;
   line-height: 1.4;
 }
 
@@ -205,7 +205,7 @@
   border-radius: 3px;
   background: var(--chip, var(--surface));
   color: var(--ink);
-  font-size: 0.88rem;
+  font-size: 0.9375rem;
 }
 
 .sc-preview-main {
@@ -219,7 +219,7 @@
   border-radius: 3px;
   background: var(--surface);
   color: var(--ink);
-  font-size: 0.82rem;
+  font-size: 0.9375rem;
   line-height: 1.35;
 }
 
@@ -244,7 +244,7 @@
   background: var(--ink);
   color: var(--surface);
   font: inherit;
-  font-size: 0.92rem;
+  font-size: 1rem;
   font-weight: 600;
   cursor: pointer;
 }
@@ -265,14 +265,14 @@
 
 .sc-missing {
   margin: 8px 0 0;
-  font-size: 0.84rem;
+  font-size: 0.9375rem;
   line-height: 1.35;
   color: var(--muted);
 }
 
 .sc-status {
   margin: 10px 0 0;
-  font-size: 0.88rem;
+  font-size: 0.9375rem;
   line-height: 1.4;
   color: var(--ink);
 }
@@ -294,7 +294,7 @@
 
 .sc-note {
   margin: 10px 0 0;
-  font-size: 0.8rem;
+  font-size: 0.9375rem;
   line-height: 1.4;
   color: var(--muted);
 }
@@ -307,5 +307,5 @@
 
 .sc-preview-note {
   margin: 4px 0 0;
-  font-size: 0.85rem;
+  font-size: 0.9375rem;
 }
