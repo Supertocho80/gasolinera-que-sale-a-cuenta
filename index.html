@@ -47,7 +47,7 @@
   </div>
 
   <div data-view="ranking">
-  <button type="button" class="filter-chip" id="filter-chip" hidden></button>
+  <button type="button" class="filter-chip" id="filter-chip" aria-label="Quitar filtro activo" hidden></button>
   <div class="ranking-layout">
 
   <section class="answer-section" id="featured-answer" aria-live="polite" aria-label="Hoy te sale a cuenta">
@@ -170,7 +170,7 @@
     <div class="results-head">
       <div class="results-title-wrap">
         <h2 id="results-title">La liga del ahorro</h2>
-        <span class="results-order">Ordenadas por ahorro neto</span>
+        <span class="results-order" id="results-order">Ordenadas por ahorro neto</span>
       </div>
       <div class="results-meta-row">
         <span class="when" id="prices-when"></span>
@@ -181,6 +181,14 @@
     <p class="hint" id="ref-origin-note" hidden>El ahorro se calcula frente a la gasolinera más cercana a tu punto de salida.</p>
     <p class="hint" id="route-notice" hidden></p>
     <div class="results-tools">
+      <div class="sort-field">
+        <span class="sort-label" id="ranking-sort-label">Ordenar lista por</span>
+        <div class="sort-seg" id="ranking-sort" role="group" aria-labelledby="ranking-sort-label">
+          <button type="button" data-sort="ahorro" aria-pressed="true">Ahorro</button>
+          <button type="button" data-sort="precio" aria-pressed="false">Precio</button>
+          <button type="button" data-sort="distancia" aria-pressed="false">Distancia</button>
+        </div>
+      </div>
       <div class="filter-field">
         <label for="station-filter">Filtrar gasolineras</label>
         <div class="filter-input-wrap">

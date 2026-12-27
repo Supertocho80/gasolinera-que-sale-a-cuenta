@@ -13,6 +13,7 @@ import { initEditarCoche } from "./editar-coche.js";
 import { columnasFila, ordenBloques, separarPines, textoProgreso } from "./escritorio.js";
 import { currentLang, initI18n, translateText } from "./i18n.js";
 import { loadLeaflet } from "./leaflet-loader.js";
+import { normalizarOrdenRanking, ordenarIndicesRanking, textoOrdenRanking } from "./orden-ranking.js";
 import { classifyStep, precargarMixes, routeMix, routeSegments, routeSteps } from "./osrm.js";
 import { avisoSinDestino, directaEstimada, puntuar, reintentarFallidas, textoComparadas } from "./puntuacion.js";
 import { renderPanelDescuentos } from "./panel-descuentos.js";
@@ -59,7 +60,7 @@ export var state = {
   destination: null,
   stations: null, pricesFecha: "", pricesSource: "", pricesError: false, refreshing: false, lastRefreshTry: 0,
   lastList: [], lastDirect: null, routeLine: null, routeLineEstimated: false, seq: 0,
-  stationFilter: "", showOtherFuel: false, selectedKey: ""
+  stationFilter: "", showOtherFuel: false, selectedKey: "", sortBy: "ahorro"
 };
 var LAST_ORIGIN_KEY = "gasolinera_last_origin_v1";
 var GEO_ASKED_KEY = "gasolinera_geo_preguntado_v1";
@@ -348,6 +349,7 @@ function applyStationFilter() {
       }
     }
   });
+  visibleIdxs.sort(function (a, b) { return a - b; });
   updateOverviewMap(visibleIdxs);
   if (emptyEl) {
     if (terms.length && visible === 0) {
@@ -956,6 +958,38 @@ function currentPricesWhenText() {
   return textoCuandoPrecios(state.pricesFecha, currentLang());
 }
 
+var ICO_MAP = '<svg class="btn-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>';
+var ICO_HIST = '<svg class="btn-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>';
+var ICO_GO = '<svg class="btn-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg>';
+
+function syncSortControl() {
+  var criterio = normalizarOrdenRanking(state.sortBy);
+  state.sortBy = criterio;
+  var seg = $("ranking-sort");
+  if (seg) {
+    Array.prototype.forEach.call(seg.querySelectorAll("[data-sort]"), function (btn) {
+      btn.setAttribute("aria-pressed", String(btn.getAttribute("data-sort") === criterio));
+    });
+  }
+  var orderEl = $("results-order");
+  if (orderEl) orderEl.textContent = trText(textoOrdenRanking(criterio));
+}
+
+function applyRankingSort() {
+  syncSortControl();
+  var results = $("results");
+  if (!results || !state.lastList || !state.lastList.length) return;
+  var cardsByIdx = Object.create(null);
+  Array.prototype.forEach.call(results.querySelectorAll(".station[data-idx]"), function (el) {
+    cardsByIdx[Number(el.getAttribute("data-idx"))] = el;
+  });
+  var order = ordenarIndicesRanking(state.lastList, state.sortBy);
+  for (var k = 0; k < order.length; k++) {
+    var card = cardsByIdx[order[k]];
+    if (card) results.appendChild(card);
+  }
+}
+
 function renderFeaturedAnswer(kind, payload) {
   var box = $("featured-answer");
   if (!box) return;
@@ -1068,7 +1102,7 @@ function renderFeaturedAnswer(kind, payload) {
     '<div class="rm-item"><span>Desvío extra</span><b>' + rm.extraText + "</b></div>" +
     "</div>" +
     '<div class="answer-actions">' +
-    '<button type="button" class="go answer-go" id="answer-go" aria-expanded="false" aria-controls="answer-nav">Cómo llegar</button>' +
+    '<button type="button" class="go answer-go" id="answer-go" aria-expanded="false" aria-controls="answer-nav">' + ICO_GO + '<span>Cómo llegar</span></button>' +
     "</div>" +
     '<div class="nav-options answer-nav" id="answer-nav" hidden>' +
     '<a class="nav-opt nav-opt--wide" href="' + mapsUrl(cand) + '" target="_blank" rel="noopener">Google Maps</a>' +
@@ -1116,8 +1150,11 @@ function render(list, nearest, direct) {
   var otherFuel = c.fuel === "diesel" ? "gasolina" : "diesel";
   var otherFuelLabel = otherFuel === "diesel" ? "Diésel" : "Gasolina 95";
 
-  var html = list.map(function (cand, i) {
-    var s = cand.s, winner = i === 0;
+  var displayOrder = ordenarIndicesRanking(list, state.sortBy);
+  var html = displayOrder.map(function (i) {
+    var cand = list[i];
+    var s = cand.s;
+    var winner = i === 0;
     var hasDisc = !!(cand.disc && cand.disc.on && cand.disc.value !== 0);
 
     var otherPump = s[otherFuel];
@@ -1306,11 +1343,12 @@ function render(list, nearest, direct) {
         '<span class="st-col-lbl">' + esc(col.etiqueta) + "</span>" +
         '<span class="st-col-val">' + esc(col.valor) + "</span></span>";
     }).join("") + "</span>";
+    var stTitle = titleCase(s.rotulo);
     var isSelected = !!state.selectedKey && claveGasolinera(s) === state.selectedKey;
     return '<article class="station' + (winner ? " winner" : "") + (cand.soloReferencia ? " is-ref-only" : "") + (isSelected ? " is-selected" : "") + '" data-idx="' + i + '"' + (isSelected ? ' aria-current="true"' : "") + ' tabindex="-1">' +
       '<button type="button" class="st-row-btn" data-toggle-station="' + i + '" aria-expanded="false" aria-controls="st-detail-' + i + '">' +
       '<span class="rank">' + (cand.soloReferencia ? "Ref." : (i + 1)) + "</span>" +
-      '<span class="st-main"><span class="st-name">' + esc(titleCase(s.rotulo)) + "</span>" +
+      '<span class="st-main"><span class="st-name">' + esc(stTitle) + "</span>" +
       '<span class="st-zone">' + esc(zoneLabel) + "</span></span>" +
       colsHtml +
       '<span class="pricebox">' + priceHtml + "</span>" +
@@ -1326,17 +1364,17 @@ function render(list, nearest, direct) {
       routeMetricsHtml +
       '<div class="mix">' + mixLine + "</div>" +
       '<div class="actions">' +
-      '<button type="button" class="map-btn" data-map="' + i + '" aria-expanded="false">Ver ruta en mapa</button>' +
-      '<button type="button" class="map-btn" data-history="' + i + '">Precio histórico</button>' +
-      '<button type="button" class="go" data-go="' + i + '" aria-expanded="false">¿Quieres ir?</button>' +
+      '<button type="button" class="map-btn" data-map="' + i + '" aria-expanded="false" aria-controls="st-map-' + i + '" aria-label="' + esc("Ver ruta en mapa: " + stTitle) + '">' + ICO_MAP + '<span>Ver ruta en mapa</span></button>' +
+      '<button type="button" class="map-btn" data-history="' + i + '" aria-haspopup="dialog" aria-label="' + esc("Ver precio histórico de " + stTitle) + '">' + ICO_HIST + '<span>Precio histórico</span></button>' +
+      '<button type="button" class="go" data-go="' + i + '" aria-expanded="false" aria-controls="st-nav-' + i + '" aria-label="' + esc("Cómo llegar a " + stTitle) + '">' + ICO_GO + '<span>Cómo llegar</span></button>' +
       "</div>" +
-      '<div class="nav-options" hidden>' +
+      '<div class="nav-options" id="st-nav-' + i + '" hidden>' +
       '<a class="nav-opt nav-opt--wide" href="' + mapsUrl(cand) + '" target="_blank" rel="noopener">Google Maps</a>' +
       '<a class="nav-opt nav-opt--wide" href="https://waze.com/ul?ll=' + s.lat + "," + s.lon + '&navigate=yes" target="_blank" rel="noopener">Waze</a>' +
       '<button type="button" class="nav-opt" data-copy="' + i + '">Copiar coordenadas</button>' +
       '<button type="button" class="nav-opt" data-register="' + i + '">' + etiquetaRegistrar(tieneAccesoContador()) + "</button>" +
       "</div>" +
-      '<div class="mapwrap" hidden><div class="route-map"></div>' +
+      '<div class="mapwrap" id="st-map-' + i + '" hidden><div class="route-map"></div>' +
       '<div class="map-legend">' +
       '<span><span class="sw city"></span>Ciudad · ' + fmt(c.city, 2) + " l/100 km</span>" +
       '<span><span class="sw hw"></span>Autovía / carretera rápida · ' + fmt(c.hw, 2) + " l/100 km</span>" +
@@ -1350,6 +1388,7 @@ function render(list, nearest, direct) {
     if (box._map) { box._map.remove(); box._map = null; }
   });
   $("results").innerHTML = html;
+  syncSortControl();
   syncSelectedStation();
   syncOtherFuelVisibility();
   renderFeaturedAnswer("ready", { list: list, nearest: nearest, direct: direct });
@@ -1377,15 +1416,21 @@ function toggleRouteMap(btn) {
   var cand = state.lastList[Number(btn.getAttribute("data-map"))];
   if (!cand) return;
   var wrap = btn.closest(".station").querySelector(".mapwrap");
+  var lblEl = btn.querySelector("span");
+  var stTitle = titleCase(cand.s.rotulo);
   if (!wrap.hidden) {
     wrap.hidden = true;
     btn.setAttribute("aria-expanded", "false");
-    btn.textContent = "Ver ruta en mapa";
+    btn.setAttribute("aria-label", trText("Ver ruta en mapa: " + stTitle));
+    if (lblEl) lblEl.textContent = trText("Ver ruta en mapa");
+    else btn.textContent = trText("Ver ruta en mapa");
     return;
   }
   wrap.hidden = false;
   btn.setAttribute("aria-expanded", "true");
-  btn.textContent = "Ocultar mapa";
+  btn.setAttribute("aria-label", trText("Ocultar mapa: " + stTitle));
+  if (lblEl) lblEl.textContent = trText("Ocultar mapa");
+  else btn.textContent = trText("Ocultar mapa");
   var box = wrap.querySelector(".route-map");
   if (box._map) { refreshRouteMap(box); return; }
   if (box._loading) return;
@@ -1424,14 +1469,14 @@ function toggleRouteMap(btn) {
       map.fitBounds(bounds, { padding: [24, 24] });
     }).catch(function () {
       box._loading = false;
-      box.innerHTML = '<div class="empty">No se ha podido cargar la ruta ahora mismo. Usa «¿Quieres ir?».</div>';
+      box.innerHTML = '<div class="empty">No se ha podido cargar la ruta ahora mismo. Usa «Cómo llegar».</div>';
     });
   }, function () {
     box._loading = false;
-    box.innerHTML = '<div class="empty">No se ha podido cargar el mapa. Usa «¿Quieres ir?».</div>';
+    box.innerHTML = '<div class="empty">No se ha podido cargar el mapa. Usa «Cómo llegar».</div>';
   }).catch(function () {
     box._loading = false;
-    box.innerHTML = '<div class="empty">No se ha podido cargar el mapa. Usa «¿Quieres ir?».</div>';
+    box.innerHTML = '<div class="empty">No se ha podido cargar el mapa. Usa «Cómo llegar».</div>';
   });
 }
 
@@ -3015,6 +3060,17 @@ export function init() {
   });
 
   $("refresh-prices").addEventListener("click", function () { refreshPrices(true); });
+  var sortSeg = $("ranking-sort");
+  if (sortSeg) {
+    sortSeg.addEventListener("click", function (e) {
+      var btn = e.target && e.target.closest ? e.target.closest("[data-sort]") : null;
+      if (!btn) return;
+      var next = normalizarOrdenRanking(btn.getAttribute("data-sort"));
+      if (next === state.sortBy) return;
+      state.sortBy = next;
+      applyRankingSort();
+    });
+  }
   var filterInput = $("station-filter");
   var filterClear = $("station-filter-clear");
   var filterChip = $("filter-chip");
