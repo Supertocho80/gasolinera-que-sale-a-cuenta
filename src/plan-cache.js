@@ -1,4 +1,5 @@
-export const CLAVE_PLAN_CACHE = "gasolinera_plan_resultado_v2";
+// Subir la versión si cambia el cálculo: los planes guardados antes no deben reaparecer.
+export const CLAVE_PLAN_CACHE = "gasolinera_plan_resultado_v3";
 
 function round5(n) {
   return Math.round(n * 1e5) / 1e5;

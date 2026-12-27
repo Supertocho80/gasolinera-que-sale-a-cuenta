@@ -78,9 +78,10 @@ describe("plan de viaje: viabilidad", () => {
     assert.equal(p.reason, "minimo_no_cabe");
   });
   it("límites imposibles se explican", () => {
-    // Una sola gasolinera: harían falta 30 l y el máximo son 10.
-    const p = planificar({ ...base, cands: [{ km: 100, routeFuel: 7, halfDetour: 0, eff: 1.5 }], totalFuel: 40, maxBuyL: 10 });
-    assert.equal(p.reason, "limites");
+    // Una sola gasolinera: harían falta 30 l y el máximo son 10. Con depósito de 45 l sí caben.
+    const o = { ...base, tank: 45, cands: [{ km: 100, routeFuel: 7, halfDetour: 0, eff: 1.5 }], totalFuel: 40 };
+    assert.equal(planificar(o).ok, true, "sin máximo hay plan");
+    assert.equal(planificar({ ...o, maxBuyL: 10 }).reason, "limites");
   });
   it("sin necesidad de parar", () => {
     const p = planificar({ ...base, ...ruta(100, 20) });

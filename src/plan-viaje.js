@@ -1050,21 +1050,6 @@ export function planificar(opts) {
     return fallo("limites");
   }
 
-  // Si los máximos de compra impiden comprar siquiera el total necesario
-  if (maxBuyL > 0 || maxBuyEur > 0) {
-    var maxCompraTotal = 0;
-    for (var m = 0; m < cands.length; m++) {
-      var limM = Math.min(
-        maxBuyL > 0 ? maxBuyL : Infinity,
-        maxBuyEur > 0 ? maxBuyEur / cands[m].eff : Infinity
-      );
-      maxCompraTotal += limM;
-    }
-    if (maxCompraTotal < totalFuel + reserveL - startL - EPS) {
-      return fallo("limites");
-    }
-  }
-
   return fallo("hueco", { km: kmAlcanzable(effOpts) });
 }
 

@@ -536,7 +536,21 @@ function runPlanner() {
     return;
   }
 
+  // Firma, descuentos y precios del mismo instante: pueden cambiar mientras carga la ruta.
   var sig = currentPlanSignature();
+  var discountsSnap = (state.discounts || []).map(function (disc) {
+    return {
+      label: disc.label,
+      terms: disc.terms ? disc.terms.slice() : [],
+      type: disc.type,
+      value: disc.value,
+      on: !!disc.on
+    };
+  });
+  var stations = state.stations;
+  var s0 = stations && stations.length ? stations[0] : null;
+  var stationsKey = (state.pricesFecha || "") + ":" + (stations ? stations.length : 0) + ":" +
+    (s0 ? (s0.diesel || s0.gasolina || "") : "");
   var c = Object.assign({}, car());
   var o = Object.assign({}, state.origin);
   var d = Object.assign({}, state.destination);
@@ -555,21 +569,8 @@ function runPlanner() {
 
   fetchRouteGeometry(o, d, c).then(function (route) {
     if (seq !== planner.seq) return;
-    var discountsSnap = (state.discounts || []).map(function (disc) {
-      return {
-        label: disc.label,
-        terms: disc.terms ? disc.terms.slice() : [],
-        type: disc.type,
-        value: disc.value,
-        on: !!disc.on
-      };
-    });
-    var s0 = state.stations && state.stations.length ? state.stations[0] : null;
-    var stationsKey = (state.pricesFecha || "") + ":" + (state.stations ? state.stations.length : 0) + ":" +
-      (s0 ? (s0.diesel || s0.gasolina || "") : "");
-
     return planWorkerClient.planificarAsync(seq, {
-      stations: state.stations,
+      stations: stations,
       stationsKey: stationsKey,
       route: route,
       car: c,

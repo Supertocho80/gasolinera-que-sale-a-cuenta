@@ -1,3 +1,4 @@
+import { haversineKm } from "./corridor.js";
 import { buscarDescuento, crearCacheDescuento } from "./perf-cache.js";
 import { adelgazar, consumoViaje, planificar } from "./plan-viaje.js";
 
@@ -9,6 +10,22 @@ var BBOX_EPS_DEG = 1e-7;
 
 export function is24hStation(s) {
   return /24\s*H/i.test((s && s.horario) || "");
+}
+
+/* Fracción recorrida del paso en cada vértice, por distancia: OSRM amontona
+   vértices en las curvas, así que el índice no sirve como posición. */
+function fraccionesPaso(coords) {
+  var n = coords.length;
+  var acum = new Array(n);
+  var total = 0;
+  for (var i = 0; i < n; i++) {
+    if (i > 0) total += haversineKm(coords[i - 1][1], coords[i - 1][0], coords[i][1], coords[i][0]);
+    acum[i] = total;
+  }
+  return acum.map(function (d, k) {
+    if (total > 0) return d / total;
+    return n > 1 ? k / (n - 1) : 0;
+  });
 }
 
 export function construirRutaDesdeSteps(steps, carData, classifyFn) {
@@ -51,9 +68,10 @@ export function construirRutaDesdeSteps(steps, carData, classifyFn) {
       ? st.distance / 1000
       : 0;
     var stepCons = hasMix ? (kinds[j] === "city" ? consCity : consHw) : consAplicado;
+    var fracs = fraccionesPaso(coords);
     for (var k = 0; k < coords.length; k++) {
       var xy = coords[k];
-      var frac = coords.length > 1 ? k / (coords.length - 1) : 0;
+      var frac = fracs[k];
       points.push({
         lat: xy[1],
         lon: xy[0],
