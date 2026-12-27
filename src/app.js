@@ -9,6 +9,7 @@ import { initCounter, prefillRefuel, sincronizarCochesPerfil } from "./counter.j
 import { PRESETS_CUENTA, cocheVisible, etiquetaRegistrar, haySesion, indiceInicial, indiceTrasBorrar, limpiarCochesRetirados, migrarCochesCuenta, tieneAccesoContador } from "./cuenta.js";
 import { numero } from "./formato.js";
 import { DESCUENTOS_KEY, cargarDescuentos, serializarDescuentos } from "./descuentos.js";
+import { actualizarEnlaceDeposito } from "./deposito-google.js";
 import { initEditarCoche } from "./editar-coche.js";
 import { columnasFila, ordenBloques, separarPines, textoProgreso } from "./escritorio.js";
 import { currentLang, initI18n, translateText } from "./i18n.js";
@@ -2174,6 +2175,7 @@ function syncMyCar(opts) {
   if (document.activeElement !== $("mc-city")) { $("mc-city").value = c.city; if (mcFields[0]) mcFields[0].limpiar(); }
   if (document.activeElement !== $("mc-hw")) { $("mc-hw").value = c.hw; if (mcFields[1]) mcFields[1].limpiar(); }
   if (document.activeElement !== $("mc-tank")) { $("mc-tank").value = c.tank; if (mcFields[2]) mcFields[2].limpiar(); }
+  actualizarEnlaceDeposito($("mc-tank-hint"), $("mc-tank-google"), c.name);
   $("mc-mixed").textContent = fmt(c.mixed, 1) + " l/100 km";
 }
 function syncCarEdit() {

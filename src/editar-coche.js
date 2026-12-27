@@ -1,10 +1,13 @@
 import { indiceTrasBorrar, tieneAccesoContador } from "./cuenta.js";
+import { actualizarEnlaceDeposito } from './deposito-google.js';
 import { avisoDeposito, validar, validarCoche } from './validacion.js';
 import { limpiarErrorCampo, mostrarErrorCampo } from './campo-numerico.js';
 
 export function initEditarCoche({ $, state, car, saveCars, saveAmount, renderCars, syncMyCar, syncAmount, schedule }) {
   const form = $('car-edit');
   const noticeEl = $('car-notice');
+  const tankHint = $('ce-tank-hint');
+  const tankLink = $('ce-tank-google');
   const fields = {
     name: $('ce-name'),
     fuel: $('ce-fuel'),
@@ -27,6 +30,10 @@ export function initEditarCoche({ $, state, car, saveCars, saveAmount, renderCar
     noticeEl.hidden = !msg;
   }
 
+  function updateTankGoogle() {
+    actualizarEnlaceDeposito(tankHint, tankLink, fields.name.value);
+  }
+
   function syncFieldsFromCar() {
     const c = car();
     if (!c) return;
@@ -37,6 +44,7 @@ export function initEditarCoche({ $, state, car, saveCars, saveAmount, renderCar
     fields.mixed.value = c.mixed;
     fields.tank.value = c.tank;
     clearErrors();
+    updateTankGoogle();
   }
 
   function updateMixedPreview() {
@@ -77,6 +85,7 @@ export function initEditarCoche({ $, state, car, saveCars, saveAmount, renderCar
     fields.hw.value = 6;
     fields.mixed.value = 7;
     fields.tank.value = 50;
+    updateTankGoogle();
     $('delete-car').hidden = true;
     form.hidden = false;
     scrollAndFocus();
@@ -135,6 +144,8 @@ export function initEditarCoche({ $, state, car, saveCars, saveAmount, renderCar
     schedule();
   }
 
+  fields.name.addEventListener('input', updateTankGoogle);
+  fields.name.addEventListener('change', updateTankGoogle);
   fields.city.addEventListener('input', updateMixedPreview);
   fields.hw.addEventListener('input', updateMixedPreview);
   ['name', 'city', 'hw', 'tank'].forEach((k) => {

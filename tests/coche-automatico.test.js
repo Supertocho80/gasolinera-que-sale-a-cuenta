@@ -351,8 +351,20 @@ test('selector-coche: depósito obligatorio sin valor por defecto, preview con c
     btn.dispatch('click');
     assert.match(status.textContent, /No se pudo añadir/i);
 
+    // Enlace de búsqueda de depósito en Google
+    const googleHint = findAll(details, (el) => String(el.className || '').includes('tank-google-hint'))[0];
+    assert.ok(googleHint && googleHint.hidden === false);
+    const googleLink = findAll(googleHint, (el) => el.tagName === 'A')[0];
+    assert.equal(
+      googleLink.href,
+      'https://www.google.com/search?q=SEAT%20Ibiza%202018%201.4%20TDI%2090%20capacidad%20dep%C3%B3sito',
+    );
+    assert.equal(googleLink.target, '_blank');
+    assert.equal(googleLink.rel, 'noopener noreferrer');
+
     // Nota de fuente con los 3 enlaces reales (target=_blank, rel=noopener)
-    const links = findAll(details, (el) => el.tagName === 'A');
+    const nota = findAll(details, (el) => el.className === 'sc-note')[0];
+    const links = findAll(nota, (el) => el.tagName === 'A');
     const hrefs = links.map((a) => a.href);
     assert.deepEqual(hrefs, [
       'https://www.data.gouv.fr/datasets/emissions-de-co2-et-de-polluants-des-vehicules-commercialises-en-france',

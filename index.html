@@ -402,7 +402,10 @@
       <div class="grid2">
         <label class="fld"><span>Consumo urbano (l/100 km)</span><input type="number" id="mc-city" step="0.1" min="1" max="30" inputmode="decimal"></label>
         <label class="fld"><span>Consumo autovía (l/100 km)</span><input type="number" id="mc-hw" step="0.1" min="1" max="30" inputmode="decimal"></label>
-        <label class="fld"><span>Depósito (litros)</span><input type="number" id="mc-tank" step="1" min="5" max="200" inputmode="numeric"></label>
+        <div class="fld-group">
+          <label class="fld"><span>Depósito (litros)</span><input type="number" id="mc-tank" step="1" min="5" max="200" inputmode="numeric"></label>
+          <p class="hint tank-google-hint" id="mc-tank-hint" hidden>¿No sabes cuántos litros? <a id="mc-tank-google" target="_blank" rel="noopener noreferrer">Búscalo en Google</a></p>
+        </div>
         <label class="fld"><span>Consumo mixto (media, solo)</span><output class="mixed-out" id="mc-mixed">7,0 l/100 km</output></label>
       </div>
     </div>
@@ -419,7 +422,10 @@
         <label class="fld"><span>Consumo ciudad (l/100 km)</span><input type="number" id="ce-city" step="0.1" min="1" max="30" inputmode="decimal"></label>
         <label class="fld"><span>Consumo autovía (l/100 km)</span><input type="number" id="ce-hw" step="0.1" min="1" max="30" inputmode="decimal"></label>
         <label class="fld"><span>Consumo mixto (media al editar urbano/autovía)</span><input type="number" id="ce-mixed" step="0.1" readonly aria-readonly="true"></label>
-        <label class="fld"><span>Depósito (litros)</span><input type="number" id="ce-tank" step="1" min="5" max="200" inputmode="numeric"></label>
+        <div class="fld-group">
+          <label class="fld"><span>Depósito (litros)</span><input type="number" id="ce-tank" step="1" min="5" max="200" inputmode="numeric"></label>
+          <p class="hint tank-google-hint" id="ce-tank-hint" hidden>¿No sabes cuántos litros? <a id="ce-tank-google" target="_blank" rel="noopener noreferrer">Búscalo en Google</a></p>
+        </div>
       </div>
       <div class="row car-edit-actions">
         <button class="btn" id="save-car" type="button">Guardar</button>

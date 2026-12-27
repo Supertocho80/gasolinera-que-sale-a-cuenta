@@ -12,6 +12,7 @@ import {
   faltaPara,
 } from './coches.js';
 import { conCurados, depositoCurado } from './coches-curados.js';
+import { actualizarEnlaceDeposito } from './deposito-google.js';
 import { currentLang } from './i18n.js';
 import { TEXTOS } from './selector-textos.js';
 
@@ -282,7 +283,17 @@ export function initSelectorCoche(contenedor, alElegir) {
   notaDeposito.className = 'sc-field-note';
   notaDeposito.id = idNotaDeposito;
   notaDeposito.textContent = t.notaDeposito;
-  wrapDeposito.append(labelDeposito, inputDeposito, notaDeposito);
+
+  const pistaGoogle = document.createElement('p');
+  pistaGoogle.className = 'sc-field-note tank-google-hint';
+  pistaGoogle.hidden = true;
+  const enlaceGoogle = document.createElement('a');
+  enlaceGoogle.target = '_blank';
+  enlaceGoogle.rel = 'noopener noreferrer';
+  enlaceGoogle.textContent = t.buscarEnGoogle;
+  pistaGoogle.append(document.createTextNode(t.sinSaberLitros), enlaceGoogle);
+
+  wrapDeposito.append(labelDeposito, inputDeposito, notaDeposito, pistaGoogle);
   form.appendChild(wrapDeposito);
 
   const avisoMarca = document.createElement('p');
@@ -373,7 +384,24 @@ export function initSelectorCoche(contenedor, alElegir) {
     inputDeposito.value = '';
   }
 
+  function actualizarEnlaceGoogle() {
+    const marca = selMarca.value;
+    const modelo = selModelo.value;
+    if (!marca || !modelo) {
+      actualizarEnlaceDeposito(pistaGoogle, enlaceGoogle, '');
+      return;
+    }
+    const elegido = motorElegido();
+    actualizarEnlaceDeposito(pistaGoogle, enlaceGoogle, [
+      marca,
+      modelo,
+      selAnio.value,
+      elegido ? elegido.etiqueta : '',
+    ]);
+  }
+
   function actualizarEstadoFormulario() {
+    actualizarEnlaceGoogle();
     const faltan = faltaPara({
       marca: selMarca.value,
       modelo: selModelo.value,

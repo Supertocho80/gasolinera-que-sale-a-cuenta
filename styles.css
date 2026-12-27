@@ -1236,6 +1236,21 @@ input[type="range"] {
   margin: 8px 0 0;
 }
 
+.fld-group {
+  min-width: 0;
+}
+
+.tank-google-hint {
+  margin-top: 4px;
+  overflow-wrap: break-word;
+}
+
+.tank-google-hint a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .warn {
   background: var(--amber-soft);
   color: var(--amber);

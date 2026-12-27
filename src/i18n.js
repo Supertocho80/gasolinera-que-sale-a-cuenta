@@ -161,6 +161,8 @@ var I18N_PHRASES = {
   "Consumo urbano (l/100 km)": "City consumption (l/100 km)",
   "Consumo autovía (l/100 km)": "Motorway consumption (l/100 km)",
   "Depósito (litros)": "Tank (litres)",
+  "¿No sabes cuántos litros?": "Not sure how many litres?",
+  "Búscalo en Google": "Search it on Google",
   "Consumo mixto (media, solo)": "Combined consumption (average)",
   "Nombre": "Name",
   "Combustible": "Fuel",
