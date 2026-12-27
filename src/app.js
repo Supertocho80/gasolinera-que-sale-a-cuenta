@@ -18,7 +18,7 @@ import { avisoSinDestino, directaEstimada, puntuar, reintentarFallidas, textoCom
 import { renderPanelDescuentos } from "./panel-descuentos.js";
 import { claveCoche, limpiarPerfilAlSalir } from "./perfil-coches.js";
 import { claveLineaRuta, claveListaMapa, crearCacheDescuento, crearCacheFiltrado } from "./perf-cache.js";
-import { decidirInicio, puedeLocalizarSolo } from "./permiso-ubicacion.js";
+import { decidirInicio, esAppAndroid, mensajeFalloGps, puedeLocalizarSolo } from "./permiso-ubicacion.js";
 import { checkStale, initPlanner, openHistory, restaurarPlanGuardado, syncPlannerSummary } from "./planner.js";
 import { textoCuandoPrecios } from "./precios-texto.js";
 import { enlaceReferencia, enlaceReferenciaDetallada } from "./ref-link.js";
@@ -2319,20 +2319,17 @@ function coordsDiffer(a, b) {
     Number(a.lon).toFixed(5) !== Number(b.lon).toFixed(5);
 }
 
+function isAndroidApp() {
+  var storage = null;
+  try { storage = window.sessionStorage; } catch (e) {}
+  return esAppAndroid({
+    referrer: typeof document !== "undefined" ? document.referrer : "",
+    storage: storage
+  });
+}
+
 function gpsFailHint(err, mode) {
-  if (mode === "saved") {
-    return err && err.code === 1
-      ? " Ubicación denegada: actívala para esta web en los ajustes del navegador y vuelve a tocar «Mi ubicación». Se mantiene la última ubicación guardada."
-      : " No se pudo obtener tu ubicación (sin señal GPS): se mantiene la última ubicación guardada. Prueba otra vez o busca tu origen a mano.";
-  }
-  if (mode === "manual") {
-    return err && err.code === 1
-      ? " Ubicación denegada: actívala para esta web en los ajustes del navegador y vuelve a tocar «Mi ubicación»."
-      : " No se pudo obtener tu ubicación (sin señal GPS). Prueba otra vez o busca tu origen a mano.";
-  }
-  return err && err.code === 1
-    ? " Ubicación denegada: actívala para esta web en los ajustes del navegador y vuelve a tocar «Mi ubicación». De momento se usa la reserva."
-    : " No se pudo obtener tu ubicación (sin señal GPS): se usa la reserva. Prueba otra vez o busca tu origen a mano.";
+  return mensajeFalloGps(err, mode, { enAppAndroid: isAndroidApp() });
 }
 
 function setLocationWarn(msg) {
@@ -3178,6 +3175,7 @@ export function init() {
   });
   restaurarPlanificador(document, sesionInicial);
   conectarSesionPlanificador(document, window.sessionStorage);
+  isAndroidApp();
   initTabs();
   initTheme();
   initI18n();

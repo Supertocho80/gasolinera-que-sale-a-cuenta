@@ -95,3 +95,33 @@ test('AndroidManifest declara ManageDataLauncherActivity con MANAGE_SPACE_URL de
   assert.equal(url.protocol, 'https:');
   assert.equal(url.host, cnameHost);
 });
+
+test('AndroidManifest declara MainActivity como actividad lanzadora en lugar de LauncherActivity', () => {
+  const manifest = readRepoFile('android/app/src/main/AndroidManifest.xml');
+
+  assert.doesNotMatch(
+    manifest,
+    /android:name="com\.google\.androidbrowserhelper\.trusted\.LauncherActivity"/,
+    'AndroidManifest no debe declarar com.google.androidbrowserhelper.trusted.LauncherActivity directamente'
+  );
+
+  const mainActivityMatch = manifest.match(
+    /<activity\b[^>]*android:name="\.MainActivity"[^>]*>[\s\S]*?<\/activity>/
+  );
+  assert.ok(mainActivityMatch, 'Falta declarar .MainActivity en AndroidManifest.xml');
+  assert.match(
+    mainActivityMatch[0],
+    /<action\s+android:name="android\.intent\.action\.MAIN"\s*\/>/,
+    '.MainActivity debe incluir action MAIN'
+  );
+  assert.match(
+    mainActivityMatch[0],
+    /<category\s+android:name="android\.intent\.category\.LAUNCHER"\s*\/>/,
+    '.MainActivity debe incluir category LAUNCHER'
+  );
+  assert.match(
+    mainActivityMatch[0],
+    /android:name="android\.support\.customtabs\.trusted\.DEFAULT_URL"/,
+    '.MainActivity debe conservar los meta-data de TWA (DEFAULT_URL)'
+  );
+});
