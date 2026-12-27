@@ -14,6 +14,7 @@ import { columnasFila, ordenBloques, separarPines, textoProgreso } from "./escri
 import { currentLang, initI18n, translateText } from "./i18n.js";
 import { loadLeaflet } from "./leaflet-loader.js";
 import { classifyStep, routeMix, routeSegments, routeSteps } from "./osrm.js";
+import { avisoSinDestino, directaEstimada, puntuar, reintentarFallidas, textoComparadas } from "./puntuacion.js";
 import { renderPanelDescuentos } from "./panel-descuentos.js";
 import { claveCoche, limpiarPerfilAlSalir } from "./perfil-coches.js";
 import { claveLineaRuta, claveListaMapa, crearCacheDescuento, crearCacheFiltrado } from "./perf-cache.js";
@@ -85,6 +86,8 @@ var manualOriginSeq = 0;
 export function car() { return state.cars[state.carIdx]; }
 export function $(id) { return document.getElementById(id); }
 export function fmt(n, d) { return numero(n, d, currentLang()); }
+/* Sin decimales si es entero y con uno si no: 2,5 cént/l no puede salir como 3. */
+function fmtCorto(n) { return fmt(n, Number.isInteger(n) ? 0 : 1); }
 export function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
 function safeStorage(kind, op, key, val) {
   try {
@@ -690,38 +693,9 @@ function compute() {
     applyStationFilter();
   }
 
+  var directEstKm = dest ? haversineKm(o.lat, o.lon, dest.lat, dest.lon) * 1.25 : null;
   function scoreCand(cand, direct) {
-    var m = cand.mix;
-    var routeFuel, extraKm;
-    if (m.road) {
-      routeFuel = m.cityKm * c.city / 100 + m.hwKm * c.hw / 100;
-      if (dest && direct && direct.road) {
-        routeFuel -= direct.cityKm * c.city / 100 + direct.hwKm * c.hw / 100;
-        extraKm = Math.max(0, m.km - direct.km);
-      } else if (dest) {
-        extraKm = Math.max(0, m.km - haversineKm(o.lat, o.lon, dest.lat, dest.lon) * 1.25);
-        routeFuel -= haversineKm(o.lat, o.lon, dest.lat, dest.lon) * 1.25 * c.mixed / 100;
-      } else extraKm = m.km;
-    } else {
-      extraKm = m.km;
-      routeFuel = extraKm * c.mixed / 100;
-    }
-    cand.extraKm = extraKm;
-    cand.tripFuel = Math.max(0, routeFuel) + 0.5;
-    cand.appliedCons = extraKm > 0.05 ? Math.max(0, routeFuel) / extraKm * 100 : c.mixed;
-    if (state.mode === "euros") {
-      var rep = repostaje(state.amount, cand.eff, c.tank);
-      cand.litresGot = rep.litros;
-      cand.spent = rep.gastado;
-      cand.sobrante = rep.sobrante;
-      cand.capped = rep.topado;
-      cand.net = cand.litresGot - cand.tripFuel;
-      cand.netPrice = cand.net > 0 ? cand.spent / cand.net : null;
-    } else {
-      cand.litres = Math.min(state.amount, c.tank);
-      cand.total = cand.litres * cand.eff + cand.tripFuel * cand.eff;
-      cand.rankKey = cand.total;
-    }
+    puntuar(cand, { car: c, mode: state.mode, amount: state.amount, direct: direct });
   }
 
   var lineFailed = false, anyEstimated = false, capped = false;
@@ -815,18 +789,20 @@ function compute() {
     var directP = dest ? routeMix([o, dest], { signal: signal }).catch(function () { return null; }) : Promise.resolve(null);
     return directP.then(function (direct) {
       if (seq !== state.seq || (signal && signal.aborted)) return;
+      if (dest && !(direct && direct.road)) direct = directaEstimada([], directEstKm, c);
       var evalDone = 0, evalTotal = 0;
-      function evaluateCand(cand) {
-        if (signal && signal.aborted) return Promise.resolve(cand);
-        return routeMix([o, cand.s, final], { signal: signal }).then(function (mix) {
+      function evaluateCand(cand, sig) {
+        sig = sig || signal;
+        if (sig && sig.aborted) return Promise.resolve(cand);
+        return routeMix([o, cand.s, final], { signal: sig }).then(function (mix) {
           cand.mix = mix;
         }).catch(function () {
-          if (signal && signal.aborted) return;
+          if (sig && sig.aborted) return;
           cand.mix = { cityKm: 0, hwKm: 0, km: cand.straightExtra * 1.25, road: false };
         }).then(function () {
-          if (signal && signal.aborted) return cand;
+          if (sig && sig.aborted) return cand;
           scoreCand(cand, direct);
-          if (dest && !(direct && direct.road)) cand.noDetourData = true;
+          if (dest && !direct.road) cand.noDetourData = true;
           if (dest && !cand.mix.road) anyEstimated = true;
           if (seq === state.seq) {
             evalDone++;
@@ -861,7 +837,9 @@ function compute() {
         if (top.indexOf(nearest) < 0) top.push(nearest);
         evalTotal = top.length;
         setRecalculando(true, 0, evalTotal);
-        doneP = inBatches(top, 7, evaluateCand, signal);
+        doneP = inBatches(top, 7, function (cand) { return evaluateCand(cand); }, signal).then(function (done) {
+          return reintentarFallidas(done, evaluateCand, { signal: signal }).then(function () { return done; });
+        });
       }
 
       return doneP.then(function (done) {
@@ -876,6 +854,11 @@ function compute() {
           : Promise.resolve(nearest);
         return refP.then(function () {
           if (seq !== state.seq || (signal && signal.aborted)) return;
+          if (dest && !direct.road) {
+            var medidas = done.concat(nearest || []);
+            direct = directaEstimada(medidas, directEstKm, c);
+            medidas.forEach(function (cand) { scoreCand(cand, direct); });
+          }
           var ranked = prepararRankingConReferencia(done, nearest, {
             conDestino: !!dest,
             mode: state.mode
@@ -886,7 +869,9 @@ function compute() {
           }
           if (computeAbort === ctl) computeAbort = null;
           if (dest) {
-            setRouteNotice(routeNotice(lineFailed, anyEstimated || !(direct && direct.road), capped));
+            setRouteNotice(routeNotice(lineFailed, anyEstimated || !direct.road, capped));
+          } else {
+            setRouteNotice(avisoSinDestino(ranked.list));
           }
           render(ranked.list, ranked.nearest, direct);
         });
@@ -913,9 +898,8 @@ function mapsUrl(cand) {
 
 function routeDisplayMetrics(cand, direct) {
   var o = state.origin, dest = state.destination;
-  var directEst = dest ? haversineKm(o.lat, o.lon, dest.lat, dest.lon) * 1.25 : 0;
   var directHasRoad = !!(dest && direct && direct.road);
-  var directKm = dest ? (directHasRoad ? direct.km : directEst) : null;
+  var directKm = dest ? (direct ? direct.km : haversineKm(o.lat, o.lon, dest.lat, dest.lon) * 1.25) : null;
   var directText = dest
     ? fmt(directKm, 2) + " km" + (directHasRoad ? "" : " (est.)")
     : "— sin destino";
@@ -1073,11 +1057,11 @@ function render(list, nearest, direct) {
   var warn = $("tank-warn");
   if (cappedAll) {
     warn.hidden = false;
-    warn.textContent = "Con " + fmt(state.amount, 0) + " € te sobra: en tu depósito caben " + c.tank +
+    warn.textContent = "Con " + fmtCorto(state.amount) + " € te sobra: en tu depósito caben " + c.tank +
       " l. Se ordena por lo que pagas al llenarlo más el desvío; lo que no gastas cuenta como ahorro.";
   } else if (cappedAny) {
     warn.hidden = false;
-    warn.textContent = "Con " + fmt(state.amount, 0) + " € llenas el depósito (" + c.tank +
+    warn.textContent = "Con " + fmtCorto(state.amount) + " € llenas el depósito (" + c.tank +
       " l) en las más baratas. Lo que no gastas cuenta como ahorro al ordenar.";
   } else {
     warn.hidden = true;
@@ -1088,8 +1072,8 @@ function render(list, nearest, direct) {
       (direct && direct.road ? "; ruta directa " + fmt(direct.km, 2) + " km" : "") + ")"
       : " (ida y vuelta)") +
     " · " + (c.fuel === "diesel" ? "Diésel" : "Gasolina 95") + " · " +
-    (state.mode === "euros" ? fmt(state.amount, 0) + " €" : fmt(state.amount, 0) + " l") +
-    " · " + resumen.total + " gasolineras comparadas por carretera.";
+    (state.mode === "euros" ? fmtCorto(state.amount) + " €" : fmtCorto(state.amount) + " l") +
+    " · " + textoComparadas(list);
   var refOriginNote = $("ref-origin-note");
   if (refOriginNote) refOriginNote.hidden = !dest;
 
@@ -1225,7 +1209,7 @@ function render(list, nearest, direct) {
       tagsHtml = '<div class="st-tags">' +
         (winner ? '<span class="badge best">La que sale a cuenta</span>' : "") +
         (cand.soloReferencia ? '<span class="badge">Referencia · fuera del desvío</span>' : "") +
-        (hasDisc ? '<span class="badge">' + esc(cand.disc.label) + " " + (cand.disc.value > 0 ? "−" : "+") + fmt(Math.abs(cand.disc.value), 0) + (cand.disc.type === "percent" ? " %" : " cént/l") + "</span>" : "") +
+        (hasDisc ? '<span class="badge">' + esc(cand.disc.label) + " " + (cand.disc.value > 0 ? "−" : "+") + fmtCorto(Math.abs(cand.disc.value)) + (cand.disc.type === "percent" ? " %" : " cént/l") + "</span>" : "") +
         "</div>";
     }
 
@@ -1239,13 +1223,13 @@ function render(list, nearest, direct) {
             fmt(c.tank * cand.pump, 2) + ' €</b> sin descuento.</div>';
         } else if (cand.capped) {
           discLine = '<div class="mix disc-line">Con ' + esc(cand.disc.label) + ' llenas por <b>' +
-            fmt(cand.spent, 2) + ' €</b>. Sin descuento, ' + fmt(state.amount, 0) + ' € no llegarían a llenarlo (' +
+            fmt(cand.spent, 2) + ' €</b>. Sin descuento, ' + fmtCorto(state.amount) + ' € no llegarían a llenarlo (' +
             fmt(state.amount / cand.pump, 2) + ' l).</div>';
         } else {
           var extraL = cand.litresGot - Math.min(state.amount / cand.pump, c.tank);
           discLine = '<div class="mix disc-line">Con ' + esc(cand.disc.label) + ' ahorras <b>' +
             fmt(cand.litresGot * perLitre, 2) + ' €</b> en esta echada y te llevas <b>' +
-            fmt(Math.max(0, extraL), 2) + ' l más</b> por los mismos ' + fmt(state.amount, 0) +
+            fmt(Math.max(0, extraL), 2) + ' l más</b> por los mismos ' + fmtCorto(state.amount) +
             ' € que sin descuento (' + fmt(cand.pump, 3) + ' €/l en surtidor).</div>';
         }
       } else {
@@ -1388,12 +1372,12 @@ function toggleRouteMap(btn) {
         bounds = bounds.concat(seg.latlngs);
       });
       L.circleMarker([o.lat, o.lon], { radius: 8, color: "#1d4ed8", weight: 3, fillColor: "#fff", fillOpacity: 1 })
-        .addTo(map).bindTooltip("Origen: " + o.label);
+        .addTo(map).bindTooltip("Origen: " + esc(o.label));
       L.circleMarker([cand.s.lat, cand.s.lon], { radius: 9, color: "#0c7a4d", weight: 3, fillColor: "#0c7a4d", fillOpacity: 0.9 })
-        .addTo(map).bindTooltip(titleCase(cand.s.rotulo));
+        .addTo(map).bindTooltip(esc(titleCase(cand.s.rotulo)));
       if (dest) {
         L.circleMarker([dest.lat, dest.lon], { radius: 8, color: "#7c3aed", weight: 3, fillColor: "#fff", fillOpacity: 1 })
-          .addTo(map).bindTooltip("Destino: " + dest.label);
+          .addTo(map).bindTooltip("Destino: " + esc(dest.label));
       }
       box._bounds = bounds;
       box._needsFit = box.offsetWidth === 0 || box.offsetHeight === 0;
@@ -1759,7 +1743,7 @@ function renderOverviewMap(L) {
       }),
       keyboard: false,
       zIndexOffset: 1500
-    }).addTo(overviewLayer).bindTooltip(trText("Tu origen") + ": " + o.label);
+    }).addTo(overviewLayer).bindTooltip(trText("Tu origen") + ": " + esc(o.label));
     fitBoundsPts.push([o.lat, o.lon]);
   }
   if (dest && isFinite(dest.lat) && isFinite(dest.lon)) {
@@ -1772,7 +1756,7 @@ function renderOverviewMap(L) {
       }),
       keyboard: false,
       zIndexOffset: 1490
-    }).addTo(overviewLayer).bindTooltip(trText("Tu destino") + ": " + dest.label);
+    }).addTo(overviewLayer).bindTooltip(trText("Tu destino") + ": " + esc(dest.label));
     fitBoundsPts.push([dest.lat, dest.lon]);
   }
   for (var bi = 0; bi < items.length && bi < 5; bi++) {
@@ -2102,10 +2086,20 @@ export function aplicarCoche(datos) {
   return true;
 }
 
+/* Mientras se teclea el depósito («5» camino de «55») no se recorta la cantidad:
+   el cálculo ya se limita solo y el recorte no tendría vuelta atrás. */
+var editandoDeposito = false;
+function terminarDeposito() {
+  if (!editandoDeposito) return;
+  editandoDeposito = false;
+  var antes = state.amount;
+  syncAmount();
+  if (state.amount !== antes) schedule();
+}
 function syncAmount() {
   var c = car(), input = $("amount");
   var cap = topeCantidad(state.mode, c.tank);
-  if (state.mode === "litros" && state.amount > c.tank) state.amount = c.tank;
+  if (state.mode === "litros" && state.amount > c.tank && !editandoDeposito) state.amount = c.tank;
   var enTope = state.amount >= cap;
   var suffix = enTope ? " Has llegado al máximo." : "";
   $("amount-hint").textContent = state.mode === "litros"
@@ -2777,6 +2771,7 @@ export function init() {
       campo: cfg[2],
       actual: function () { return car()[cfg[1]]; },
       alValidar: function (v) {
+        if (cfg[1] === "tank") editandoDeposito = true;
         car()[cfg[1]] = v;
         if (cfg[1] === "city" || cfg[1] === "hw") {
           car().mixed = Math.round(((car().city + car().hw) / 2) * 100) / 100;
@@ -2786,6 +2781,9 @@ export function init() {
       }
     });
   });
+
+  $("mc-tank").addEventListener("change", terminarDeposito);
+  $("mc-tank").addEventListener("blur", terminarDeposito);
 
   function switchAmountMode(nextMode) {
     if (state.mode === nextMode) return;
@@ -3118,6 +3116,7 @@ export function init() {
   var carModal = $("car-modal");
   if (carModal) {
     carModal.addEventListener("close", function () {
+      terminarDeposito();
       if (carEditor) carEditor.close();
     });
     carModal.addEventListener("click", function (e) {
