@@ -152,6 +152,7 @@ async function verifyToken(env, token) {
       via: data.via === "google" ? "google" : "pin",
       gsub: typeof data.gsub === "string" ? data.gsub : null,
       pm: typeof data.pm === "string" ? data.pm : null,
+      token,
     };
   } catch { return null; }
 }
@@ -270,7 +271,7 @@ export function validateRefuel(body, car) {
 
 // Además de la firma, comprueba que lo que dio acceso siga vigente: el vínculo de Google o el PIN.
 // Los tokens anteriores a esta comprobación no llevan `gsub` ni `pm`: los de Google valen mientras
-// el usuario conserve algún vínculo y los de PIN hasta que caduquen; al renovarse ya los llevan.
+// el usuario conserve algún vínculo y los de PIN hasta que caduquen, sin poder renovarse.
 async function requireSession(request, env) {
   const auth = request.headers.get("Authorization") || "";
   const session = await verifyToken(env, auth.replace(/^Bearer\s+/i, ""));
@@ -726,7 +727,10 @@ const routes = {
           await adoptCars(env, gsub, nextUser);
         }
       }
-      const token = await signToken(env, nextUser, { name: session.name, via: nextVia, gsub });
+      // Un token de PIN sin huella no se renueva: sellarlo con el PIN actual lo haría sobrevivir
+      // a un cambio de PIN. Sigue valiendo hasta su caducidad.
+      const legacyPin = nextVia === "pin" && USERS.has(nextUser) && !session.pm;
+      const token = legacyPin ? session.token : await signToken(env, nextUser, { name: session.name, via: nextVia, gsub });
       return json(request, {
         token,
         username: nextUser,

@@ -39,7 +39,7 @@ El token dura 90 días y se renueva solo, pero cada petición de un usuario de `
 
 - **Google**: borrar su fila de `google_links` cierra las sesiones abiertas con esa cuenta.
 - **PIN**: cambiar o quitar `<USUARIO>_PIN_HASH` cierra las abiertas con ese PIN.
-- **Tokens anteriores a esta comprobación**: los de Google valen mientras el usuario conserve algún vínculo; los de PIN, hasta caducar o renovarse (como mucho 90 días tras desplegar). Para cerrarlos todos ya, cambia `TOKEN_SECRET`.
+- **Tokens anteriores a esta comprobación**: los de Google valen mientras el usuario conserve algún vínculo; los de PIN no se renuevan y caducan solos (como mucho 90 días tras desplegar). Para cerrarlos todos ya, cambia `TOKEN_SECRET`.
 
 ## Vincular una cuenta de Google a mano
 

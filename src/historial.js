@@ -13,7 +13,8 @@ export function tramosRepostajes(refuels) {
       c.euros += r.total_paid;
     }
     if (r.odometer_km === null || r.odometer_km === undefined) continue;
-    if (c && r.odometer_km > c.km) {
+    if (c && r.odometer_km <= c.km) continue;
+    if (c) {
       r.km_since_prev = r.odometer_km - c.km;
       r.tramo_litros = c.litros;
       r.tramo_euros = c.euros;

@@ -796,11 +796,10 @@ function compute() {
       if (dest && !(direct && direct.road)) direct = directaEstimada([], directEstKm, c);
       var evalDone = 0, evalTotal = 0, fallosSeguidos = 0;
       /* Tras un lote entero sin respuesta el servicio está caído o nos limita: las que
-         faltan se estiman en vez de esperar 15 s más por lote. */
+         faltan salen de la caché o se estiman, en vez de esperar 15 s más por lote. */
       function medirRuta(cand, sig) {
-        if (fallosSeguidos >= LOTE_RUTAS) return Promise.reject(new Error("OSRM no responde"));
-        return routeMix([o, cand.s, final], { signal: sig }).then(function (mix) {
-          fallosSeguidos = 0;
+        return routeMix([o, cand.s, final], { signal: sig, soloCache: fallosSeguidos >= LOTE_RUTAS }).then(function (mix) {
+          if (fallosSeguidos < LOTE_RUTAS) fallosSeguidos = 0;
           return mix;
         }, function (err) {
           fallosSeguidos++;

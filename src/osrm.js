@@ -291,6 +291,8 @@ function requestEntry(points, opts) {
     }
   }
 
+  if (opts.soloCache) return Promise.reject(new Error("sin ruta en caché"));
+
   var job = withGeo ? inflightGeo[key] : (inflightGeo[key] || inflightMix[key]);
   if (!job || job.settled || job.aborted || (job.ctl && job.ctl.signal && job.ctl.signal.aborted)) {
     job = startJob(key, points, withGeo, timeoutMs);
@@ -333,7 +335,7 @@ function requestEntry(points, opts) {
 }
 
 export function routeMix(points, opts) {
-  var o = opts ? { withGeo: false, signal: opts.signal, timeoutMs: opts.timeoutMs || 15000 }
+  var o = opts ? { withGeo: false, signal: opts.signal, timeoutMs: opts.timeoutMs || 15000, soloCache: opts.soloCache }
                : { withGeo: false, timeoutMs: 15000 };
   return requestEntry(points, o).then(function (entry) {
     return {

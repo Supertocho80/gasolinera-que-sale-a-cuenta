@@ -52,7 +52,10 @@ describe("Revocación de sesiones", () => {
     const env = env0();
     const t = await pin(env, "aleix", "1111"), s = await pin(env, "samuel", "2222");
     assert.equal((await call(env, "GET", "/cars", token({ sub: "aleix", via: "pin" }))).status, 200);
+    const antiguo = token({ sub: "aleix", via: "pin" });
     env.ALEIX_PIN_HASH = sha256("s:aleix:3333");
+    const r = await call(env, "POST", "/auth/refresh", antiguo);
+    assert.equal(r.data.token, antiguo, "un token sin huella no se renueva");
     assert.equal((await call(env, "GET", "/cars", t)).status, 401);
     assert.equal((await call(env, "GET", "/cars", s)).status, 200);
   });
@@ -149,6 +152,9 @@ describe("Mes y tramos", () => {
     tramosRepostajes(lista);
     assert.deepEqual([lista[0].km_since_prev, lista[0].tramo_litros], [500, 30]);
     assert.equal(lista[2].km_since_prev, undefined);
+    const iguales = [f(1500, 30), f(1000, 20), f(1000, 10)];
+    tramosRepostajes(iguales);
+    assert.deepEqual([iguales[0].km_since_prev, iguales[0].tramo_litros], [500, 50]);
   });
 
   it("la fecha guardada en UTC se enseña en hora local", () => {
