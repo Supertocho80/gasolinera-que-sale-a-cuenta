@@ -12,6 +12,8 @@ import {
   vistaContador,
 } from "./cuenta.js";
 import { sincronizarPerfil } from "./perfil-coches.js";
+import { fechaRepostaje, tramosRepostajes } from "./historial.js";
+import { currentLang } from "./i18n.js";
 import { goView } from "./tabs.js";
 
 function emitSessionChange(detail) {
@@ -246,30 +248,21 @@ function renderCounterStats(stats) {
   }).join("");
 }
 function renderCounterHistory(refuels) {
-  var byCar = {};
-  refuels.slice().reverse().forEach(function (r) {
-    var prev = byCar[r.car_id];
-    if (prev && r.odometer_km && prev.odometer_km && r.odometer_km > prev.odometer_km) {
-      r.km_since_prev = r.odometer_km - prev.odometer_km;
-      r.prev_litres = prev.litres;
-      r.prev_total = prev.total_paid;
-    }
-    if (r.odometer_km) byCar[r.car_id] = r;
-  });
+  tramosRepostajes(refuels);
   $("counter-history").innerHTML = refuels.length ? refuels.map(function (r) {
     var interval = r.km_since_prev
-      ? "<br>Con los " + fmt(r.prev_litres, 2) + " l anteriores (" + fmt(r.prev_total, 2) +
-        " €) hizo <b>" + fmt(r.km_since_prev, 0) + " km</b> · " +
-        fmt(r.prev_litres / r.km_since_prev * 100, 2) + " l/100 km · " +
-        fmt(r.prev_total / r.km_since_prev, 3) + " €/km"
+      ? "<br>Desde la lectura anterior hizo <b>" + fmt(r.km_since_prev, 0) + " km</b> con " +
+        fmt(r.tramo_litros, 2) + " l (" + fmt(r.tramo_euros, 2) + " €) · " +
+        fmt(r.tramo_litros / r.km_since_prev * 100, 2) + " l/100 km · " +
+        fmt(r.tramo_euros / r.km_since_prev, 3) + " €/km"
       : "";
     return '<div class="history-item"><b>' + esc(r.car_name) + "</b> · " + esc(r.station_name) +
       "<br>Echó " + fmt(r.litres, 2) + " l a " + fmt(r.effective_price, 3) + " €/l = <b>" +
       fmt(r.total_paid, 2) + " €</b> · " + esc(textoDescuentoRepostaje(r)) +
       (r.odometer_km ? " · cuentakilómetros " + fmt(r.odometer_km, 0) + " km" : "") +
       (r.full_tank ? " · lleno" : "") + interval +
-      "<br>por " + esc(r.created_by) + " · " + esc(r.created_at) +
-      (r.created_by === counter.user
+      "<br>por " + esc(r.created_by) + " · " + esc(fechaRepostaje(r.created_at, currentLang())) +
+      (r.created_by === counter.user || r.car_owner === counter.user
         ? '<br><button type="button" class="btn ghost" data-delete-ref="' + r.id + '">Borrar</button>' : "") +
       "</div>";
   }).join("") : '<p class="hint">Todavía no hay repostajes.</p>';
@@ -456,7 +449,7 @@ export function initCounter() {
   });
   $("counter-history").addEventListener("click", function (e) {
     var btn = e.target.closest ? e.target.closest("[data-delete-ref]") : null;
-    if (!btn) return;
+    if (!btn || !window.confirm(currentLang() === "en" ? "Delete this refuel?" : "¿Borrar este repostaje?")) return;
     counterFetch("/refuels/" + btn.getAttribute("data-delete-ref"), { method: "DELETE" })
       .then(loadCounter)
       .catch(function (err) { $("counter-status").textContent = err.message; });

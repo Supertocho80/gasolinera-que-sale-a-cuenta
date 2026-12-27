@@ -112,7 +112,8 @@ export function urlBusqueda(q, { lat, lon } = {}) {
   const texto = String(q ?? '').trim();
   let url = `${URL_BASE}?q=${encodeURIComponent(texto)}&limit=${LIMITE_BUSQUEDA}&bbox=${BBOX_ESPANA}`;
   if (Number.isFinite(lat) && Number.isFinite(lon)) {
-    url += `&lat=${lat}&lon=${lon}`;
+    // ~1 km basta para preferir lo cercano sin enviar la posición exacta.
+    url += `&lat=${Number(lat.toFixed(2))}&lon=${Number(lon.toFixed(2))}`;
   }
   return url;
 }

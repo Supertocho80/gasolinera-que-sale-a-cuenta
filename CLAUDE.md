@@ -31,9 +31,11 @@ Ver [.claude/roles/orquestador.md](.claude/roles/orquestador.md) (único rol de 
   raíz y `vite.config.js` lo copia a `dist/`). Un push a `dev` no publica nada.
 - **Qué se publica**: solo `dist/` (`npm ci && npm run build`), ya con
   Leaflet y la fuente en local. El repo sigue siendo público.
-- **Worker aparte**: el arreglo de `stats()` en `backend/contador-worker.js`
-  no se despliega con Pages; sigue pendiente (24 dic 2026: wrangler sin sesión).
-  Desde `backend/`: `npx wrangler login` y `npx wrangler deploy`.
+- **Worker aparte**: `backend/` no se despliega con Pages. Pendientes de desplegar
+  los arreglos de la auditoría del 27 dic 2026 (wrangler sin sesión). Desde `backend/`:
+  `npx wrangler login`,
+  `npx wrangler d1 execute gasolinera-contador --remote --file=migraciones/003-indices-login.sql`
+  y `npx wrangler deploy`. La web funciona con el Worker nuevo y con el anterior.
 - **Cómo publicar**: en `dev`, `git fetch origin && git merge origin/main`
   (el bot avanza `main`); después `git switch main && git merge --ff-only
   origin/main && git merge dev && git push origin main && git switch dev`.

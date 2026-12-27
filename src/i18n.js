@@ -328,10 +328,10 @@ var I18N_PHRASES = {
     "Official prices from Spain's Ministry for Ecological Transition (Geoportal de Gasolineras), published every half hour. When the page opens they are fetched live from the public API at",
   ", que los descarga del Ministerio cada 30 minutos; si esa API no responde, se usa la copia de respaldo guardada en el repositorio. Búsqueda de lugares:":
     ", which downloads them from the Ministry every 30 minutes; if that API doesn't respond, the backup copy stored in the repository is used. Place search:",
-  "(datos OpenStreetMap). Rutas por carretera: OSRM / OpenStreetMap. Los coches y descuentos que edites se guardan en este navegador.":
-    "(OpenStreetMap data). Road routes: OSRM / OpenStreetMap. Cars and discounts you edit are saved in this browser.",
-  ", que los descarga del Ministerio cada 30 minutos; si esa API no responde, se usa la copia de respaldo guardada en el repositorio. Rutas por carretera: OSRM / OpenStreetMap. Los coches y descuentos que edites se guardan en este navegador.":
-    ", which downloads them from the Ministry every 30 minutes; if that API doesn't respond, the backup copy stored in the repository is used. Road routes: OSRM / OpenStreetMap. Cars and discounts you edit are saved in this browser.",
+  "y, si no responde, Nominatim (datos OpenStreetMap). Rutas por carretera: OSRM / OpenStreetMap. Para calcular, se envían tu origen y destino al servicio de rutas y tu zona aproximada al buscador; el mapa pide a OpenStreetMap la zona que ves. Los coches y descuentos que edites se guardan en este navegador; si inicias sesión, tus coches se guardan también en tu cuenta (Cloudflare).":
+    "and, if it doesn't respond, Nominatim (OpenStreetMap data). Road routes: OSRM / OpenStreetMap. To work things out, your origin and destination are sent to the routing service and your approximate area to the place search; the map asks OpenStreetMap for the area you view. Cars and discounts you edit are saved in this browser; if you sign in, your cars are also saved to your account (Cloudflare).",
+  ", que los descarga del Ministerio cada 30 minutos; si esa API no responde, se usa la copia de respaldo guardada en el repositorio. Rutas por carretera: OSRM / OpenStreetMap. Para calcular, se envían tu origen y destino al servicio de rutas y tu zona aproximada al buscador; el mapa pide a OpenStreetMap la zona que ves. Los coches y descuentos que edites se guardan en este navegador; si inicias sesión, tus coches se guardan también en tu cuenta (Cloudflare).":
+    ", which downloads them from the Ministry every 30 minutes; if that API doesn't respond, the backup copy stored in the repository is used. Road routes: OSRM / OpenStreetMap. To work things out, your origin and destination are sent to the routing service and your approximate area to the place search; the map asks OpenStreetMap for the area you view. Cars and discounts you edit are saved in this browser; if you sign in, your cars are also saved to your account (Cloudflare).",
   "Copiado ✓": "Copied ✓",
   "Inicia sesión con Google para sincronizar tus coches y acceder a tu cuenta.":
     "Sign in with Google to sync your cars and access your account.",
@@ -499,7 +499,8 @@ var I18N_PATTERNS = [
   [/Echó ([\d.,]+) l a ([\d.,]+) €\/l =/, "Filled $1 l at $2 €/l ="],
   [/· cuentakilómetros ([\d.,]+) km/, "· odometer $1 km"],
   [/· lleno\b/, "· full tank"],
-  [/Con los ([\d.,]+) l anteriores \(([\d.,]+) €\) hizo/, "With the previous $1 l ($2 €) drove"],
+  [/Desde la lectura anterior hizo/, "Since the previous reading it drove"],
+  [/^ con ([\d.,]+) l \(([\d.,]+) €\) · /, " on $1 l ($2 €) · "],
   [/^por (\S+) · /, "by $1 · "],
   [/^Tu coche: (diésel|gasolina 95) · urbano ([\d.,]+) · autovía ([\d.,]+) · mixto ([\d.,]+) l\/100 km \(media\) · depósito (\d+) l\.$/,
    function (_, f, city, hw, mix, tank) {
@@ -642,32 +643,31 @@ export function translateText(text) {
   I18N_PATTERNS.forEach(function (pair) { out = out.replace(pair[0], pair[1]); });
   return out;
 }
+var ATRIBUTOS = ["placeholder", "aria-label", "title"];
+function traducirTexto(node) {
+  var parent = node.parentElement;
+  if (!parent || /^(SCRIPT|STYLE)$/.test(parent.tagName) || (parent.closest && parent.closest("[data-no-i18n]"))) return;
+  var next = translateText(node.nodeValue);
+  if (next !== node.nodeValue) node.nodeValue = next;
+}
+function traducirAtributos(el) {
+  if (el.closest && el.closest("[data-no-i18n]")) return;
+  ATRIBUTOS.forEach(function (attr) {
+    if (!el.hasAttribute(attr) || (el.id === "lang-toggle" && attr !== "placeholder")) return;
+    var cur = el.getAttribute(attr);
+    var next = translateText(cur);
+    if (next !== cur) el.setAttribute(attr, next);
+  });
+}
 function translateTree(root) {
+  if (root.nodeType === 3) { traducirTexto(root); return; }
+  if (root.nodeType !== 1) return;
   var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   var nodes = [];
   while (walker.nextNode()) nodes.push(walker.currentNode);
-  nodes.forEach(function (node) {
-    var parent = node.parentElement;
-    if (!parent || /^(SCRIPT|STYLE)$/.test(parent.tagName) || (parent.closest && parent.closest("[data-no-i18n]"))) return;
-    var next = translateText(node.nodeValue);
-    if (next !== node.nodeValue) node.nodeValue = next;
-  });
-  root.querySelectorAll("[placeholder]").forEach(function (el) {
-    if (el.closest && el.closest("[data-no-i18n]")) return;
-    el.placeholder = translateText(el.placeholder);
-  });
-  root.querySelectorAll("[aria-label]").forEach(function (el) {
-    if (el.id === "lang-toggle" || (el.closest && el.closest("[data-no-i18n]"))) return;
-    var cur = el.getAttribute("aria-label");
-    var next = translateText(cur);
-    if (next !== cur) el.setAttribute("aria-label", next);
-  });
-  root.querySelectorAll("[title]").forEach(function (el) {
-    if (el.id === "lang-toggle" || (el.closest && el.closest("[data-no-i18n]"))) return;
-    var cur = el.getAttribute("title");
-    var next = translateText(cur);
-    if (next !== cur) el.setAttribute("title", next);
-  });
+  nodes.forEach(traducirTexto);
+  traducirAtributos(root);
+  root.querySelectorAll("[placeholder], [aria-label], [title]").forEach(traducirAtributos);
 }
 export function currentLang() {
   try { return localStorage.getItem("lang") === "en" ? "en" : "es"; } catch (e) { return "es"; }
@@ -688,10 +688,25 @@ export function initI18n() {
   if (lang !== "en") return;
   document.title = "Which petrol station is worth it?";
   translateTree(document.body);
-  var pending = false;
-  new MutationObserver(function () {
-    if (pending) return;
-    pending = true;
-    requestAnimationFrame(function () { pending = false; translateTree(document.body); });
-  }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  // Solo se traduce lo que ha cambiado; recorrer toda la página en cada frame era lento.
+  var pendientes = new Set();
+  new MutationObserver(function (cambios) {
+    var programado = pendientes.size > 0;
+    cambios.forEach(function (m) {
+      if (m.type === "childList") m.addedNodes.forEach(function (n) { pendientes.add(n); });
+      else pendientes.add(m.target);
+    });
+    if (programado || !pendientes.size) return;
+    requestAnimationFrame(function () {
+      var nodos = Array.from(pendientes);
+      pendientes.clear();
+      nodos.forEach(function (n) {
+        if (!n.isConnected) return;
+        if (n.nodeType === 1 && nodos.some(function (p) { return p !== n && p.nodeType === 1 && p.contains(n); })) return;
+        translateTree(n);
+      });
+    });
+  }).observe(document.body, {
+    childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATRIBUTOS
+  });
 }

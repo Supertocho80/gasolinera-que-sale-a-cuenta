@@ -65,33 +65,34 @@ export function buscarDescuento(rotulo, discounts) {
   return null;
 }
 
-export function claveDescuentos(discounts) {
-  if (!Array.isArray(discounts) || !discounts.length) return "";
-  const arr = [];
-  for (let i = 0; i < discounts.length; i++) {
-    const d = discounts[i];
-    arr.push([
-      d.label || "",
-      d.on ? 1 : 0,
-      d.type || "",
-      d.value || 0,
-      Array.isArray(d.terms) ? d.terms : [],
-    ]);
+function fotoDescuento(d) {
+  return { label: d.label, on: d.on, type: d.type, value: d.value, terms: Array.isArray(d.terms) ? d.terms.slice() : [] };
+}
+
+/* Los descuentos se editan en el sitio, así que la referencia no basta. Se llama una vez
+   por gasolinera: comparar campos evita serializar la lista miles de veces. */
+function sinCambios(arr, foto) {
+  if (!foto || arr.length !== foto.length) return false;
+  for (let i = 0; i < arr.length; i++) {
+    const d = arr[i], f = foto[i];
+    if (d.label !== f.label || d.on !== f.on || d.type !== f.type || d.value !== f.value) return false;
+    const n = Array.isArray(d.terms) ? d.terms.length : 0;
+    if (n !== f.terms.length) return false;
+    for (let j = 0; j < n; j++) if (d.terms[j] !== f.terms[j]) return false;
   }
-  return JSON.stringify(arr);
+  return true;
 }
 
 export function crearCacheDescuento() {
-  let lastKey = null;
+  let foto = null;
   let lastArr = null;
   const byRotulo = new Map();
 
   function buscar(rotulo, discounts) {
     const arr = Array.isArray(discounts) ? discounts : [];
-    const key = claveDescuentos(arr);
-    if (key !== lastKey || arr !== lastArr) {
+    if (arr !== lastArr || !sinCambios(arr, foto)) {
       byRotulo.clear();
-      lastKey = key;
+      foto = arr.map(fotoDescuento);
       lastArr = arr;
     }
     const raw = rotulo == null ? "" : String(rotulo);
@@ -104,7 +105,7 @@ export function crearCacheDescuento() {
 
   function limpiar() {
     byRotulo.clear();
-    lastKey = null;
+    foto = null;
     lastArr = null;
   }
 

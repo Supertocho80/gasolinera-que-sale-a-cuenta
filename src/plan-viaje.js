@@ -578,6 +578,11 @@ function resolver(opts, strategy, usarReglaBarata, reglas, ctx) {
           if (loS > hiS + EPS) continue;
           var nextLlenasS = stS.llenas + (esBarataI ? 1 : 0);
           relajar(j, aS + hiS - leg, stS.cost + hiS * effI + pena, stS.stops + 1, nextLlenasS, stS, hiS);
+          // Si el depósito lleno no deja sitio para la compra mínima en j, se llena hasta dejarlo.
+          var huecoS = tank - minMulti - aS + leg;
+          if (minMulti > EPS && huecoS > loS + EPS && huecoS < hiS - EPS) {
+            relajar(j, aS + huecoS - leg, stS.cost + huecoS * effI + pena, stS.stops + 1, stS.llenas, stS, huecoS);
+          }
         }
         continue;
       }

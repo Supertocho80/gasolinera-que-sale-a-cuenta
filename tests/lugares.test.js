@@ -16,8 +16,8 @@ describe('urlBusqueda', () => {
 
   it('añade lat y lon como sesgo solo si ambos son finitos', () => {
     const conSesgo = urlBusqueda('Madrid', { lat: 40.4168, lon: -3.7038 });
-    assert.ok(conSesgo.includes('lat=40.4168'));
-    assert.ok(conSesgo.includes('lon=-3.7038'));
+    assert.ok(conSesgo.includes('lat=40.42&'));
+    assert.ok(conSesgo.endsWith('lon=-3.7'));
 
     const sinLon = urlBusqueda('Madrid', { lat: 40.4, lon: NaN });
     assert.ok(!sinLon.includes('lat='));

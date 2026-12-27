@@ -3,10 +3,11 @@ import { avisoZona } from "./buscador-ui.js";
 import { currentLang, translateText } from "./i18n.js";
 import { campoNumerico } from "./campo-numerico.js";
 import { loadLeaflet } from "./leaflet-loader.js";
-import { classifyStep, routeSteps } from "./osrm.js";
+import { classifyStep, routeMix, routeSteps } from "./osrm.js";
 import { consumoViaje, firmaPlan, litrosMostrados } from "./plan-viaje.js";
+import { enlacesPlan } from "./enlaces-plan.js";
 import { CLAVE_PLAN_CACHE, borrarPlanCache, guardarPlanCache, leerPlanCache } from "./plan-cache.js";
-import { calcularPlanRuta, construirRutaDesdeSteps, crearClienteWorkerPlan, textoResumenRuta } from "./planner-engine.js";
+import { calcularPlanRuta, construirRutaDesdeSteps, crearClienteWorkerPlan, planConDesvioReal, textoResumenRuta } from "./planner-engine.js";
 import { sanear, validar } from "./validacion.js";
 
 /* ---------- Planificador de viaje largo + histórico de precios ---------- */
@@ -569,7 +570,7 @@ function runPlanner() {
 
   fetchRouteGeometry(o, d, c).then(function (route) {
     if (seq !== planner.seq) return;
-    return planWorkerClient.planificarAsync(seq, {
+    return planConDesvioReal({
       stations: stations,
       stationsKey: stationsKey,
       route: route,
@@ -584,6 +585,12 @@ function runPlanner() {
       minBuyL: minBuyL,
       maxBuyL: maxBuyL,
       maxBuyEur: maxBuyEur
+    }, function (args) {
+      return planWorkerClient.planificarAsync(seq, args);
+    }, function (puntos) {
+      return routeMix(puntos, { timeoutMs: 6000 }).then(function (mix) { return mix.km; });
+    }, function () {
+      return seq === planner.seq;
     }).then(function (plan) {
       if (seq !== planner.seq) return;
       var ctx = {
@@ -654,10 +661,10 @@ function renderPlan(plan, route, ctx) {
       ? t(" (con " + (st.cand.eff < pump ? "descuento" : "recargo") + "; sin él " + fmt(pump, 3) + " €/l)",
           " (with " + (st.cand.eff < pump ? "discount" : "surcharge") + "; " + fmt(pump, 3) + " €/l without it)")
       : "";
-    var detourTxt = t(
-      "desvío aprox. " + fmt(st.cand.detourKm, 2) + " km (ida y vuelta)",
-      "approx. " + fmt(st.cand.detourKm, 2) + " km detour (round trip)"
-    );
+    var kmDesvio = fmt(st.cand.detourKm, 2) + " km";
+    var detourTxt = st.cand.desvioMedido
+      ? t("desvío de " + kmDesvio + " por carretera (ida y vuelta)", kmDesvio + " detour by road (round trip)")
+      : t("desvío aprox. " + kmDesvio + " (ida y vuelta)", "approx. " + kmDesvio + " detour (round trip)");
     var details = reason ? reason + " · " + detourTxt : detourTxt;
     if (st.cercaPorMaximo) {
       details += " · " + t(
@@ -720,31 +727,14 @@ function renderPlan(plan, route, ctx) {
     );
   }
 
-  var waypoints = plan.stops.map(function (st) { return st.cand.s.lat + "," + st.cand.s.lon; });
-  var gmaps = "https://www.google.com/maps/dir/?api=1&origin=" + o.lat + "," + o.lon +
-    "&destination=" + d.lat + "," + d.lon +
-    (waypoints.length ? "&waypoints=" + waypoints.slice(0, 9).join("|") : "") +
-    "&travelmode=driving";
-  var firstStop = plan.stops[0];
-  var waze = firstStop
-    ? "https://waze.com/ul?ll=" + firstStop.cand.s.lat + "," + firstStop.cand.s.lon + "&navigate=yes"
-    : "https://waze.com/ul?ll=" + d.lat + "," + d.lon + "&navigate=yes";
-  var gmapsLabel = waypoints.length
-    ? t("Google Maps con paradas", "Google Maps with stops")
-    : "Google Maps";
-  var wazeLabel = firstStop
-    ? t("Waze a la 1ª parada", "Waze to the 1st stop")
-    : t("Waze al destino", "Waze to destination");
-
   $("plan-out").innerHTML =
     '<p class="hint">' + headerRoute + summaryTail + "</p>" + notasLugar + rows +
-    '<div class="nav-options plan-nav">' +
-    '<a class="nav-opt" href="' + gmaps + '" target="_blank" rel="noopener">' + esc(gmapsLabel) + "</a>" +
-    '<a class="nav-opt" href="' + waze + '" target="_blank" rel="noopener">' + esc(wazeLabel) + "</a>" +
-    "</div>" +
+    '<div class="nav-options plan-nav">' + enlacesPlan(plan.stops, o, d, t).map(function (e) {
+      return '<a class="nav-opt" href="' + e.url + '" target="_blank" rel="noopener">' + esc(e.texto) + "</a>";
+    }).join("") + "</div>" +
     '<p class="hint">' + esc(t(
-      "Google Maps admite todas las paradas como waypoints. Waze solo admite un destino, así que te manda a la primera parada; al llegar, vuelve aquí y pulsa el siguiente tramo.",
-      "Google Maps supports all stops as waypoints. Waze only supports one destination, so it sends you to the first stop; once there, come back here for the next leg."
+      "Google Maps lleva todas las paradas (hasta 9 por enlace). Waze solo admite un destino: abre cada parada cuando llegues a la anterior.",
+      "Google Maps carries every stop (up to 9 per link). Waze only takes one destination: open each stop once you reach the previous one."
     )) + "</p>";
   renderPlanMap(plan, route, ctx);
 }

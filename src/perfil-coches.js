@@ -137,7 +137,19 @@ function combinarConLocal(actuales, perfilFinal) {
   return out;
 }
 
-export async function sincronizarPerfil({ usuario, storage, api, getCars, setCars, vigente }) {
+const MAX_CONFLICTOS = 3;
+
+// Si otro dispositivo guarda entre la lectura y la escritura, el servidor responde 409: se
+// relee y se vuelve a fusionar.
+export async function sincronizarPerfil(opciones) {
+  for (let i = 0; i < MAX_CONFLICTOS; i++) {
+    const res = await intentarSincronizar(opciones);
+    if (res !== "conflicto") return res;
+  }
+  return false;
+}
+
+async function intentarSincronizar({ usuario, storage, api, getCars, setCars, vigente }) {
   if (!usuario || typeof api !== "function" || typeof getCars !== "function" || typeof setCars !== "function") {
     return false;
   }
@@ -181,9 +193,13 @@ export async function sincronizarPerfil({ usuario, storage, api, getCars, setCar
     try {
       await api("/profile/cars", {
         method: "PUT",
-        body: JSON.stringify({ cars: fusionado }),
+        body: JSON.stringify({
+          cars: fusionado,
+          ...(typeof resp.version === "string" ? { version: resp.version } : {}),
+        }),
       });
-    } catch {
+    } catch (err) {
+      if (err?.status === 409 && esVigente()) return "conflicto";
       return false;
     }
     if (!esVigente()) return false;

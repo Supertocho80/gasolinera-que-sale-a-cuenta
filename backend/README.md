@@ -27,11 +27,37 @@ leer el contador o añadir repostajes, a cualquier coche dado de alta.
 - `POST /suggestions` `{idea, contact?, website?}` → `{ok: true}` (público)
 - `GET /suggestions` (con token, solo `aleix`) → `{suggestions: [...]}`
 - `GET /cars`, `POST /cars` (con token de `USERS`)
-- `GET /profile/cars`, `PUT /profile/cars` (con token de `USERS` o `g:...`)
+- `GET /profile/cars` → `{cars, version}` y `PUT /profile/cars` `{cars, version?}` (con token de `USERS` o `g:...`). Con `version`, responde `409` si otro dispositivo ha cambiado la lista desde esa lectura.
 - `GET /stats?period=all|month` (con token de `USERS`)
 - `GET /refuels`, `POST /refuels`, `DELETE /refuels/:id` (con token de `USERS`)
 
 Los usuarios `g:...` (Google sin vincular) solo pueden usar `/profile/cars`, `/auth/refresh` y las rutas públicas; cualquier otra ruta autenticada responde `403`.
+
+## Sesiones: qué las cierra
+
+El token dura 90 días y se renueva solo, pero cada petición de un usuario de `USERS` comprueba que siga vigente lo que le dio acceso:
+
+- **Google**: borrar su fila de `google_links` cierra las sesiones abiertas con esa cuenta.
+- **PIN**: cambiar o quitar `<USUARIO>_PIN_HASH` cierra las abiertas con ese PIN.
+- **Tokens anteriores a esta comprobación**: los de Google valen mientras el usuario conserve algún vínculo; los de PIN, hasta caducar o renovarse (como mucho 90 días tras desplegar). Para cerrarlos todos ya, cambia `TOKEN_SECRET`.
+
+## Vincular una cuenta de Google a mano
+
+La persona entra con Google y lee en la consola del navegador `localStorage.getItem("counter-user")`, que da `g:<sub>`. Desde `backend/`:
+
+```bash
+npx wrangler d1 execute gasolinera-contador --remote --command "INSERT INTO google_links (sub, username) VALUES ('<sub>', 'aleix')"
+```
+
+Al recargar la web, la sesión pasa al usuario y se lleva los coches guardados en `g:<sub>` si el usuario no tenía ninguno.
+
+## Repostajes
+
+- Un reenvío idéntico (mismo autor, coche, gasolinera, litros, precio y km) en 10 minutos devuelve el repostaje ya guardado, con `200` y `duplicate: true`.
+- El cuentakilómetros no puede bajar ni subir más de 50.000 km de golpe.
+- Borran un repostaje quien lo registró y el dueño del coche.
+- El mes de `/stats?period=month` empieza a medianoche de Madrid.
+- No se guardan datos reales en el repositorio: `migraciones/` es solo para el esquema.
 
 ## Límites de inicio de sesión
 

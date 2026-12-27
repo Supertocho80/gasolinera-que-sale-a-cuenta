@@ -11,14 +11,23 @@ function esIngles(idioma) {
   return idioma === 'en';
 }
 
+const formateadores = new Map();
+
+function formateador(locale, d) {
+  const clave = locale + d;
+  let f = formateadores.get(clave);
+  if (!f) {
+    f = new Intl.NumberFormat(locale, { minimumFractionDigits: d, maximumFractionDigits: d });
+    formateadores.set(clave, f);
+  }
+  return f;
+}
+
 export function numero(n, decimales = 0, idioma = 'es') {
   if (typeof n !== 'number' || !Number.isFinite(n)) return '';
   const d = Number.isFinite(decimales) && decimales >= 0 ? Math.floor(decimales) : 0;
   const locale = esIngles(idioma) ? 'en-GB' : 'es-ES';
-  return new Intl.NumberFormat(locale, {
-    minimumFractionDigits: d,
-    maximumFractionDigits: d,
-  }).format(n);
+  return formateador(locale, d).format(n);
 }
 
 export function fechaHora(date, idioma = 'es') {

@@ -76,7 +76,8 @@ const CADENAS_DINAMICAS = [
   'Origen: Zaragoza. Sin destino: ida y vuelta desde ese punto exacto. Has elegido una zona entera (Zaragoza): se calcula desde un punto de su centro, no desde tu puerta. Para afinar, escribe calle y número o usa «Mi ubicación».',
   'Tu coche: diésel · urbano 7.50 · autovía 5.20 · mixto 6.4 l/100 km (media) · depósito 55 l.',
   'Echó 35.50 l a 1.499 €/l = 53.21 € · cuentakilómetros 125000 km · lleno',
-  'Con los 35.50 l anteriores (53.21 €) hizo 620 km',
+  'Desde la lectura anterior hizo ',
+  ' con 35.50 l (53.21 €) · 5.73 l/100 km · 0.086 €/km',
   // Tema
   'Cambiar a modo claro',
   'Cambiar a modo oscuro',

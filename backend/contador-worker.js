@@ -12,12 +12,14 @@ const ALLOWED_ORIGINS = new Set([
 ]);
 const USERS = new Set(["aleix", "samuel", "veronica"]);
 const TOKEN_DAYS = 90;
+const MAX_ODOMETER_JUMP = 50000;
 
 function corsHeaders(request) {
   const origin = request.headers.get("Origin") || "";
   const headers = {
     "Access-Control-Allow-Methods": "GET,POST,PUT,DELETE,OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type,Authorization",
+    "Access-Control-Max-Age": "7200",
     "Vary": "Origin",
   };
   if (ALLOWED_ORIGINS.has(origin)) headers["Access-Control-Allow-Origin"] = origin;
@@ -101,12 +103,22 @@ function isValidSubject(sub) {
     && (USERS.has(sub) || (sub.startsWith("g:") && sub.length > 2 && sub.length <= 260));
 }
 
-async function signToken(env, username, { name = null, via = "pin" } = {}) {
+// Huella del PIN vigente: viaja en el token, así que cambiar o quitar el PIN cierra sus sesiones.
+async function pinMark(env, username) {
+  const hash = env[username.toUpperCase() + "_PIN_HASH"];
+  return hash ? (await hmacSha256Hex(env.TOKEN_SECRET, "pin:" + username + ":" + hash)).slice(0, 16) : null;
+}
+
+async function signToken(env, username, { name = null, via = "pin", gsub = null } = {}) {
   const body = {
     sub: username,
     exp: Math.floor(Date.now() / 1000) + TOKEN_DAYS * 86400,
     via,
   };
+  if (USERS.has(username)) {
+    if (via === "google") { if (gsub) body.gsub = gsub; }
+    else body.pm = await pinMark(env, username);
+  }
   if (name) body.name = name;
   const payload = b64url(new TextEncoder().encode(JSON.stringify(body)));
   const key = await crypto.subtle.importKey(
@@ -138,6 +150,8 @@ async function verifyToken(env, token) {
       username: data.sub,
       name: typeof data.name === "string" ? data.name : null,
       via: data.via === "google" ? "google" : "pin",
+      gsub: typeof data.gsub === "string" ? data.gsub : null,
+      pm: typeof data.pm === "string" ? data.pm : null,
     };
   } catch { return null; }
 }
@@ -222,15 +236,22 @@ export function computeRefuel({ litres, pumpPrice, discountType, discountValue }
   };
 }
 
+// Solo números o texto numérico: Number(true) o Number([5]) colarían valores que nadie ha escrito.
+function numeric(value) {
+  if (typeof value === "number") return value;
+  return typeof value === "string" && value.trim() ? Number(value) : NaN;
+}
+
 export function validateRefuel(body, car) {
-  const litres = Number(body.litres);
-  const pumpPrice = Number(body.pump_price);
+  const litres = numeric(body.litres);
+  const pumpPrice = numeric(body.pump_price);
   const discountType = body.discount_type || "none";
-  const discountValue = Number(body.discount_value || 0);
+  const discountValue = numeric(body.discount_value || 0);
   const odometer = body.odometer_km === null || body.odometer_km === undefined || body.odometer_km === ""
-    ? null : Number(body.odometer_km);
+    ? null : numeric(body.odometer_km);
   if (!car) return "Coche no dado de alta";
-  if (!body.station_name || String(body.station_name).length > 160) return "Falta la gasolinera";
+  const station = typeof body.station_name === "string" ? body.station_name.trim() : "";
+  if (!station || station.length > 160) return "Falta la gasolinera";
   if (!Number.isFinite(litres) || litres <= 0 || litres > car.tank_litres + 2) {
     return `Los litros deben caber en el depósito (${car.tank_litres} l)`;
   }
@@ -247,9 +268,27 @@ export function validateRefuel(body, car) {
   return null;
 }
 
+// Además de la firma, comprueba que lo que dio acceso siga vigente: el vínculo de Google o el PIN.
+// Los tokens anteriores a esta comprobación no llevan `gsub` ni `pm`: los de Google valen mientras
+// el usuario conserve algún vínculo y los de PIN hasta que caduquen; al renovarse ya los llevan.
 async function requireSession(request, env) {
   const auth = request.headers.get("Authorization") || "";
-  return verifyToken(env, auth.replace(/^Bearer\s+/i, ""));
+  const session = await verifyToken(env, auth.replace(/^Bearer\s+/i, ""));
+  if (!session || !USERS.has(session.username)) return session;
+  if (session.via === "google") {
+    const link = session.gsub
+      ? await env.DB.prepare(
+        "SELECT sub FROM google_links WHERE sub = ? AND username = ?",
+      ).bind(session.gsub, session.username).first()
+      : await env.DB.prepare(
+        "SELECT MIN(sub) AS sub, COUNT(*) AS n FROM google_links WHERE username = ?",
+      ).bind(session.username).first();
+    if (!link || !link.sub) return null;
+    if (!session.gsub && link.n === 1) session.gsub = link.sub;
+    return session;
+  }
+  if (session.pm && session.pm !== await pinMark(env, session.username)) return null;
+  return session;
 }
 
 function googleClientId(env) {
@@ -314,9 +353,29 @@ async function authGoogle(request, env) {
   const name = verified.name || (USERS.has(username) ? username : "");
 
   await markSuccess(env, attempt, username);
+  if (USERS.has(username)) await adoptCars(env, verified.sub, username);
 
-  const token = await signToken(env, username, { name, via: "google" });
+  const token = await signToken(env, username, { name, via: "google", gsub: verified.sub });
   return json(request, { token, username, name });
+}
+
+// Al vincular una cuenta de Google (desde la API o con un INSERT a mano en google_links), los
+// coches guardados en g:<sub> pasan al usuario si este no tenía ninguno.
+async function adoptCars(env, sub, username) {
+  const gUser = `g:${sub}`;
+  const [moved] = await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO user_cars (username, cars, updated_at)
+       SELECT ?1, cars, datetime('now') FROM user_cars WHERE username = ?2 AND cars <> '[]'
+       ON CONFLICT(username) DO UPDATE SET cars = excluded.cars, updated_at = excluded.updated_at
+       WHERE user_cars.cars = '[]'`,
+    ).bind(username, gUser),
+    env.DB.prepare(
+      `DELETE FROM user_cars WHERE username = ?2
+         AND cars = (SELECT cars FROM user_cars WHERE username = ?1)`,
+    ).bind(username, gUser),
+  ]);
+  return moved.meta.changes > 0;
 }
 
 async function linkGoogle(request, env, session) {
@@ -346,31 +405,7 @@ async function linkGoogle(request, env, session) {
     ).bind(verified.sub, session.username).run();
   }
 
-  const gUser = `g:${verified.sub}`;
-  const gRow = await env.DB.prepare(
-    "SELECT cars FROM user_cars WHERE username = ?",
-  ).bind(gUser).first();
-  const uRow = await env.DB.prepare(
-    "SELECT cars FROM user_cars WHERE username = ?",
-  ).bind(session.username).first();
-
-  const hasCars = (row) => {
-    if (!row || !row.cars) return false;
-    try { const arr = JSON.parse(row.cars); return Array.isArray(arr) && arr.length > 0; }
-    catch { return false; }
-  };
-
-  if (hasCars(gRow) && !hasCars(uRow)) {
-    await env.DB.prepare(
-      `INSERT INTO user_cars (username, cars, updated_at)
-       VALUES (?, ?, datetime('now'))
-       ON CONFLICT(username) DO UPDATE SET cars = excluded.cars, updated_at = datetime('now')`,
-    ).bind(session.username, gRow.cars).run();
-    await env.DB.prepare(
-      "DELETE FROM user_cars WHERE username = ?",
-    ).bind(gUser).run();
-  }
-
+  await adoptCars(env, verified.sub, session.username);
   return json(request, { ok: true, username: session.username, linked: true });
 }
 
@@ -428,14 +463,31 @@ function usageByCar(rows) {
   return cars;
 }
 
+// Medianoche del día 1 del mes en curso en la España peninsular, en el formato UTC de D1.
+export function monthStart(now = new Date()) {
+  const wall = (date) => {
+    const p = {};
+    for (const { type, value } of new Intl.DateTimeFormat("en-US", {
+      timeZone: "Europe/Madrid", hourCycle: "h23", year: "numeric", month: "numeric",
+      day: "numeric", hour: "numeric", minute: "numeric", second: "numeric",
+    }).formatToParts(date)) p[type] = Number(value);
+    return p;
+  };
+  const { year, month } = wall(now);
+  const midnight = Date.UTC(year, month - 1, 1);
+  // El desfase se mide en ese instante, no ahora: marzo y octubre cambian de hora a mitad de mes.
+  const w = wall(new Date(midnight));
+  const offset = Date.UTC(w.year, w.month - 1, w.day, w.hour, w.minute, w.second) - midnight;
+  return new Date(midnight - offset).toISOString().slice(0, 19).replace("T", " ");
+}
+
 async function stats(env, period) {
-  const joinFilter = period === "month"
-    ? "AND r.created_at >= datetime('now', 'start of month')"
-    : "";
+  const joinFilter = "AND r.created_at >= ?";
+  const since = period === "month" ? monthStart() : "";
   const { results: rows } = await env.DB.prepare(
     `SELECT r.car_id, r.litres, r.total_paid, r.odometer_km FROM refuels r
      WHERE 1 = 1 ${joinFilter} ORDER BY r.created_at, r.id`,
-  ).all();
+  ).bind(since).all();
   const usage = usageByCar(rows);
   const { results } = await env.DB.prepare(
     `SELECT c.id, c.name, c.owner, c.fuel, c.tank_litres,
@@ -448,7 +500,7 @@ async function stats(env, period) {
      FROM cars c LEFT JOIN refuels r ON r.car_id = c.id ${joinFilter}
      WHERE c.active = 1
      GROUP BY c.id ORDER BY total_eur DESC`,
-  ).all();
+  ).bind(since).all();
   return results.map((row) => {
     const used = usage[row.id];
     const km = used && used.km > 0 ? used.km : null;
@@ -564,15 +616,21 @@ function validarCochesPerfil(list) {
   return out;
 }
 
-async function getProfileCars(request, env, username) {
+async function readCars(env, username) {
   const row = await env.DB.prepare(
     "SELECT cars FROM user_cars WHERE username = ?",
   ).bind(username).first();
+  const raw = row ? row.cars : null;
+  return { raw, version: raw === null ? "" : (await sha256Hex(raw)).slice(0, 16) };
+}
+
+async function getProfileCars(request, env, username) {
+  const { raw, version } = await readCars(env, username);
   let cars = [];
-  if (row && row.cars) {
-    try { cars = JSON.parse(row.cars); } catch { cars = []; }
+  if (raw) {
+    try { cars = JSON.parse(raw); } catch { cars = []; }
   }
-  return json(request, { cars: Array.isArray(cars) ? cars : [] });
+  return json(request, { cars: Array.isArray(cars) ? cars : [], version });
 }
 
 async function putProfileCars(request, env, username) {
@@ -593,11 +651,32 @@ async function putProfileCars(request, env, username) {
   if (!clean) {
     return json(request, { error: "Datos de coches no válidos." }, 400);
   }
+  const next = JSON.stringify(clean);
+  if (typeof body.version === "string") {
+    // Solo se escribe sobre la lista que leyó el cliente: otro dispositivo puede haberla cambiado.
+    const { raw: prev, version } = await readCars(env, username);
+    let saved = version === body.version;
+    if (saved) {
+      const res = await (prev === null
+        ? env.DB.prepare(
+          "INSERT INTO user_cars (username, cars) VALUES (?, ?) ON CONFLICT(username) DO NOTHING",
+        ).bind(username, next)
+        : env.DB.prepare(
+          "UPDATE user_cars SET cars = ?, updated_at = datetime('now') WHERE username = ? AND cars = ?",
+        ).bind(next, username, prev)).run();
+      saved = res.meta.changes > 0;
+    }
+    if (!saved) {
+      return json(request, { error: "Tus coches han cambiado en otro dispositivo." }, 409);
+    }
+    return json(request, { ok: true });
+  }
+  // Webs anteriores, que no envían versión.
   await env.DB.prepare(
     `INSERT INTO user_cars (username, cars, updated_at)
      VALUES (?, ?, datetime('now'))
      ON CONFLICT(username) DO UPDATE SET cars = excluded.cars, updated_at = datetime('now')`,
-  ).bind(username, JSON.stringify(clean)).run();
+  ).bind(username, next).run();
   return json(request, { ok: true });
 }
 
@@ -635,6 +714,7 @@ const routes = {
     if (path === "/auth/refresh" && request.method === "POST") {
       let nextUser = username;
       let nextVia = session.via;
+      let gsub = session.gsub;
       if (username.startsWith("g:")) {
         const link = await env.DB.prepare(
           "SELECT username FROM google_links WHERE sub = ?",
@@ -642,9 +722,11 @@ const routes = {
         if (link && USERS.has(link.username)) {
           nextUser = link.username;
           nextVia = "google";
+          gsub = username.slice(2);
+          await adoptCars(env, gsub, nextUser);
         }
       }
-      const token = await signToken(env, nextUser, { name: session.name, via: nextVia });
+      const token = await signToken(env, nextUser, { name: session.name, via: nextVia, gsub });
       return json(request, {
         token,
         username: nextUser,
@@ -715,7 +797,7 @@ const routes = {
 
     if (path === "/refuels" && request.method === "GET") {
       const { results } = await env.DB.prepare(
-        `SELECT r.*, c.name AS car_name FROM refuels r
+        `SELECT r.*, c.name AS car_name, c.owner AS car_owner FROM refuels r
          JOIN cars c ON c.id = r.car_id
          ORDER BY r.created_at DESC, r.id DESC LIMIT 100`,
       ).all();
@@ -739,35 +821,52 @@ const routes = {
         if (last && last.odo !== null && odometer < last.odo) {
           return json(request, { error: "El cuentakilómetros no puede bajar" }, 400);
         }
+        if (last && last.odo !== null && odometer > last.odo + MAX_ODOMETER_JUMP) {
+          return json(request, { error: "El cuentakilómetros sube demasiado: revisa los kilómetros" }, 400);
+        }
       }
-      const litres = Number(body.litres);
-      const pumpPrice = Number(body.pump_price);
+      const litres = numeric(body.litres);
+      const pumpPrice = numeric(body.pump_price);
       const discountType = body.discount_type || "none";
-      const discountValue = Number(body.discount_value || 0);
+      const discountValue = numeric(body.discount_value || 0);
+      const station = body.station_name.trim();
       const computed = computeRefuel({ litres, pumpPrice, discountType, discountValue });
+      // Un reenvío (doble clic o red que falla tras guardar) no crea un segundo repostaje.
+      const sameRefuel = `SELECT id FROM refuels
+         WHERE car_id = ?1 AND created_by = ?2 AND station_name = ?3 AND litres = ?6
+           AND pump_price = ?7 AND total_paid = ?11 AND odometer_km IS ?13
+           AND created_at > datetime('now', '-10 minutes')`;
       const result = await env.DB.prepare(
         `INSERT INTO refuels
            (car_id, created_by, station_name, station_id, fuel, litres, pump_price,
             discount_type, discount_value, effective_price, total_paid, savings,
             odometer_km, full_tank)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14
+         WHERE NOT EXISTS (${sameRefuel})`,
       ).bind(
-        car.id, username, String(body.station_name).trim(),
+        car.id, username, station,
         body.station_id ? String(body.station_id).slice(0, 40) : null,
         car.fuel, litres, pumpPrice, discountType, discountValue,
         computed.effectivePrice, computed.totalPaid, computed.savings,
         odometer, body.full_tank ? 1 : 0,
       ).run();
+      if (!result.meta.changes) {
+        const prev = await env.DB.prepare(sameRefuel)
+          .bind(car.id, username, station, null, null, litres, pumpPrice, null, null, null,
+            computed.totalPaid, null, odometer).first();
+        return json(request, { id: prev ? prev.id : null, ...computed, duplicate: true });
+      }
       return json(request, { id: result.meta.last_row_id, ...computed }, 201);
     }
 
     const deleteMatch = path.match(/^\/refuels\/(\d+)$/);
     if (deleteMatch && request.method === "DELETE") {
       const result = await env.DB.prepare(
-        "DELETE FROM refuels WHERE id = ? AND created_by = ?",
+        `DELETE FROM refuels WHERE id = ?1
+           AND (created_by = ?2 OR car_id IN (SELECT id FROM cars WHERE owner = ?2))`,
       ).bind(Number(deleteMatch[1]), username).run();
       if (!result.meta.changes) {
-        return json(request, { error: "Solo puedes borrar tus registros" }, 403);
+        return json(request, { error: "Solo puedes borrar tus registros o los de tus coches" }, 403);
       }
       return json(request, { ok: true });
     }

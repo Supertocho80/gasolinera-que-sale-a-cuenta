@@ -291,6 +291,49 @@ export function effPriceForStation(s, fuel, discounts, discountCache) {
   return Math.max(0.01, eff);
 }
 
+function claveEstacion(s) {
+  return s.lat + "," + s.lon + "," + (s.rotulo || "");
+}
+
+/* Puntos de la ruta unos km antes y después de una parada, para medir por carretera
+   lo que añade desviarse a ella. */
+var VENTANA_DESVIO_KM = 10;
+export function ventanaDesvio(route, km) {
+  var pts = route.points, a = pts[0], b = pts[pts.length - 1];
+  for (var i = 0; i < pts.length; i++) {
+    if (pts[i].km <= km - VENTANA_DESVIO_KM) a = pts[i];
+    if (pts[i].km >= km + VENTANA_DESVIO_KM) { b = pts[i]; break; }
+  }
+  return { antes: a, despues: b, km: b.km - a.km };
+}
+
+/* El desvío se estima en línea recta para cribar miles de gasolineras. Las paradas que
+   salen elegidas se miden por carretera: la que pasa del máximo se descarta y se vuelve
+   a planificar con los desvíos reales. medir(puntos) devuelve los km o falla; sin
+   medida, la parada conserva su estimación. */
+var RONDAS_DESVIO = 12;
+export function planConDesvioReal(args, planificarFn, medir, vigente) {
+  var reales = {}, intentadas = {};
+  function ronda(n) {
+    return planificarFn(Object.assign({}, args, { desviosReales: reales })).then(function (plan) {
+      if (n >= RONDAS_DESVIO || !plan || !plan.ok || !vigente()) return plan;
+      var nuevas = plan.stops.filter(function (st) { return !intentadas[claveEstacion(st.cand.s)]; });
+      if (!nuevas.length) return plan;
+      return Promise.all(nuevas.map(function (st) {
+        var clave = claveEstacion(st.cand.s), v = ventanaDesvio(args.route, st.cand.km);
+        intentadas[clave] = true;
+        return medir([v.antes, st.cand.s, v.despues]).then(function (km) {
+          reales[clave] = Math.max(0, km - v.km);
+          return true;
+        }).catch(function () { return false; });
+      })).then(function (ok) {
+        return ok.some(Boolean) && vigente() ? ronda(n + 1) : plan;
+      });
+    });
+  }
+  return ronda(1);
+}
+
 export function calcularPlanRuta(args, discountCache) {
   var stations = args.stations || [];
   var route = args.route;
@@ -300,6 +343,7 @@ export function calcularPlanRuta(args, discountCache) {
   var only24 = !!args.only24;
   var maxDetour = args.maxDetour;
   var maxDist = maxDetour / 2;
+  var desvios = args.desviosReales || {};
   var cache = discountCache || crearCacheDescuento();
 
   prepararIndiceRuta(route);
@@ -313,14 +357,18 @@ export function calcularPlanRuta(args, discountCache) {
     if (Math.abs(s.lat - o.lat) > 12 || Math.abs(s.lon - o.lon) > 12) continue;
     var p = projectOnRoute(route, s.lat, s.lon, maxDist);
     if (!p || 2 * p.dist > maxDetour) continue;
-    if (p.km < 1 || p.km > route.totalKm - 1) continue;
+    var real = desvios[claveEstacion(s)];
+    var medido = typeof real === "number" && isFinite(real);
+    if (medido && real > maxDetour) continue;
+    var detourKm = medido ? real : 2 * p.dist;
     cands.push({
       s: s,
       eff: eff,
       km: p.km,
       routeFuel: p.fuel,
-      halfDetour: p.dist * detourCons / 100,
-      detourKm: 2 * p.dist
+      halfDetour: detourKm / 2 * detourCons / 100,
+      detourKm: detourKm,
+      desvioMedido: medido
     });
   }
 
@@ -373,6 +421,7 @@ export function crearClienteWorkerPlan(opts) {
   opts = opts || {};
   var createWorker = opts.createWorker;
   var runSync = opts.runSync || calcularPlanRuta;
+  var timeoutMs = opts.timeoutMs || 15000;
 
   var worker = null;
   var workerFailed = false;
@@ -445,7 +494,14 @@ export function crearClienteWorkerPlan(opts) {
       return Promise.resolve().then(function () { return runSync(args); });
     }
     return new Promise(function (resolve, reject) {
-      pending.set(seq, { resolve: resolve, reject: reject, args: args });
+      // Un worker que no contesta ni da error dejaría «Calculando…» para siempre.
+      var limite = setTimeout(failAllToSync, timeoutMs);
+      pending.set(seq, {
+        resolve: function (v) { clearTimeout(limite); resolve(v); },
+        reject: function (e) { clearTimeout(limite); reject(e); },
+        limite: limite,
+        args: args
+      });
       try {
         if (args.stations !== lastStationsRef || args.stationsKey !== lastStationsKey) {
           w.postMessage({ type: "setStations", stations: args.stations, version: args.stationsKey });
@@ -459,6 +515,7 @@ export function crearClienteWorkerPlan(opts) {
           discounts: args.discounts,
           only24: args.only24,
           maxDetour: args.maxDetour,
+          desviosReales: args.desviosReales,
           startL: args.startL,
           reserveL: args.reserveL,
           strategy: args.strategy,
@@ -480,6 +537,7 @@ export function crearClienteWorkerPlan(opts) {
     }
     lastStationsRef = null;
     lastStationsKey = null;
+    pending.forEach(function (entry) { clearTimeout(entry.limite); });
     pending.clear();
   }
 

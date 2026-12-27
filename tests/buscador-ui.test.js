@@ -131,7 +131,7 @@ describe('conectarBuscador', () => {
     input.dispatch('input');
     await new Promise((r) => setTimeout(r, 10));
 
-    assert.ok(lastUrl.includes('lat=41.652&lon=-0.862'), 'usa sesgo del origen actual');
+    assert.ok(lastUrl.includes('lat=41.65&lon=-0.86'), 'usa sesgo del origen actual');
     assert.equal(box.hidden, false);
     const buttons = box.querySelectorAll('button');
     assert.equal(buttons.length, 2);

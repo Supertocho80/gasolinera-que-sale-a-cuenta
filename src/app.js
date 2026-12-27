@@ -185,6 +185,8 @@ var perfilSyncPendiente = false;
 var perfilSyncTimer = null;
 
 function aplicarCochesPerfil(nuevos) {
+  // Sin cambios no se toca nada: repintar cierra las fichas y los mapas abiertos.
+  if (JSON.stringify(nuevos) === JSON.stringify(state.cars)) return;
   var actual = car();
   var claveActual = actual ? claveCoche(actual) : "";
   state.cars = nuevos;
@@ -561,13 +563,15 @@ function refreshPrices(manual) {
 function maybeAutoRefresh() {
   // Si vuelves a la pestaña y los precios ya tienen más de 35 minutos
   // (el Ministerio publica cada media hora), se refrescan solos.
-  if (!state.stations || state.refreshing) return;
+  // Con la pestaña oculta no se descarga nada: al volver se comprueba otra vez.
+  if (document.hidden || !state.stations || state.refreshing) return;
   if (pricesAgeHours(state.pricesFecha) * 60 < 35) return;
   if (Date.now() - state.lastRefreshTry < 5 * 60000) return;
   refreshPrices(false);
 }
 
 /* ---------- Rutas por carretera (OSRM en src/osrm.js) ---------- */
+var LOTE_RUTAS = 7;
 function inBatches(items, size, fn, signal) {
   var out = [], i = 0;
   function next() {
@@ -790,11 +794,23 @@ function compute() {
     return directP.then(function (direct) {
       if (seq !== state.seq || (signal && signal.aborted)) return;
       if (dest && !(direct && direct.road)) direct = directaEstimada([], directEstKm, c);
-      var evalDone = 0, evalTotal = 0;
+      var evalDone = 0, evalTotal = 0, fallosSeguidos = 0;
+      /* Tras un lote entero sin respuesta el servicio está caído o nos limita: las que
+         faltan se estiman en vez de esperar 15 s más por lote. */
+      function medirRuta(cand, sig) {
+        if (fallosSeguidos >= LOTE_RUTAS) return Promise.reject(new Error("OSRM no responde"));
+        return routeMix([o, cand.s, final], { signal: sig }).then(function (mix) {
+          fallosSeguidos = 0;
+          return mix;
+        }, function (err) {
+          fallosSeguidos++;
+          throw err;
+        });
+      }
       function evaluateCand(cand, sig) {
         sig = sig || signal;
         if (sig && sig.aborted) return Promise.resolve(cand);
-        return routeMix([o, cand.s, final], { signal: sig }).then(function (mix) {
+        return medirRuta(cand, sig).then(function (mix) {
           cand.mix = mix;
         }).catch(function () {
           if (sig && sig.aborted) return;
@@ -829,7 +845,7 @@ function compute() {
           maxKm: state.radiusKm,
           want: wantCount,
           maxTries: 49,
-          batchSize: 7,
+          batchSize: LOTE_RUTAS,
           signal: signal
         });
       } else {
@@ -837,8 +853,9 @@ function compute() {
         if (top.indexOf(nearest) < 0) top.push(nearest);
         evalTotal = top.length;
         setRecalculando(true, 0, evalTotal);
-        doneP = inBatches(top, 7, function (cand) { return evaluateCand(cand); }, signal).then(function (done) {
-          return reintentarFallidas(done, evaluateCand, { signal: signal }).then(function () { return done; });
+        doneP = inBatches(top, LOTE_RUTAS, function (cand) { return evaluateCand(cand); }, signal).then(function (done) {
+          fallosSeguidos = 0;
+          return reintentarFallidas(done, evaluateCand, { signal: signal, lote: LOTE_RUTAS }).then(function () { return done; });
         });
       }
 
@@ -1309,6 +1326,10 @@ function render(list, nearest, direct) {
       "</article>";
   }).join("");
   state.lastList = list;
+  // Leaflet deja oyentes en window hasta que se destruye el mapa.
+  $("results").querySelectorAll(".route-map").forEach(function (box) {
+    if (box._map) { box._map.remove(); box._map = null; }
+  });
   $("results").innerHTML = html;
   syncSelectedStation();
   syncOtherFuelVisibility();
@@ -1355,7 +1376,7 @@ function toggleRouteMap(btn) {
   loadLeaflet().then(function (L) {
     return routeSegments(puntosRutaDetalle(o, cand.s, dest)).then(function (segments) {
       box._loading = false;
-      if (box._map) return;
+      if (box._map || !box.isConnected) return;
       box.innerHTML = "";
       var map = L.map(box, { scrollWheelZoom: false });
       box._map = map;
@@ -2430,10 +2451,19 @@ function requestGeoPosition(manualClick) {
   return p;
 }
 
+/* Cada lectura del GPS baila unos metros. Si sigue junto al último origen se conservan
+   sus coordenadas, y las rutas ya calculadas desde ahí salen de la caché. */
+var GPS_MISMO_SITIO_KM = 0.05;
 function gpsOrigin(pos) {
+  var lat = pos.coords.latitude, lon = pos.coords.longitude;
+  var prev = loadSavedOrigin();
+  if (prev && !prev.esZona && haversineKm(prev.lat, prev.lon, lat, lon) <= GPS_MISMO_SITIO_KM) {
+    lat = prev.lat;
+    lon = prev.lon;
+  }
   return {
-    lat: pos.coords.latitude,
-    lon: pos.coords.longitude,
+    lat: lat,
+    lon: lon,
     label: "Tu ubicación" + (pos.coords.accuracy ? " (±" + Math.round(pos.coords.accuracy) + " m)" : ""),
     manual: false,
     restored: false,

@@ -7,7 +7,6 @@ import {
   buscarDescuento,
   crearCacheDescuento,
   crearCacheFiltrado,
-  claveDescuentos,
   claveLineaRuta,
   claveListaMapa,
 } from "../src/perf-cache.js";
@@ -266,9 +265,15 @@ describe("perf-cache: invalidación de caché", () => {
     assert.notEqual(k1, k2);
   });
 
-  it("claveDescuentos evita colisiones por comas o separadores en terms y campos", () => {
-    const d1 = [{ label: "A", on: true, type: "cent", value: 5, terms: ["FOO", "BAR"] }];
-    const d2 = [{ label: "A", on: true, type: "cent", value: 5, terms: ["FOO,BAR"] }];
-    assert.notEqual(claveDescuentos(d1), claveDescuentos(d2));
+  it("la caché de descuentos detecta ediciones en el sitio", () => {
+    const cache = crearCacheDescuento();
+    const d = [{ label: "A", on: true, type: "cents", value: 5, terms: ["A,B"] }];
+    assert.equal(cache.buscar("BP", d), null);
+    d[0].terms[0] = "BP";
+    assert.equal(cache.buscar("BP", d), d[0], "cambia un término");
+    d[0].terms.push("REPSOL");
+    assert.equal(cache.buscar("REPSOL", d), d[0], "añade un término");
+    d.pop();
+    assert.equal(cache.buscar("BP", d), null, "quita el descuento");
   });
 });

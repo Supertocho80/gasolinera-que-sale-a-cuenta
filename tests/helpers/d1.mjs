@@ -41,6 +41,18 @@ export function createD1() {
     prepare(sql) {
       return makeStatement(sql);
     },
+    async batch(statements) {
+      db.exec("BEGIN");
+      try {
+        const out = [];
+        for (const st of statements) out.push(await st.run());
+        db.exec("COMMIT");
+        return out;
+      } catch (err) {
+        db.exec("ROLLBACK");
+        throw err;
+      }
+    },
     exec(sql) {
       db.exec(sql);
     },
