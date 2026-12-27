@@ -125,3 +125,48 @@ test('AndroidManifest declara MainActivity como actividad lanzadora en lugar de 
     '.MainActivity debe conservar los meta-data de TWA (DEFAULT_URL)'
   );
 });
+
+test('DelegationService registra el ExtraCommandHandler propio sin lanzar actividades para checkAndroidLocationPermission', () => {
+  const delegationService = readRepoFile(
+    'android/app/src/main/java/ng/foo/gasolinera/DelegationService.java'
+  );
+  assert.doesNotMatch(
+    delegationService,
+    /new\s+LocationDelegationExtraCommandHandler\s*\(/,
+    'DelegationService no debe registrar LocationDelegationExtraCommandHandler directamente'
+  );
+  assert.match(
+    delegationService,
+    /registerExtraCommandHandler\(\s*new\s+SafeLocationDelegationExtraCommandHandler\(\)\s*\)/,
+    'DelegationService debe registrar SafeLocationDelegationExtraCommandHandler'
+  );
+
+  const handlerSource = readRepoFile(
+    'android/app/src/main/java/ng/foo/gasolinera/SafeLocationDelegationExtraCommandHandler.java'
+  );
+  assert.match(
+    handlerSource,
+    /implements\s+ExtraCommandHandler/,
+    'El handler propio debe implementar ExtraCommandHandler'
+  );
+  assert.match(
+    handlerSource,
+    /"checkAndroidLocationPermission"/,
+    'El handler propio debe interceptar checkAndroidLocationPermission'
+  );
+  assert.match(
+    handlerSource,
+    /"locationPermissionResult"/,
+    'El handler propio debe devolver locationPermissionResult en el callback'
+  );
+  assert.match(
+    handlerSource,
+    /checkSelfPermission\(/,
+    'El handler propio debe comprobar el permiso con checkSelfPermission'
+  );
+  assert.doesNotMatch(
+    handlerSource,
+    /startActivity|PermissionRequestActivity/,
+    'El handler propio no debe llamar a startActivity ni usar PermissionRequestActivity'
+  );
+});
