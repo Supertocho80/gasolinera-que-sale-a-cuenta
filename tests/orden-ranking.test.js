@@ -12,8 +12,25 @@ import { translateText } from "../src/i18n.js";
 
 const HTML = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const CSS = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+const LAYOUT_CSS = readFileSync(new URL("../layout.css", import.meta.url), "utf8");
 const ESCRITORIO_CSS = readFileSync(new URL("../escritorio.css", import.meta.url), "utf8");
 const APP = readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
+
+function extraerBloqueMedia(css, consulta) {
+  const idx = css.indexOf(consulta);
+  if (idx === -1) return "";
+  const inicio = css.indexOf("{", idx);
+  if (inicio === -1) return "";
+  let nivel = 0;
+  for (let i = inicio; i < css.length; i++) {
+    if (css[i] === "{") nivel++;
+    else if (css[i] === "}") {
+      nivel--;
+      if (nivel === 0) return css.slice(inicio + 1, i);
+    }
+  }
+  return "";
+}
 
 describe("orden-ranking.js - orden de presentación del ranking", function () {
   const muestra = [
@@ -148,5 +165,32 @@ describe("Ranking UI - control segmentado, subrayado del #1 y botones accesibles
     assert.equal(translateText("Ocultar mapa: Repsol"), "Hide map: Repsol");
     assert.equal(translateText("Ver precio histórico de Repsol"), "View price history for Repsol");
     assert.equal(translateText("Cómo llegar a Repsol"), "Directions to Repsol");
+  });
+
+  it("en móvil (<720px) .results-order va siempre debajo del título con altura reservada y escritorio (>=720px) no cambia", function () {
+    assert.match(HTML, /<span[^>]*class="results-order"[^>]*id="results-order"[^>]*>Ordenadas por ahorro neto<\/span>/);
+
+    // Escritorio (>=720px): .results-title-wrap mantiene su disposición en fila sin cambios
+    const desktopWrap = CSS.match(/\.results-title-wrap\s*\{([^}]*)\}/);
+    assert.ok(desktopWrap, "Debe existir .results-title-wrap en styles.css");
+    assert.match(desktopWrap[1], /display:\s*flex/);
+    assert.match(desktopWrap[1], /align-items:\s*baseline/);
+    assert.match(desktopWrap[1], /justify-content:\s*space-between/);
+    assert.doesNotMatch(desktopWrap[1], /flex-direction:\s*column/);
+
+    // Móvil (<720px): @media (max-width: 719px) en layout.css apila título y orden y reserva línea
+    const mobileBlock = extraerBloqueMedia(LAYOUT_CSS, "@media (max-width: 719px)");
+    assert.ok(mobileBlock, "Debe existir @media (max-width: 719px) en layout.css");
+
+    const mobileWrap = mobileBlock.match(/\.results-title-wrap\s*\{([^}]*)\}/);
+    assert.ok(mobileWrap, "Debe existir .results-title-wrap dentro de @media (max-width: 719px)");
+    assert.match(mobileWrap[1], /flex-direction:\s*column/);
+    assert.match(mobileWrap[1], /align-items:\s*flex-start/);
+
+    const mobileOrder = mobileBlock.match(/\.results-order\s*\{([^}]*)\}/);
+    assert.ok(mobileOrder, "Debe existir .results-order dentro de @media (max-width: 719px)");
+    assert.match(mobileOrder[1], /display:\s*block/);
+    assert.match(mobileOrder[1], /line-height:\s*1\.3/);
+    assert.match(mobileOrder[1], /min-height:\s*1\.3em/);
   });
 });
