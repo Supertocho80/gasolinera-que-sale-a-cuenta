@@ -9,6 +9,7 @@ import {
   obtenerGoogleClientId,
   refrescarSesion,
   textoDescuentoRepostaje,
+  vistaContador,
 } from "./cuenta.js";
 import { sincronizarPerfil } from "./perfil-coches.js";
 import { goView } from "./tabs.js";
@@ -70,9 +71,6 @@ var googleBtnController = crearControladorBotonGoogle({
   loadGsi: loadGsiScript,
   getGsi: getGsi,
   onCredential: handleGoogleCredential,
-  isDark: function () {
-    return typeof document !== "undefined" && document.documentElement.getAttribute("data-theme") === "dark";
-  },
 });
 
 function setSession({ token, username, name, auth }) {
@@ -89,7 +87,22 @@ function setSession({ token, username, name, auth }) {
   } catch (e) {}
 }
 
-function cerrarSesion({ emitir = true } = {}) {
+var MSG_CADUCADA = "Tu sesión ha caducado. Vuelve a iniciar sesión.";
+function mostrarVista(conDatos) {
+  var v = vistaContador({ token: counter.token, user: counter.user, conDatos: conDatos });
+  $("counter-login").hidden = !v.login;
+  $("counter-session").hidden = !v.salir;
+  $("counter-google-session").hidden = !v.google;
+  $("counter-app").hidden = !v.app;
+}
+function botonGoogleContador() {
+  ensureGoogleButton("counter-google-wrap", "counter-google-btn", "continue_with", {
+    alwaysShow: true,
+    msgId: "counter-google-msg",
+  });
+}
+
+function cerrarSesion({ emitir = true, aviso = "" } = {}) {
   loadSeq++;
   counter.token = "";
   counter.user = "";
@@ -109,12 +122,10 @@ function cerrarSesion({ emitir = true } = {}) {
     }
   } catch (e) {}
   if ($("ref-car")) $("ref-car").innerHTML = "";
-  if ($("counter-app")) $("counter-app").hidden = true;
-  if ($("counter-google-session")) $("counter-google-session").hidden = true;
-  if ($("counter-login")) $("counter-login").hidden = false;
-  if ($("counter-status")) {
-    $("counter-status").textContent = "Solo se ve tras iniciar sesión. Nadie más puede añadir repostajes.";
-  }
+  mostrarVista(false);
+  $("counter-status").textContent = aviso || "Solo se ve tras iniciar sesión. Nadie más puede añadir repostajes.";
+  // Con la vista oculta no hace falta: loadCounter lo pinta al abrirla.
+  if (!document.querySelector('[data-view="contador"]').hidden) botonGoogleContador();
   updateSessionButton();
   if (emitir) emitSessionChange({ salio: true });
 }
@@ -170,7 +181,11 @@ function counterFetch(path, opts) {
   if (counter.token) opts.headers.Authorization = "Bearer " + counter.token;
   return fetch(COUNTER_API + path, opts).then(function (r) {
     return r.json().catch(function () { return {}; }).then(function (data) {
-      if (!r.ok) throw new Error(data.error || ("Error " + r.status));
+      if (!r.ok) {
+        var err = new Error(data.error || ("Error " + r.status));
+        err.status = r.status;
+        throw err;
+      }
       return data;
     });
   });
@@ -296,13 +311,13 @@ function ensureCars() {
     populateCars(data.cars);
     return counter.cars;
   }).catch(function (err) {
-    if (/Inicia sesión/.test(err.message)) {
-      cerrarSesion();
+    if (err.status === 401) {
+      cerrarSesion({ aviso: MSG_CADUCADA });
       if ($("refuel-modal").open) {
         $("modal-login").hidden = false;
         $("modal-form-slot").hidden = true;
         $("modal-title").textContent = "¿Quién eres?";
-        $("modal-status").textContent = "Tu sesión ha caducado. Vuelve a iniciar sesión.";
+        $("modal-status").textContent = MSG_CADUCADA;
         ensureGoogleButton("modal-google-wrap", "modal-google-btn", "continue_with", {
           alwaysShow: true,
           msgId: "modal-google-msg",
@@ -338,19 +353,12 @@ export function loadCounter() {
     return;
   }
   if (!counter.token) {
-    $("counter-login").hidden = false;
-    $("counter-app").hidden = true;
-    if ($("counter-google-session")) $("counter-google-session").hidden = true;
-    ensureGoogleButton("counter-google-wrap", "counter-google-btn", "continue_with", {
-      alwaysShow: true,
-      msgId: "counter-google-msg",
-    });
+    mostrarVista(false);
+    botonGoogleContador();
     return;
   }
   if (esUsuarioGoogle(counter.user)) {
-    $("counter-login").hidden = true;
-    $("counter-app").hidden = true;
-    if ($("counter-google-session")) $("counter-google-session").hidden = false;
+    mostrarVista(false);
     if ($("counter-google-greeting")) {
       $("counter-google-greeting").textContent = counter.name
         ? "Sesión iniciada con Google como " + counter.name + "."
@@ -360,6 +368,10 @@ export function loadCounter() {
     updateSessionButton();
     return;
   }
+  // Al recargar (cambio de periodo, repostaje guardado) se mantienen los datos.
+  var conDatos = !$("counter-app").hidden;
+  mostrarVista(conDatos);
+  if (!conDatos) $("counter-status").textContent = "Cargando el contador…";
   var seq = ++loadSeq;
   Promise.all([
     counterFetch("/cars"),
@@ -370,34 +382,27 @@ export function loadCounter() {
     populateCars(res[0].cars);
     renderCounterStats(res[1].stats);
     renderCounterHistory(res[2].refuels);
-    $("counter-login").hidden = true;
-    if ($("counter-google-session")) $("counter-google-session").hidden = true;
-    $("counter-app").hidden = false;
+    mostrarVista(true);
     $("counter-status").textContent = "Hola, " + counter.user + ". Puedes añadir repostajes a cualquier coche dado de alta.";
     updateSessionButton();
   }).catch(function (err) {
     if (seq !== loadSeq) return;
-    if (/Inicia sesión/.test(err.message)) {
-      cerrarSesion();
+    if (err.status === 401) {
+      cerrarSesion({ aviso: MSG_CADUCADA });
+      return;
     }
-    $("counter-status").textContent = err.message;
+    $("counter-status").textContent = err.status && err.status < 500
+      ? err.message
+      : "No se pudo cargar el contador. Inténtalo más tarde o cierra sesión.";
   });
 }
 export function initCounter() {
   $("counter-logout").addEventListener("click", function () {
     cerrarSesion();
-    ensureGoogleButton("counter-google-wrap", "counter-google-btn", "continue_with", {
-      alwaysShow: true,
-      msgId: "counter-google-msg",
-    });
   });
   if ($("counter-google-logout")) {
     $("counter-google-logout").addEventListener("click", function () {
       cerrarSesion();
-      ensureGoogleButton("counter-google-wrap", "counter-google-btn", "continue_with", {
-        alwaysShow: true,
-        msgId: "counter-google-msg",
-      });
     });
   }
   $("modal-close").addEventListener("click", closeRefuelModal);
@@ -453,7 +458,7 @@ export function initCounter() {
       apiBase: COUNTER_API,
       storage: typeof localStorage !== "undefined" ? localStorage : null,
       onInvalid: function () {
-        if (counter.token === refreshToken) cerrarSesion();
+        if (counter.token === refreshToken) cerrarSesion({ aviso: MSG_CADUCADA });
       },
     }).then(function (res) {
       if (counter.token !== refreshToken) return;

@@ -91,6 +91,18 @@ function makeFakeDoc() {
   };
 }
 
+function contraste(a, b) {
+  const lum = (hex) => {
+    const [r, g, bl] = [1, 3, 5].map((i) => {
+      const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [x, y] = [lum(a), lum(b)];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+
 describe("Botón Continuar con Google en modal Iniciar sesión (HTML, CSS y wiring)", () => {
   it("index.html muestra #modal-google-wrap sin hidden e incluye mensaje aria-live", () => {
     const modal = INDEX_HTML.slice(
@@ -111,7 +123,7 @@ describe("Botón Continuar con Google en modal Iniciar sesión (HTML, CSS y wiri
     assert.ok(mh && Number(mh[1]) >= 44, "min-height de .google-fallback-btn debe ser >= 44px");
     assert.match(block, /var\(--surface\)/, "Debe usar var(--surface) para claro y OLED");
     assert.match(block, /var\(--ink\)/, "Debe usar var(--ink) para claro y OLED");
-    assert.match(block, /var\(--line\)/, "Debe usar var(--line) para claro y OLED");
+    assert.match(block, /border:[^;]*var\(--muted\)/, "El borde usa var(--muted): --line no llega a 3:1 sobre el fondo");
   });
 
   it("styles.css fuerza color-scheme: light en .google-btn-slot sin borde ni sombra para evitar recuadro blanco del iframe GSI en modo oscuro", () => {
@@ -123,6 +135,16 @@ describe("Botón Continuar con Google en modal Iniciar sesión (HTML, CSS y wiri
     assert.doesNotMatch(block, /box-shadow\s*:/, ".google-btn-slot no debe añadir sombra");
     assert.doesNotMatch(block, /border(?:-width|-style|-color)?\s*:/, ".google-btn-slot no debe añadir borde");
     assert.doesNotMatch(block, /background(?:-color)?\s*:/, ".google-btn-slot no debe añadir fondo");
+  });
+
+  it("el borde y el texto del botón de respaldo contrastan en claro y oscuro (3:1 y 4.5:1)", () => {
+    const claro = STYLES_CSS.match(/:root\s*\{([^}]*)\}/)[1];
+    const oscuro = STYLES_CSS.match(/:root\[data-theme="dark"\]\s*\{([^}]*)\}/)[1];
+    for (const vars of [claro, oscuro]) {
+      const v = (n) => vars.match(new RegExp(`--${n}:\\s*(#[0-9a-f]{6})`))[1];
+      assert.ok(contraste(v("muted"), v("bg")) >= 3, "borde frente al fondo");
+      assert.ok(contraste(v("ink"), v("surface")) >= 4.5, "texto frente al botón");
+    }
   });
 
   it("src/counter.js pide text 'continue_with' para el botón de Google del modal", () => {
@@ -165,7 +187,6 @@ describe("crearControladorBotonGoogle", () => {
       loadGsi: async () => false,
       getGsi: () => null,
       onCredential: () => {},
-      isDark: () => false,
       doc,
     });
 
@@ -226,7 +247,6 @@ describe("crearControladorBotonGoogle", () => {
       },
       getGsi: () => (gsiAvailable ? fakeGsi : null),
       onCredential: () => {},
-      isDark: () => true,
       doc,
     });
 
@@ -253,7 +273,7 @@ describe("crearControladorBotonGoogle", () => {
     assert.equal(initCalls[0].client_id, "client-123.apps.googleusercontent.com");
     assert.equal(renderCalls.length, 1);
     assert.equal(renderCalls[0].text, "continue_with");
-    assert.equal(renderCalls[0].theme, "filled_black");
+    assert.equal(renderCalls[0].theme, "filled_blue");
     assert.equal(slot.children.length, 1, "Sustituye el fallback: nunca dos botones");
     assert.equal(slot.children[0].className, "gsi-official");
     assert.equal(msgEl.hidden, true, "Al cargar GSI limpia y oculta el mensaje de error");
@@ -286,7 +306,6 @@ describe("crearControladorBotonGoogle", () => {
       loadGsi: async () => true,
       getGsi: () => fakeGsi,
       onCredential: () => {},
-      isDark: () => false,
       doc,
     });
 
@@ -302,7 +321,7 @@ describe("crearControladorBotonGoogle", () => {
     assert.equal(configCalls, 2);
     assert.equal(renderCalls.length, 1);
     assert.equal(renderCalls[0].text, "continue_with");
-    assert.equal(renderCalls[0].theme, "outline");
+    assert.equal(renderCalls[0].theme, "filled_blue");
     assert.equal(slot.children.length, 1);
     assert.equal(slot.children[0].className, "gsi-official");
 
@@ -322,7 +341,6 @@ describe("crearControladorBotonGoogle", () => {
       loadGsi: async () => false,
       getGsi: () => null,
       onCredential: () => {},
-      isDark: () => false,
       doc,
     });
 

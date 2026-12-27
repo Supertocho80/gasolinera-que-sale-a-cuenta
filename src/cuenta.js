@@ -94,6 +94,13 @@ export function tieneAccesoContador(storage) {
   }
 }
 
+// Qué partes del contador se ven. Salir no depende de que la API responda.
+export function vistaContador({ token = "", user = "", conDatos = false } = {}) {
+  const google = Boolean(token) && esUsuarioGoogle(user);
+  const salir = Boolean(token) && !google;
+  return { login: !token, salir, google, app: salir && Boolean(conDatos) };
+}
+
 export function nombreSesion({ user = "", name = "" } = {}) {
   if (esUsuarioGoogle(user)) {
     const n = String(name || "").trim();
@@ -142,7 +149,6 @@ export function crearControladorBotonGoogle({
   loadGsi,
   getGsi,
   onCredential,
-  isDark = () => false,
   doc = typeof document !== "undefined" ? document : null,
 } = {}) {
   let cachedClientId = null;
@@ -282,7 +288,10 @@ export function crearControladorBotonGoogle({
         slot.innerHTML = "";
         gsi.renderButton(slot, {
           type: "standard",
-          theme: isDark() ? "filled_black" : "outline",
+          // El iframe no admite borde propio ni se entera del cambio de tema:
+          // filled_black se pierde sobre negro y outline sobre el papel claro.
+          // El azul contrasta en los dos.
+          theme: "filled_blue",
           size: "large",
           text: text || "continue_with",
           shape: "pill",

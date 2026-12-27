@@ -251,6 +251,9 @@ var I18N_PHRASES = {
   "Total histórico": "All time",
   "Este mes": "This month",
   "Salir": "Sign out",
+  "Cargando el contador…": "Loading the counter…",
+  "No se pudo cargar el contador. Inténtalo más tarde o cierra sesión.":
+    "The counter could not be loaded. Try again later or sign out.",
   "Añadir repostaje": "Add refuel",
   "Coche": "Car",
   "Gasolinera": "Petrol station",

@@ -287,6 +287,7 @@
   <section class="panel" id="counter-panel">
     <h2>Contador de repostajes</h2>
     <p class="hint" id="counter-status">Solo se ve tras iniciar sesión. Nadie más puede añadir repostajes.</p>
+    <div id="counter-session" class="counter-session" hidden><button type="button" class="btn ghost" id="counter-logout">Salir</button></div>
     <div id="counter-login">
       <p class="counter-intro">El contador es un diario privado de repostajes para apuntar litros, gasto, kilómetros y consumo. Solo funciona con una cuenta ya creada y no hay registro abierto. El resto de la web funciona sin cuenta.</p>
       <div id="counter-google-wrap" class="google-auth-wrap">
@@ -307,7 +308,6 @@
           <button type="button" data-period="all" aria-pressed="true">Total histórico</button>
           <button type="button" data-period="month" aria-pressed="false">Este mes</button>
         </div>
-        <button type="button" class="btn ghost" id="counter-logout">Salir</button>
       </div>
       <div id="counter-stats"></div>
       <h3>Añadir repostaje</h3>

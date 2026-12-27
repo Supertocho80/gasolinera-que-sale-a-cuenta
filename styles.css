@@ -2456,8 +2456,8 @@ details.panel summary {
   gap: 10px;
 }
 
-.counter-toolbar #counter-logout {
-  flex: 0 0 auto;
+.counter-session {
+  margin: 12px 0;
 }
 
 .counter-card {
@@ -2574,7 +2574,7 @@ details.panel summary {
   gap: 10px;
   min-height: 44px;
   padding: 10px 18px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--muted);
   border-radius: 999px;
   background: var(--surface);
   color: var(--ink);
