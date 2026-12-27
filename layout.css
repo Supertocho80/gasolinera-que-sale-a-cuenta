@@ -75,10 +75,13 @@
     font-size: 0.78rem;
   }
 
-  #session-btn {
+  .top-actions #session-btn {
+    min-height: 48px;
+    min-width: 48px;
     max-width: 140px;
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .masthead-title {

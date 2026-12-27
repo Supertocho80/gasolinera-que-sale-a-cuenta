@@ -169,9 +169,38 @@ export function nombreSesion({ user = "", name = "" } = {}) {
 export function etiquetaBotonSesion({ token = "", user = "", name = "" } = {}) {
   if (!token) return "Iniciar sesión";
   const nombre = nombreSesion({ user, name });
-  return esUsuarioGoogle(user)
-    ? "Hola, " + nombre
-    : "Hola, " + nombre + " · Contador";
+  return nombre ? "Hola " + nombre : "Hola";
+}
+
+export function estadoBotonSesion({ token = "", user = "", name = "" } = {}) {
+  const conSesion = Boolean(token);
+  return {
+    conSesion,
+    texto: etiquetaBotonSesion({ token, user, name }),
+    ariaLabel: conSesion ? "Cerrar sesión" : null,
+  };
+}
+
+export function actualizarBotonSesion(btn, sesion = {}, { translate = null } = {}) {
+  if (!btn) return null;
+  const estado = estadoBotonSesion(sesion);
+  const tr = typeof translate === "function" ? translate : (s) => s;
+  btn.textContent = tr(estado.texto);
+  if (estado.ariaLabel) {
+    btn.setAttribute("aria-label", tr(estado.ariaLabel));
+  } else if (typeof btn.removeAttribute === "function") {
+    btn.removeAttribute("aria-label");
+  }
+  return estado;
+}
+
+export function manejarClickBotonSesion({ conSesion = false, onLogin, onLogout } = {}) {
+  if (conSesion) {
+    if (typeof onLogout === "function") onLogout();
+    return "logout";
+  }
+  if (typeof onLogin === "function") onLogin();
+  return "login";
 }
 
 export const MSG_GOOGLE_NO_CONFIGURADO =
