@@ -206,7 +206,7 @@ describe("manejo unificado de 401 en el contador", () => {
     // Entra usuario distinto B
     await iniciarSesionComo("tok-b", "bob");
     assert.equal(elementos("ref-station").value, "", "B no debe ver la gasolinera de A");
-    assert.equal(elementos("ref-amount").value, "", "B no debe ver el importe de A");
+    assert.equal(elementos("ref-amount").value, "40", "B no debe ver el importe de A y recupera el inicial");
     assert.equal(elementos("ref-litres").value, "", "B no debe ver los litros de A");
     assert.equal(elementos("ref-odo").value, "", "B no debe ver el odómetro de A");
 
@@ -224,7 +224,7 @@ describe("manejo unificado de 401 en el contador", () => {
     // Cerrar sesión a mano limpia el formulario
     elementos("counter-logout").click();
     assert.equal(elementos("ref-station").value, "", "cerrar sesión a mano limpia estación");
-    assert.equal(elementos("ref-amount").value, "", "cerrar sesión a mano limpia importe");
+    assert.equal(elementos("ref-amount").value, "40", "cerrar sesión a mano restaura el importe inicial");
     assert.equal(elementos("ref-litres").value, "", "cerrar sesión a mano limpia litros");
     assert.equal(elementos("ref-price").value, "", "cerrar sesión a mano limpia precio");
   });

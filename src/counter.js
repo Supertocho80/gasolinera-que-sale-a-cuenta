@@ -129,9 +129,10 @@ function limpiarFormularioRepostaje() {
   pendingRestoreCar = "";
   borradorUsuario = "";
   litrosManual = false;
-  ["ref-station", "ref-amount", "ref-litres", "ref-price", "ref-odo"].forEach(function (id) {
+  ["ref-station", "ref-litres", "ref-price", "ref-odo"].forEach(function (id) {
     if ($(id)) $(id).value = "";
   });
+  if ($("ref-amount")) $("ref-amount").value = $("ref-amount").defaultValue || "40";
   if ($("ref-discount")) $("ref-discount").value = "none:0";
   if ($("ref-full")) $("ref-full").value = "0";
   refFields.forEach(function (f) { if (f && f.limpiar) f.limpiar(); });
