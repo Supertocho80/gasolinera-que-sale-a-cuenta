@@ -403,6 +403,7 @@ var I18N_PHRASES = {
   "Cargando sugerencias…": "Loading suggestions…",
   "No se han podido cargar las sugerencias.": "Couldn't load suggestions.",
   "Tu sesión ha caducado. Vuelve a iniciar sesión.": "Your session has expired. Please sign in again.",
+  "No se pudo conectar. Comprueba tu conexión e inténtalo de nuevo.": "Could not connect. Check your connection and try again.",
   "Demasiadas sugerencias en poco tiempo. Inténtalo más tarde.":
     "Too many suggestions in a short time. Please try again later.",
   "Revisa tu sugerencia e inténtalo de nuevo.": "Check your suggestion and try again.",

@@ -82,9 +82,9 @@ it("con el modal abierto el error se ve en el modal, y se puede reintentar", asy
 
 it("sin modal el error va al estado del contador", async () => {
   guardar.click();
-  pendientes("POST", "/refuels")[0].ko(new Error("Sin conexión"));
+  pendientes("POST", "/refuels")[0].ko(new Error("Failed to fetch"));
   await respirar();
-  assert.equal(elementos("counter-status").textContent, "Sin conexión");
+  assert.equal(elementos("counter-status").textContent, "No se pudo conectar. Comprueba tu conexión e inténtalo de nuevo.");
   assert.equal(elementos("modal-status").textContent, "");
   assert.equal(guardar.disabled, false);
 });

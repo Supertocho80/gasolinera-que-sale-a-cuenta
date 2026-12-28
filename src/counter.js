@@ -101,6 +101,7 @@ function setSession({ token, username, name, auth }) {
 }
 
 var MSG_CADUCADA = "Tu sesión ha caducado. Vuelve a iniciar sesión.";
+var MSG_SIN_RED = "No se pudo conectar. Comprueba tu conexión e inténtalo de nuevo.";
 function mostrarVista(conDatos) {
   var v = vistaContador({ token: counter.token, user: counter.user, conDatos: conDatos });
   $("counter-login").hidden = !v.login;
@@ -214,7 +215,11 @@ function counterFetch(path, opts) {
   delete fetchOpts.auth;
   fetchOpts.headers = Object.assign({ "Content-Type": "application/json" }, opts.headers || {});
   if (tokenEnviado) fetchOpts.headers.Authorization = "Bearer " + tokenEnviado;
-  return fetch(COUNTER_API + path, fetchOpts).then(function (r) {
+  return fetch(COUNTER_API + path, fetchOpts).catch(function () {
+    var err = new Error(MSG_SIN_RED);
+    err.sinRed = true;
+    throw err;
+  }).then(function (r) {
     return r.json().catch(function () { return {}; }).then(function (data) {
       if (!r.ok) {
         var err = new Error(data.error || ("Error " + r.status));
@@ -421,7 +426,7 @@ export function loadCounter() {
     updateSessionButton();
   }).catch(function (err) {
     if (seq !== loadSeq || err.sesionCaducada || err.sesionObsoleta) return;
-    $("counter-status").textContent = err.status && err.status < 500
+    $("counter-status").textContent = err.sinRed || (err.status && err.status < 500)
       ? err.message
       : "No se pudo cargar el contador. Inténtalo más tarde o cierra sesión.";
   });
