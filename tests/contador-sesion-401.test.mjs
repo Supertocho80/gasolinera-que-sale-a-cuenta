@@ -29,6 +29,7 @@ function crear(id) {
     id, value: "", textContent: "", innerHTML: "", hidden: false, disabled: false, open: false, options: [],
     addEventListener(t, f) { (oyentes[t] ||= []).push(f); },
     click(ev) { if (!this.disabled) (oyentes.click || []).forEach((f) => f(ev || { target: this })); },
+    dispatch(t, ev) { (oyentes[t] || []).forEach((f) => f(ev || { target: this })); },
     getAttribute: () => null, setAttribute() {}, querySelector: () => null, add() {}, contains: () => false,
     appendChild() {}, focus() {}, scrollIntoView() {},
     showModal() { this.open = true; }, close() { this.open = false; },
@@ -75,7 +76,7 @@ globalThis.fetch = (url, opts = {}) => {
     return Promise.resolve(Response.json({ googleClientId: "cid" }, { status: 200 }));
   }
   return new Promise((ok, ko) => {
-    peticiones.push({ ruta, metodo: opts.method || "GET", headers: opts.headers || {}, ok, ko });
+    peticiones.push({ ruta, metodo: opts.method || "GET", headers: opts.headers || {}, body: opts.body, ok, ko });
   });
 };
 const pendientes = (metodo, ruta) => peticiones.filter((p) => p.metodo === metodo && p.ruta === ruta);
@@ -188,5 +189,94 @@ describe("manejo unificado de 401 en el contador", () => {
 
     assert.equal(store.get("counter-token"), "tok-nuevo", "la sesión nueva debe seguir viva");
     assert.equal(elementos("counter-status").textContent, "Sesión nueva activa", "no debe pisar el aviso");
+  });
+
+  it("tras 401 de A, si entra B limpia borrador y coche; si vuelve A los conserva; salir a mano limpia", async () => {
+    elementos("ref-car").options = [{ value: "c1" }, { value: "c2" }];
+    elementos("ref-car").value = "c2";
+    elementos("ref-station").value = "Estación A";
+    elementos("ref-price").value = "1.500";
+    elementos("ref-amount").value = "30";
+    elementos("ref-amount").dispatch("input");
+    elementos("ref-odo").value = "55555";
+
+    elementos("ref-save").click();
+    await responder(pendientes("POST", "/refuels").at(-1), { error: "Unauthorized" }, 401);
+
+    // Entra usuario distinto B
+    await iniciarSesionComo("tok-b", "bob");
+    assert.equal(elementos("ref-station").value, "", "B no debe ver la gasolinera de A");
+    assert.equal(elementos("ref-amount").value, "", "B no debe ver el importe de A");
+    assert.equal(elementos("ref-litres").value, "", "B no debe ver los litros de A");
+    assert.equal(elementos("ref-odo").value, "", "B no debe ver el odómetro de A");
+
+    // Ahora B tiene un borrador y sufre 401, luego vuelve a entrar B y lo conserva
+    elementos("ref-station").value = "Estación B";
+    elementos("ref-price").value = "1.500";
+    elementos("ref-amount").value = "45";
+    elementos("ref-amount").dispatch("input");
+    elementos("ref-save").click();
+    await responder(pendientes("POST", "/refuels").at(-1), { error: "Unauthorized" }, 401);
+    await iniciarSesionComo("tok-b2", "bob");
+    assert.equal(elementos("ref-station").value, "Estación B", "el mismo usuario conserva su borrador");
+    assert.equal(elementos("ref-amount").value, "45");
+
+    // Cerrar sesión a mano limpia el formulario
+    elementos("counter-logout").click();
+    assert.equal(elementos("ref-station").value, "", "cerrar sesión a mano limpia estación");
+    assert.equal(elementos("ref-amount").value, "", "cerrar sesión a mano limpia importe");
+    assert.equal(elementos("ref-litres").value, "", "cerrar sesión a mano limpia litros");
+    assert.equal(elementos("ref-price").value, "", "cerrar sesión a mano limpia precio");
+  });
+
+  it("importe 0 o vacío tras cálculo previo no envía litros obsoletos; litros manuales con importe vacío sí guarda", async () => {
+    elementos("ref-station").value = "Repsol";
+    elementos("ref-price").value = "1.500";
+    elementos("ref-amount").value = "30";
+    elementos("ref-amount").dispatch("input");
+    assert.equal(elementos("ref-litres").value, "20.00");
+
+    // Cambiar importe a 0 -> no envía POST y avisa
+    elementos("ref-amount").value = "0";
+    elementos("ref-amount").dispatch("input");
+    elementos("ref-save").click();
+    assert.equal(pendientes("POST", "/refuels").length, 0, "no debe guardar con importe 0");
+    assert.match(elementos("counter-status").textContent, /mayor que 0/i);
+
+    // Cambiar importe a vacío tras haber sido calculado -> litros limpios y no envía POST
+    elementos("ref-amount").value = "30";
+    elementos("ref-amount").dispatch("input");
+    elementos("ref-amount").value = "";
+    elementos("ref-amount").dispatch("input");
+    assert.equal(elementos("ref-litres").value, "", "debe limpiar litros calculados obsoletos");
+    elementos("ref-save").click();
+    assert.equal(pendientes("POST", "/refuels").length, 0, "no debe guardar con importe vacío si litros no fueron manuales");
+
+    // Si los litros los escribió el usuario y luego vacía el importe, sí guarda esos litros
+    elementos("ref-litres").value = "18.5";
+    elementos("ref-litres").dispatch("input");
+    elementos("ref-amount").value = "";
+    elementos("ref-amount").dispatch("input");
+    assert.equal(elementos("ref-litres").value, "18.5");
+    elementos("ref-save").click();
+    const post = pendientes("POST", "/refuels").at(-1);
+    assert.ok(post, "debe guardar con litros escritos manualmente");
+    assert.equal(JSON.parse(post.body).litres, 18.5);
+    await responder(post, { ok: true }, 200);
+  });
+
+  it("error 500 muestra mensaje claro en lugar del texto crudo; 4xx conserva el mensaje del backend", async () => {
+    elementos("ref-station").value = "Repsol";
+    elementos("ref-price").value = "1.500";
+    elementos("ref-amount").value = "30";
+    elementos("ref-amount").dispatch("input");
+
+    elementos("ref-save").click();
+    await responder(pendientes("POST", "/refuels").at(-1), { error: "D1_ERROR: SQLITE_BUSY stack" }, 500);
+    assert.equal(elementos("counter-status").textContent, "Error del servidor. Inténtalo de nuevo más tarde.");
+
+    elementos("ref-save").click();
+    await responder(pendientes("POST", "/refuels").at(-1), { error: "Falta el nombre de la gasolinera" }, 400);
+    assert.equal(elementos("counter-status").textContent, "Falta el nombre de la gasolinera");
   });
 });

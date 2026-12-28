@@ -88,6 +88,9 @@ var googleBtnController = crearControladorBotonGoogle({
 });
 
 function setSession({ token, username, name, auth }) {
+  if (borradorUsuario && borradorUsuario !== username) {
+    limpiarFormularioRepostaje();
+  }
   counter.token = token;
   counter.user = username;
   counter.name = name || "";
@@ -103,6 +106,7 @@ function setSession({ token, username, name, auth }) {
 
 var MSG_CADUCADA = "Tu sesión ha caducado. Vuelve a iniciar sesión.";
 var MSG_SIN_RED = "No se pudo conectar. Comprueba tu conexión e inténtalo de nuevo.";
+var MSG_ERROR_SERVIDOR = "Error del servidor. Inténtalo de nuevo más tarde.";
 function mostrarVista(conDatos) {
   var v = vistaContador({ token: counter.token, user: counter.user, conDatos: conDatos });
   $("counter-login").hidden = !v.login;
@@ -118,7 +122,22 @@ function botonGoogleContador() {
 }
 
 var pendingRestoreCar = "";
-function cerrarSesion({ emitir = true, aviso = "" } = {}) {
+var borradorUsuario = "";
+var litrosManual = false;
+var refFields = [];
+function limpiarFormularioRepostaje() {
+  pendingRestoreCar = "";
+  borradorUsuario = "";
+  litrosManual = false;
+  ["ref-station", "ref-amount", "ref-litres", "ref-price", "ref-odo"].forEach(function (id) {
+    if ($(id)) $(id).value = "";
+  });
+  if ($("ref-discount")) $("ref-discount").value = "none:0";
+  if ($("ref-full")) $("ref-full").value = "0";
+  refFields.forEach(function (f) { if (f && f.limpiar) f.limpiar(); });
+  if ($("ref-preview")) refPreview();
+}
+function cerrarSesion({ emitir = true, aviso = "", conservarBorrador = false } = {}) {
   loadSeq++;
   counter.token = "";
   counter.user = "";
@@ -127,6 +146,8 @@ function cerrarSesion({ emitir = true, aviso = "" } = {}) {
   counter.cars = [];
   pendingPrefillCar = false;
   pendingRestoreCar = "";
+  borradorUsuario = "";
+  if (!conservarBorrador) limpiarFormularioRepostaje();
   try {
     localStorage.removeItem("counter-token");
     localStorage.removeItem("counter-user");
@@ -148,8 +169,10 @@ function cerrarSesion({ emitir = true, aviso = "" } = {}) {
 }
 
 function manejarSesionCaducada() {
+  var usuarioAnterior = counter.user;
   var cocheElegido = $("ref-car") ? $("ref-car").value : "";
-  cerrarSesion({ aviso: MSG_CADUCADA });
+  cerrarSesion({ aviso: MSG_CADUCADA, conservarBorrador: true });
+  borradorUsuario = usuarioAnterior;
   if (cocheElegido) pendingRestoreCar = cocheElegido;
   if ($("refuel-modal") && $("refuel-modal").open) {
     $("modal-login").hidden = false;
@@ -223,7 +246,10 @@ function counterFetch(path, opts) {
   }).then(function (r) {
     return r.json().catch(function () { return {}; }).then(function (data) {
       if (!r.ok) {
-        var err = new Error(data.error || ("Error " + r.status));
+        var msg = r.status >= 500
+          ? MSG_ERROR_SERVIDOR
+          : (data.error || ("Error " + r.status));
+        var err = new Error(msg);
         err.status = r.status;
         if (r.status === 401 && tokenEnviado) {
           if (counter.token === tokenEnviado) {
@@ -274,12 +300,20 @@ function refPreview() {
 }
 function syncRefFromAmount() {
   var eff = refEffective(), amount = refNum("ref-amount");
-  if (eff > 0 && amount > 0) $("ref-litres").value = (amount / eff).toFixed(2);
+  if (eff > 0 && amount > 0) {
+    $("ref-litres").value = (amount / eff).toFixed(2);
+    litrosManual = false;
+  } else if (!litrosManual) {
+    $("ref-litres").value = "";
+  }
   refPreview();
 }
 function syncRefFromLitres() {
+  var litresRaw = $("ref-litres").value.trim();
   var eff = refEffective(), litres = refNum("ref-litres");
+  litrosManual = litresRaw !== "" && litres > 0;
   if (eff > 0 && litres > 0) $("ref-amount").value = (litres * eff).toFixed(2);
+  else $("ref-amount").value = "";
   refPreview();
 }
 function renderCounterStats(stats) {
@@ -339,14 +373,16 @@ function populateCars(cars) {
   sel.innerHTML = counter.cars.map(function (c) {
     return '<option value="' + esc(c.id) + '">' + esc(c.name) + "</option>";
   }).join("");
+  var restoreCar = (!borradorUsuario || borradorUsuario === counter.user) ? pendingRestoreCar : "";
   var target = pendingPrefillCar
     ? cocheContador({ cocheWeb: car(), cochesApi: counter.cars, usuario: counter.user })
-    : (prev || pendingRestoreCar);
+    : (prev || restoreCar);
   if (target && [].some.call(sel.options, function (o) { return o.value === target; })) {
     sel.value = target;
   }
   pendingPrefillCar = false;
   pendingRestoreCar = "";
+  borradorUsuario = "";
 }
 // Guardar se bloquea mientras se cargan los coches o hay un repostaje enviándose.
 function actualizarGuardar() {
@@ -463,20 +499,41 @@ export function initCounter() {
     $(id).addEventListener("change", syncRefFromAmount);
   });
   $("ref-litres").addEventListener("input", syncRefFromLitres);
-  campoNumerico($("ref-amount"), { campo: "euros" });
-  campoNumerico($("ref-litres"), { campo: "litros" });
-  campoNumerico($("ref-price"), { campo: "precio" });
-  campoNumerico($("ref-odo"), { campo: "odometro" });
+  refFields = [
+    campoNumerico($("ref-amount"), { campo: "euros" }),
+    campoNumerico($("ref-litres"), { campo: "litros" }),
+    campoNumerico($("ref-price"), { campo: "precio" }),
+    campoNumerico($("ref-odo"), { campo: "odometro" }),
+  ];
   $("ref-save").addEventListener("click", function () {
     var malo = ["ref-amount", "ref-litres", "ref-price", "ref-odo"].map($).find(function (el) { return el.getAttribute("aria-invalid") === "true"; });
     if (malo) { malo.focus(); return; }
+    var amountRaw = $("ref-amount").value.trim();
+    var amount = refNum("ref-amount");
+    var litresRaw = $("ref-litres").value.trim();
+    var litres = refNum("ref-litres");
+    if (amountRaw !== "" && !(amount > 0)) {
+      avisar("Escribe un importe mayor que 0.");
+      $("ref-amount").focus();
+      return;
+    }
+    if (amountRaw === "" && (!litrosManual || litresRaw === "" || !(litres > 0))) {
+      avisar("Escribe un importe o los litros para guardar el repostaje.");
+      $("ref-amount").focus();
+      return;
+    }
+    if (!(litres > 0)) {
+      avisar("Escribe un importe o los litros para guardar el repostaje.");
+      $("ref-litres").focus();
+      return;
+    }
     if (guardando) return;
     guardando = true;
     actualizarGuardar();
     var d = refDiscount();
     counterFetch("/refuels", { method: "POST", body: JSON.stringify({
       car_id: $("ref-car").value, station_name: $("ref-station").value,
-      litres: refNum("ref-litres"), pump_price: refNum("ref-price"),
+      litres: litres, pump_price: refNum("ref-price"),
       discount_type: d.type, discount_value: d.value,
       odometer_km: $("ref-odo").value.trim() === "" ? null : refNum("ref-odo"),
       full_tank: $("ref-full").value === "1" }) })
@@ -557,6 +614,9 @@ function elegirOferta(valor) {
   sel.value = valor;
 }
 export function prefillRefuel(cand) {
+  borradorUsuario = "";
+  pendingRestoreCar = "";
+  litrosManual = false;
   $("ref-station").value = titleCase(cand.s.rotulo) + " · " + titleCase(cand.s.direccion || "");
   $("ref-price").value = cand.pump.toFixed(3);
   elegirOferta(descuentoRepostaje(discountFor(cand.s.rotulo)));

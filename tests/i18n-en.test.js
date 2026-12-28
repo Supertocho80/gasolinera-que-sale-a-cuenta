@@ -117,6 +117,13 @@ test("EN: saludos completos del contador sin mezcla de idiomas", () => {
   );
 });
 
+test("EN: historial del contador traduce Echó completo", () => {
+  assert.equal(
+    translateText("Echó 20.00 l a 1.500 €/l = 30.00 €"),
+    "Filled 20.00 l at 1.500 €/l = 30.00 €"
+  );
+});
+
 test("EN: todos los nodos de texto del pie de index.html (incluido Corregir el mapa) se traducen", () => {
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const m = html.match(/<footer>([\s\S]*?)<\/footer>/);
