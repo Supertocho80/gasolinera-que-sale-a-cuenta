@@ -1,4 +1,4 @@
-import { REGLAS, mensajeError, validar } from './validacion.js';
+import { REGLAS, mensajeError, parseNumero, validar } from './validacion.js';
 
 let errSeq = 0;
 
@@ -74,8 +74,8 @@ export function campoNumerico(input, { campo, limites, alValidar, actual } = {})
     limpiarErrorCampo(input);
   }
 
-  // Valor vigente al empezar a escribir: si lo tecleado acaba fuera de rango,
-  // se vuelve a él para que un prefijo válido («60» de «600») no se quede puesto.
+  // Último valor válido: se inicializa al enfocar y se actualiza con cada
+  // entrada válida para conservarlo si luego se teclea algo fuera de rango.
   let previo;
   input.addEventListener('focus', () => {
     previo = typeof actual === 'function' ? actual() : undefined;
@@ -96,10 +96,13 @@ export function campoNumerico(input, { campo, limites, alValidar, actual } = {})
     const r = validar(c, raw, lim);
     if (r.ok) {
       limpiar();
+      previo = r.valor;
       if (typeof alValidar === 'function') alValidar(r.valor);
     } else {
       mostrarErrorCampo(input, mensajeError(c, r));
-      if (previo !== undefined && actual() !== previo && typeof alValidar === 'function') alValidar(previo);
+      if (previo !== undefined && typeof actual === 'function' && actual() !== previo && typeof alValidar === 'function') {
+        alValidar(previo);
+      }
     }
   }
 
@@ -113,6 +116,49 @@ export function campoNumerico(input, { campo, limites, alValidar, actual } = {})
     limpiar();
   }
 
+  function decimalesDePaso(step) {
+    const s = String(step);
+    const i = s.indexOf('.');
+    return i >= 0 ? s.length - i - 1 : 0;
+  }
+
+  function onKeydown(e) {
+    if (input.type === 'number' || input.readOnly) return;
+    const c = resolveCampo(campo);
+    const regla = REGLAS[c];
+    const lim = typeof limites === 'function' ? limites() : null;
+    const min = lim && lim.min !== undefined ? lim.min : regla?.min;
+    const max = lim && lim.max !== undefined ? lim.max : regla?.max;
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      const rawStep = input.getAttribute ? input.getAttribute('step') : '';
+      const step = Number(rawStep) > 0 ? Number(rawStep) : 1;
+      const parsed = parseNumero(input.value);
+      const base = parsed.valor !== undefined
+        ? parsed.valor
+        : (typeof actual === 'function' && Number.isFinite(actual()) ? actual() : (min !== undefined ? min : 0));
+      const delta = e.key === 'ArrowUp' ? step : -step;
+      const dec = Math.max(decimalesDePaso(step), decimalesDePaso(base));
+      const factor = Math.pow(10, Math.min(dec, 6));
+      let next = Math.round((base + delta) * factor) / factor;
+      if (min !== undefined && next < min) next = min;
+      if (max !== undefined && next > max) next = max;
+      e.preventDefault();
+      input.value = String(next);
+      if (typeof input.dispatchEvent === 'function' && typeof Event === 'function') {
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      } else {
+        onInput();
+      }
+      return;
+    }
+    if (e.key && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const permiteNeg = min === undefined || min < 0;
+      const ok = (e.key >= '0' && e.key <= '9') || e.key === '.' || e.key === ',' || (permiteNeg && e.key === '-');
+      if (!ok) e.preventDefault();
+    }
+  }
+
+  input.addEventListener('keydown', onKeydown);
   input.addEventListener('input', onInput);
   input.addEventListener('change', onRestoreEmpty);
   input.addEventListener('blur', onRestoreEmpty);

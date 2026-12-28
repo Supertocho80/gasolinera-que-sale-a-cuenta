@@ -1,4 +1,5 @@
 import { guardarSesion, leerSesion } from './sesion.js';
+import { parseNumero } from './validacion.js';
 
 const SAVED_ORIGIN_SUFFIX = ' (última guardada)';
 
@@ -78,14 +79,14 @@ export function leerPreferenciasPlan(doc) {
   const maxMode = doc.getElementById('plan-max-mode');
   if (maxMode && maxMode.value) plan.maxMode = maxMode.value;
   const maxEl = doc.getElementById('plan-max');
-  if (maxEl && maxEl.value !== '') {
-    const v = parseFloat(maxEl.value);
-    if (Number.isFinite(v) && v >= 0) plan.max = v;
+  if (maxEl && maxEl.value.trim() !== '') {
+    const p = parseNumero(maxEl.value);
+    if (p.valor !== undefined && p.valor >= 0) plan.max = p.valor;
   }
   const minEl = doc.getElementById('plan-min');
-  if (minEl && minEl.value !== '') {
-    const v = parseFloat(minEl.value);
-    if (Number.isFinite(v) && v >= 0) plan.min = v;
+  if (minEl && minEl.value.trim() !== '') {
+    const p = parseNumero(minEl.value);
+    if (p.valor !== undefined && p.valor >= 0) plan.min = p.valor;
   }
   const chk24 = doc.getElementById('plan-24h');
   if (chk24) plan.solo24h = Boolean(chk24.checked);
@@ -155,8 +156,8 @@ export function conectarSesionPlanificador(doc, storage) {
     // Un campo vaciado no puede conservar el valor anterior al fusionar.
     const min = doc.getElementById('plan-min');
     const max = doc.getElementById('plan-max');
-    if (min && min.value === '') plan.min = 0;
-    if (max && max.value === '') plan.max = undefined;
+    if (min && min.value.trim() === '') plan.min = 0;
+    if (max && max.value.trim() === '') plan.max = undefined;
     actualizarSesion(storage, { plan });
   };
 

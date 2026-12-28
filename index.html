@@ -135,7 +135,7 @@
       <div class="quick-group">
         <h2 class="quick-title">Cantidad</h2>
         <div class="quick-amount-row">
-          <input type="number" id="amount" value="50" min="0" max="500" step="1" inputmode="decimal" aria-label="Cantidad">
+          <input type="text" id="amount" value="50" min="0" max="500" step="1" inputmode="decimal" aria-label="Cantidad">
           <div class="unit-seg" role="group" aria-label="Euros o litros">
             <button type="button" id="mode-euros" aria-pressed="true" aria-label="Euros">€</button>
             <button type="button" id="mode-litros" aria-pressed="false" aria-label="Litros">Litros</button>
@@ -246,9 +246,9 @@
     <label class="fld"><span>¿Cuánto te queda en el depósito? <b id="plan-gauge-out" data-no-i18n></b></span>
       <input type="range" id="plan-gauge" min="0" max="100" step="any" value="50"></label>
     <div class="counter-grid">
-      <div><label for="plan-litres">O en litros</label><input id="plan-litres" type="number" min="0" max="200" step="0.5"></div>
+      <div><label for="plan-litres">O en litros</label><input id="plan-litres" type="text" min="0" max="200" step="0.5" inputmode="decimal"></div>
       <div><label for="plan-detour">Desvío máximo, ida y vuelta (km, aprox.)</label>
-        <input id="plan-detour" type="number" value="3" min="0" max="300" step="0.5" inputmode="decimal"></div>
+        <input id="plan-detour" type="text" value="3" min="0" max="300" step="0.5" inputmode="decimal"></div>
     </div>
     <p class="hint">Quiero repostar antes de bajar de: <b id="plan-reserve-out" data-no-i18n></b></p>
     <div class="seg" role="group" aria-label="Reserva">
@@ -264,8 +264,8 @@
           <option value="litros">Máximo en litros</option>
           <option value="euros">Máximo en euros</option>
         </select></div>
-      <div><label for="plan-max">Cantidad (si eliges máximo)</label><input id="plan-max" type="number" min="0" max="500" step="1" placeholder="Ej. 40"></div>
-      <div><label for="plan-min">Cantidad mínima por parada (l)</label><input id="plan-min" type="number" min="0" max="200" step="1" value="5"></div>
+      <div><label for="plan-max">Cantidad (si eliges máximo)</label><input id="plan-max" type="text" min="0" max="500" step="1" inputmode="decimal" placeholder="Ej. 40"></div>
+      <div><label for="plan-min">Cantidad mínima por parada (l)</label><input id="plan-min" type="text" min="0" max="200" step="1" inputmode="decimal" value="5"></div>
     </div>
     <p class="hint">Estrategia</p>
     <div class="seg" role="group" aria-label="Estrategia">
@@ -328,9 +328,9 @@
       <div class="counter-grid">
         <div><label for="ref-car">Coche</label><select id="ref-car"></select></div>
         <div><label for="ref-station">Gasolinera</label><input id="ref-station" type="text" placeholder="Elige una del ranking o escríbela"></div>
-        <div><label for="ref-amount">Importe (€)</label><input id="ref-amount" type="number" min="0" max="500" step="0.01" value="40"></div>
-        <div><label for="ref-litres">Litros</label><input id="ref-litres" type="number" min="0" max="200" step="0.01"></div>
-        <div><label for="ref-price">Precio surtidor (€/l)</label><input id="ref-price" type="number" min="0.5" max="3" step="0.001"></div>
+        <div><label for="ref-amount">Importe (€)</label><input id="ref-amount" type="text" min="0" max="500" step="0.01" inputmode="decimal" value="40"></div>
+        <div><label for="ref-litres">Litros</label><input id="ref-litres" type="text" min="0" max="200" step="0.01" inputmode="decimal"></div>
+        <div><label for="ref-price">Precio surtidor (€/l)</label><input id="ref-price" type="text" min="0.5" max="3" step="0.001" inputmode="decimal"></div>
         <div><label for="ref-discount">Oferta</label>
           <select id="ref-discount">
             <option value="none:0">Sin oferta</option>
@@ -405,10 +405,10 @@
         <button type="button" id="mc-fuel-gasolina" aria-pressed="true">Gasolina 95</button>
       </div>
       <div class="grid2">
-        <label class="fld"><span>Consumo urbano (l/100 km)</span><input type="number" id="mc-city" step="0.1" min="1" max="30" inputmode="decimal"></label>
-        <label class="fld"><span>Consumo autovía (l/100 km)</span><input type="number" id="mc-hw" step="0.1" min="1" max="30" inputmode="decimal"></label>
+        <label class="fld"><span>Consumo urbano (l/100 km)</span><input type="text" id="mc-city" step="0.1" min="1" max="30" inputmode="decimal"></label>
+        <label class="fld"><span>Consumo autovía (l/100 km)</span><input type="text" id="mc-hw" step="0.1" min="1" max="30" inputmode="decimal"></label>
         <div class="fld-group">
-          <label class="fld"><span>Depósito (litros)</span><input type="number" id="mc-tank" step="1" min="5" max="200" inputmode="numeric"></label>
+          <label class="fld"><span>Depósito (litros)</span><input type="text" id="mc-tank" step="1" min="5" max="200" inputmode="decimal"></label>
           <p class="hint tank-google-hint" id="mc-tank-hint" hidden>¿No sabes cuántos litros? <a id="mc-tank-google" target="_blank" rel="noopener noreferrer">Búscalo en Google</a></p>
         </div>
         <label class="fld"><span>Consumo mixto (media, solo)</span><output class="mixed-out" id="mc-mixed">7,0 l/100 km</output></label>
@@ -424,11 +424,11 @@
         <label class="fld"><span>Combustible</span>
           <select id="ce-fuel"><option value="diesel">Diésel</option><option value="gasolina">Gasolina 95</option></select>
         </label>
-        <label class="fld"><span>Consumo ciudad (l/100 km)</span><input type="number" id="ce-city" step="0.1" min="1" max="30" inputmode="decimal"></label>
-        <label class="fld"><span>Consumo autovía (l/100 km)</span><input type="number" id="ce-hw" step="0.1" min="1" max="30" inputmode="decimal"></label>
-        <label class="fld"><span>Consumo mixto (media al editar urbano/autovía)</span><input type="number" id="ce-mixed" step="0.1" readonly aria-readonly="true"></label>
+        <label class="fld"><span>Consumo ciudad (l/100 km)</span><input type="text" id="ce-city" step="0.1" min="1" max="30" inputmode="decimal"></label>
+        <label class="fld"><span>Consumo autovía (l/100 km)</span><input type="text" id="ce-hw" step="0.1" min="1" max="30" inputmode="decimal"></label>
+        <label class="fld"><span>Consumo mixto (media al editar urbano/autovía)</span><input type="text" id="ce-mixed" step="0.1" readonly aria-readonly="true"></label>
         <div class="fld-group">
-          <label class="fld"><span>Depósito (litros)</span><input type="number" id="ce-tank" step="1" min="5" max="200" inputmode="numeric"></label>
+          <label class="fld"><span>Depósito (litros)</span><input type="text" id="ce-tank" step="1" min="5" max="200" inputmode="decimal"></label>
           <p class="hint tank-google-hint" id="ce-tank-hint" hidden>¿No sabes cuántos litros? <a id="ce-tank-google" target="_blank" rel="noopener noreferrer">Búscalo en Google</a></p>
         </div>
       </div>

@@ -388,14 +388,16 @@ export function syncPlannerSummary() {
   var c = car();
   var oLbl = state.origin ? state.origin.label : "";
   var dLbl = state.destination ? state.destination.label : "";
+  var cEn = c.medio ? translateText(c.name) : c.name;
+  var oEn = oLbl.replace(/\(reserva\)/g, "(fallback)");
   el.textContent = dLbl
     ? t(
         c.name + " · desde " + oLbl + " hasta " + dLbl,
-        c.name + " · from " + oLbl + " to " + dLbl
+        cEn + " · from " + oEn + " to " + dLbl
       )
     : t(
         c.name + " · desde " + oLbl + " · sin destino",
-        c.name + " · from " + oLbl + " · no destination"
+        cEn + " · from " + oEn + " · no destination"
       );
   syncPlanner();
   var origInp = $("plan-origin-input");
@@ -998,7 +1000,11 @@ export function initPlanner() {
           if (planner.lastPlan) {
             renderPlan(planner.lastPlan.plan, planner.lastPlan.route, planner.lastPlan.ctx);
           } else if ($("plan-out")) {
-            $("plan-out").innerHTML = "";
+            $("plan-out").innerHTML = '<div class="warn">' +
+              esc(t(
+                "Cálculo cancelado al cambiar los peajes. Pulsa «Calcular paradas» para calcular con la opción seleccionada.",
+                "Calculation cancelled after changing tolls. Tap “Work out stops” to calculate with the selected option."
+              )) + "</div>";
           }
         }
       }

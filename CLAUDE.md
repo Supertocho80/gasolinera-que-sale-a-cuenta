@@ -11,7 +11,7 @@ Ver [.claude/roles/orquestador.md](.claude/roles/orquestador.md) (único rol de 
 - Ranking por ahorro neto real: descuentos aplicados antes de ordenar,
   tiempo ignorado, desvío real contado. Mostrar el porqué: ruta total,
   ruta directa y desvío extra por separado.
-- Cantidades tipo surtidor (+5/+10/+50), EUR y litros (Aleix suele echar 50 EUR).
+- Cantidades en EUR y litros (Aleix suele echar 50 EUR).
 - Pushes agrupados en los menos posibles y enseñados a Aleix antes si el
   cambio es gordo.
 

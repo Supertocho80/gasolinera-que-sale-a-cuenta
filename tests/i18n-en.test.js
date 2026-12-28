@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { translateText } from '../src/i18n.js';
 
 const PALABRAS_ESPANOLAS = /\b(gasolineras?|depósito|desvío|ahorras|repostajes?|surtidor|autovía|ciudad|carretera|ubicación|reserva|ejemplo|sugerencia|categoría|privacidad|últimos?|ahora|hace|frente|cercana|próxima|llenas|llenar|paradas?|descuento|recargo|cuentakilómetros|combustible|consumo|desactivar|añadir|borrar|cerrar|buscar|origen|destino|puesto|mostrando|actualizando|actualizado|hoy|días|minutos|sin|con|desde|hasta|para|antes|después|solo|más|menos)\b/i;
@@ -55,6 +56,8 @@ const CADENAS_DINAMICAS = [
   // Contador
   'Precio efectivo 1.449 €/l · total 57.96 €',
   'Elige una gasolinera del ranking con «Registrar repostaje» o rellena precio e importe.',
+  'Hola, aleix. Puedes añadir repostajes a cualquier coche dado de alta.',
+  'Hola, aleix. Revisa los datos y guarda.',
   'gastado',
   'echados',
   'recorridos',
@@ -101,4 +104,75 @@ describe('i18n EN completo', () => {
 test("EN: resumen y marcador de Viaje largo", () => {
   assert.equal(translateText("Aquí verás el resumen del viaje y las paradas."), "Your trip summary and stops will appear here.");
   assert.equal(translateText("Mi coche · desde Zaragoza hasta Huesca"), "My car · from Zaragoza to Huesca");
+});
+
+test("EN: saludos completos del contador sin mezcla de idiomas", () => {
+  assert.equal(
+    translateText("Hola, aleix. Puedes añadir repostajes a cualquier coche dado de alta."),
+    "Hi, aleix. You can add refuels to any registered car."
+  );
+  assert.equal(
+    translateText("Hola, aleix. Revisa los datos y guarda."),
+    "Hi, aleix. Check the details and save."
+  );
+  assert.equal(
+    translateText("Hola, a.b. Puedes añadir repostajes a cualquier coche dado de alta."),
+    "Hi, a.b. You can add refuels to any registered car."
+  );
+  assert.equal(
+    translateText("Hola, a.b. Revisa los datos y guarda."),
+    "Hi, a.b. Check the details and save."
+  );
+});
+
+test("EN: ventana del coche traduce metadatos de combustible y protege nombres de usuario", () => {
+  assert.equal(
+    translateText("Diésel · 6.9 l/100 km · depósito 55 l"),
+    "Diesel · 6.9 l/100 km · tank 55 l"
+  );
+  assert.equal(
+    translateText("Gasolina 95 · 7.9 l/100 km · depósito 50 l"),
+    "Petrol 95 · 7.9 l/100 km · tank 50 l"
+  );
+  const appJs = readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
+  assert.match(appJs, /<span class="nm" data-no-i18n>/);
+  assert.match(appJs, /\(c\.custom \|\| c\.medio\) \? trText\(c\.name\) : c\.name/);
+});
+
+test("EN: historial del contador traduce Echó completo", () => {
+  assert.equal(
+    translateText("Echó 20.00 l a 1.500 €/l = 30.00 €"),
+    "Filled 20.00 l at 1.500 €/l = 30.00 €"
+  );
+});
+
+test("EN: depósito con decimales se traduce en todos los patrones", () => {
+  assert.equal(
+    translateText("Tu coche: gasolina 95 · urbano 8.00 · autovía 6.00 · mixto 7.0 l/100 km (media) · depósito 50.5 l."),
+    "Your car: petrol 95 · city 8.00 · motorway 6.00 · combined 7.0 l/100 km (avg) · tank 50.5 l."
+  );
+  assert.equal(translateText("Máximo el depósito: 50.5 l."), "Maximum is the tank: 50.5 l.");
+  assert.equal(translateText("Llenar el depósito (50.5 l)"), "Fill the tank (50.5 l)");
+  assert.equal(translateText("50 % · 25.25 l de 50.5 l"), "50% · 25.25 l of 50.5 l");
+  assert.equal(
+    translateText("Con 100 € te sobra: en tu depósito caben 50.5 l. Se ordena por lo que pagas al llenarlo más el desvío; lo que no gastas cuenta como ahorro."),
+    "With 100 € you have money to spare: your tank holds 50.5 l. Ranked by what you pay to fill it plus the detour; what you don't spend counts as saving."
+  );
+});
+
+test("EN: todos los nodos de texto del pie de index.html (incluido Corregir el mapa) se traducen", () => {
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const m = html.match(/<footer>([\s\S]*?)<\/footer>/);
+  assert.ok(m, "debe existir <footer> en index.html");
+  const propios = new Set(["davito.es", "Photon", "Valhalla"]);
+  const nodos = m[1].split(/<[^>]+>/).map((s) => s.trim()).filter(Boolean);
+  assert.ok(nodos.includes("Corregir el mapa"), "debe existir 'Corregir el mapa' en el pie");
+  for (const n of nodos) {
+    if (propios.has(n)) continue;
+    const trad = translateText(n);
+    assert.notEqual(trad, n, `nodo del pie sin traducir: "${n}"`);
+    const sinPropio = trad.replace("(Geoportal de Gasolineras)", "");
+    assert.equal(sinPropio.match(PALABRAS_ESPANOLAS), null, `queda español en "${trad}"`);
+  }
+  assert.equal(translateText("Corregir el mapa"), "Fix the map");
 });

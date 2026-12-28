@@ -65,6 +65,9 @@ beforeEach(() => {
   modal.open = false;
   elementos("modal-status").textContent = "";
   elementos("counter-status").textContent = "";
+  elementos("ref-amount").value = "40";
+  elementos("ref-price").value = "1.300";
+  elementos("ref-litres").value = "30.77";
 });
 
 const CAND = { s: { rotulo: "Plenoil", direccion: "" }, pump: 1.3 };
@@ -82,9 +85,9 @@ it("con el modal abierto el error se ve en el modal, y se puede reintentar", asy
 
 it("sin modal el error va al estado del contador", async () => {
   guardar.click();
-  pendientes("POST", "/refuels")[0].ko(new Error("Sin conexión"));
+  pendientes("POST", "/refuels")[0].ko(new Error("Failed to fetch"));
   await respirar();
-  assert.equal(elementos("counter-status").textContent, "Sin conexión");
+  assert.equal(elementos("counter-status").textContent, "No se pudo conectar. Comprueba tu conexión e inténtalo de nuevo.");
   assert.equal(elementos("modal-status").textContent, "");
   assert.equal(guardar.disabled, false);
 });
