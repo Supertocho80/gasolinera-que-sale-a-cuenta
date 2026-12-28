@@ -776,6 +776,7 @@ describe("planner.js: invalidación al cambiar peajes, atribución dinámica del
     await new Promise((r) => setTimeout(r, 10));
     assert.equal(rendered, 0, "no debe pintar el resultado del modo anterior");
     assert.equal(medirLlamadas, 0, "no debe hacer más peticiones tras invalidar");
+    assert.match(campos["plan-out"].innerHTML, /Calcular paradas/, "debe mostrar aviso claro de recalcular en lugar de quedar vacío");
   });
 
   it("la atribución del mapa muestra Valhalla (FOSSGIS) solo en modo sin peajes y se actualiza al cambiar de modo", async () => {
