@@ -1,7 +1,7 @@
 import { indiceTrasBorrar, tieneAccesoContador } from "./cuenta.js";
 import { actualizarEnlaceDeposito } from './deposito-google.js';
 import { avisoDeposito, validar, validarCoche } from './validacion.js';
-import { limpiarErrorCampo, mostrarErrorCampo } from './campo-numerico.js';
+import { campoNumerico, limpiarErrorCampo, mostrarErrorCampo } from './campo-numerico.js';
 
 export function initEditarCoche({ $, state, car, saveCars, saveAmount, renderCars, syncMyCar, syncAmount, schedule }) {
   const form = $('car-edit');
@@ -144,13 +144,14 @@ export function initEditarCoche({ $, state, car, saveCars, saveAmount, renderCar
     schedule();
   }
 
+  campoNumerico(fields.city, { campo: 'consumo' });
+  campoNumerico(fields.hw, { campo: 'consumo' });
+  campoNumerico(fields.tank, { campo: 'deposito' });
   fields.name.addEventListener('input', updateTankGoogle);
   fields.name.addEventListener('change', updateTankGoogle);
   fields.city.addEventListener('input', updateMixedPreview);
   fields.hw.addEventListener('input', updateMixedPreview);
-  ['name', 'city', 'hw', 'tank'].forEach((k) => {
-    fields[k].addEventListener('input', () => limpiarErrorCampo(fields[k]));
-  });
+  fields.name.addEventListener('input', () => limpiarErrorCampo(fields.name));
 
   $('toggle-car-edit').addEventListener('click', () => {
     if (form.hidden) openForCurrent();

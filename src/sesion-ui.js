@@ -79,12 +79,12 @@ export function leerPreferenciasPlan(doc) {
   const maxMode = doc.getElementById('plan-max-mode');
   if (maxMode && maxMode.value) plan.maxMode = maxMode.value;
   const maxEl = doc.getElementById('plan-max');
-  if (maxEl && maxEl.value !== '') {
+  if (maxEl && maxEl.value.trim() !== '') {
     const p = parseNumero(maxEl.value);
     if (p.valor !== undefined && p.valor >= 0) plan.max = p.valor;
   }
   const minEl = doc.getElementById('plan-min');
-  if (minEl && minEl.value !== '') {
+  if (minEl && minEl.value.trim() !== '') {
     const p = parseNumero(minEl.value);
     if (p.valor !== undefined && p.valor >= 0) plan.min = p.valor;
   }
@@ -156,8 +156,8 @@ export function conectarSesionPlanificador(doc, storage) {
     // Un campo vaciado no puede conservar el valor anterior al fusionar.
     const min = doc.getElementById('plan-min');
     const max = doc.getElementById('plan-max');
-    if (min && min.value === '') plan.min = 0;
-    if (max && max.value === '') plan.max = undefined;
+    if (min && min.value.trim() === '') plan.min = 0;
+    if (max && max.value.trim() === '') plan.max = undefined;
     actualizarSesion(storage, { plan });
   };
 

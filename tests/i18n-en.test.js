@@ -124,6 +124,20 @@ test("EN: historial del contador traduce Echó completo", () => {
   );
 });
 
+test("EN: depósito con decimales se traduce en todos los patrones", () => {
+  assert.equal(
+    translateText("Tu coche: gasolina 95 · urbano 8.00 · autovía 6.00 · mixto 7.0 l/100 km (media) · depósito 50.5 l."),
+    "Your car: petrol 95 · city 8.00 · motorway 6.00 · combined 7.0 l/100 km (avg) · tank 50.5 l."
+  );
+  assert.equal(translateText("Máximo el depósito: 50.5 l."), "Maximum is the tank: 50.5 l.");
+  assert.equal(translateText("Llenar el depósito (50.5 l)"), "Fill the tank (50.5 l)");
+  assert.equal(translateText("50 % · 25.25 l de 50.5 l"), "50% · 25.25 l of 50.5 l");
+  assert.equal(
+    translateText("Con 100 € te sobra: en tu depósito caben 50.5 l. Se ordena por lo que pagas al llenarlo más el desvío; lo que no gastas cuenta como ahorro."),
+    "With 100 € you have money to spare: your tank holds 50.5 l. Ranked by what you pay to fill it plus the detour; what you don't spend counts as saving."
+  );
+});
+
 test("EN: todos los nodos de texto del pie de index.html (incluido Corregir el mapa) se traducen", () => {
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const m = html.match(/<footer>([\s\S]*?)<\/footer>/);

@@ -14,7 +14,7 @@ function rowHtml(d, i) {
   return '<div class="disc"><div class="lbl"><label><input type="checkbox" data-on="' + i + '"' +
     (d.on ? ' checked' : '') + '> <b>' + escHtml(d.label) + '</b></label><small>' + escHtml(d.note) + '</small></div>' +
     '<span class="disc-val"><input type="text" step="0.5" min="' + regla.min + '" max="' + regla.max +
-    '" value="' + d.value + '" data-i="' + i + '" inputmode="decimal" aria-label="Descuento ' + escHtml(d.label) +
+    '" value="' + d.value + '" data-i="' + i + '" inputmode="text" aria-label="Descuento ' + escHtml(d.label) +
     '"> ' + unit + '</span></div>';
 }
 

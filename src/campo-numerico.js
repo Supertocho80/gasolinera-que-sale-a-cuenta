@@ -124,30 +124,37 @@ export function campoNumerico(input, { campo, limites, alValidar, actual } = {})
 
   function onKeydown(e) {
     if (input.type === 'number' || input.readOnly) return;
-    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
-    const rawStep = input.getAttribute ? input.getAttribute('step') : '';
-    const step = Number(rawStep) > 0 ? Number(rawStep) : 1;
     const c = resolveCampo(campo);
     const regla = REGLAS[c];
     const lim = typeof limites === 'function' ? limites() : null;
     const min = lim && lim.min !== undefined ? lim.min : regla?.min;
     const max = lim && lim.max !== undefined ? lim.max : regla?.max;
-    const parsed = parseNumero(input.value);
-    const base = parsed.valor !== undefined
-      ? parsed.valor
-      : (typeof actual === 'function' && Number.isFinite(actual()) ? actual() : (min !== undefined ? min : 0));
-    const delta = e.key === 'ArrowUp' ? step : -step;
-    const dec = Math.max(decimalesDePaso(step), decimalesDePaso(base));
-    const factor = Math.pow(10, Math.min(dec, 6));
-    let next = Math.round((base + delta) * factor) / factor;
-    if (min !== undefined && next < min) next = min;
-    if (max !== undefined && next > max) next = max;
-    e.preventDefault();
-    input.value = String(next);
-    if (typeof input.dispatchEvent === 'function' && typeof Event === 'function') {
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-    } else {
-      onInput();
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      const rawStep = input.getAttribute ? input.getAttribute('step') : '';
+      const step = Number(rawStep) > 0 ? Number(rawStep) : 1;
+      const parsed = parseNumero(input.value);
+      const base = parsed.valor !== undefined
+        ? parsed.valor
+        : (typeof actual === 'function' && Number.isFinite(actual()) ? actual() : (min !== undefined ? min : 0));
+      const delta = e.key === 'ArrowUp' ? step : -step;
+      const dec = Math.max(decimalesDePaso(step), decimalesDePaso(base));
+      const factor = Math.pow(10, Math.min(dec, 6));
+      let next = Math.round((base + delta) * factor) / factor;
+      if (min !== undefined && next < min) next = min;
+      if (max !== undefined && next > max) next = max;
+      e.preventDefault();
+      input.value = String(next);
+      if (typeof input.dispatchEvent === 'function' && typeof Event === 'function') {
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      } else {
+        onInput();
+      }
+      return;
+    }
+    if (e.key && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const permiteNeg = min === undefined || min < 0;
+      const ok = (e.key >= '0' && e.key <= '9') || e.key === '.' || e.key === ',' || (permiteNeg && e.key === '-');
+      if (!ok) e.preventDefault();
     }
   }
 
