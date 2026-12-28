@@ -74,8 +74,8 @@ export function campoNumerico(input, { campo, limites, alValidar, actual } = {})
     limpiarErrorCampo(input);
   }
 
-  // Valor vigente al empezar a escribir: si lo tecleado acaba fuera de rango,
-  // se vuelve a él para que un prefijo válido («60» de «600») no se quede puesto.
+  // Último valor válido: se inicializa al enfocar y se actualiza con cada
+  // entrada válida para conservarlo si luego se teclea algo fuera de rango.
   let previo;
   input.addEventListener('focus', () => {
     previo = typeof actual === 'function' ? actual() : undefined;
@@ -96,10 +96,13 @@ export function campoNumerico(input, { campo, limites, alValidar, actual } = {})
     const r = validar(c, raw, lim);
     if (r.ok) {
       limpiar();
+      previo = r.valor;
       if (typeof alValidar === 'function') alValidar(r.valor);
     } else {
       mostrarErrorCampo(input, mensajeError(c, r));
-      if (previo !== undefined && actual() !== previo && typeof alValidar === 'function') alValidar(previo);
+      if (previo !== undefined && typeof actual === 'function' && actual() !== previo && typeof alValidar === 'function') {
+        alValidar(previo);
+      }
     }
   }
 
