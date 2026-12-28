@@ -65,6 +65,9 @@ beforeEach(() => {
   modal.open = false;
   elementos("modal-status").textContent = "";
   elementos("counter-status").textContent = "";
+  elementos("ref-amount").value = "40";
+  elementos("ref-price").value = "1.300";
+  elementos("ref-litres").value = "30.77";
 });
 
 const CAND = { s: { rotulo: "Plenoil", direccion: "" }, pump: 1.3 };

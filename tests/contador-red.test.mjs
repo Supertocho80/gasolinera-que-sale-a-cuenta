@@ -66,6 +66,9 @@ beforeEach(() => {
   elementos("refuel-modal").open = false;
   elementos("modal-status").textContent = "";
   elementos("counter-status").textContent = "";
+  elementos("ref-amount").value = "40";
+  elementos("ref-price").value = "1.400";
+  elementos("ref-litres").value = "28.57";
 });
 
 describe("error de red en llamadas del contador", () => {
