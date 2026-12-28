@@ -724,7 +724,6 @@ function compute() {
         o.label + ". Prueba a ampliar el radio.";
     $("results").innerHTML = '<div class="empty">' + esc(noCandsMsg) + "</div>";
     renderFeaturedAnswer("empty", noCandsMsg);
-    setControlsOpen(true);
     applyStationFilter();
   }
 
