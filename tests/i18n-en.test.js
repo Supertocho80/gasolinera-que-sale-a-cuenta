@@ -55,6 +55,8 @@ const CADENAS_DINAMICAS = [
   // Contador
   'Precio efectivo 1.449 €/l · total 57.96 €',
   'Elige una gasolinera del ranking con «Registrar repostaje» o rellena precio e importe.',
+  'Hola, aleix. Puedes añadir repostajes a cualquier coche dado de alta.',
+  'Hola, aleix. Revisa los datos y guarda.',
   'gastado',
   'echados',
   'recorridos',
@@ -101,4 +103,15 @@ describe('i18n EN completo', () => {
 test("EN: resumen y marcador de Viaje largo", () => {
   assert.equal(translateText("Aquí verás el resumen del viaje y las paradas."), "Your trip summary and stops will appear here.");
   assert.equal(translateText("Mi coche · desde Zaragoza hasta Huesca"), "My car · from Zaragoza to Huesca");
+});
+
+test("EN: saludos completos del contador sin mezcla de idiomas", () => {
+  assert.equal(
+    translateText("Hola, aleix. Puedes añadir repostajes a cualquier coche dado de alta."),
+    "Hi, aleix. You can add refuels to any registered car."
+  );
+  assert.equal(
+    translateText("Hola, aleix. Revisa los datos y guarda."),
+    "Hi, aleix. Check the details and save."
+  );
 });
