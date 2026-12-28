@@ -15,7 +15,7 @@ function fmtNum(n) {
   return String(n).replace('.', ',');
 }
 
-function parseNumero(raw) {
+export function parseNumero(raw) {
   if (raw === null || raw === undefined) return { vacio: true };
   if (typeof raw === 'number') {
     if (!Number.isFinite(raw)) return { invalido: true };

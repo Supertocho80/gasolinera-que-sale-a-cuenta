@@ -17,6 +17,7 @@ import { sincronizarPerfil } from "./perfil-coches.js";
 import { fechaRepostaje, tramosRepostajes } from "./historial.js";
 import { currentLang, translateText } from "./i18n.js";
 import { goView } from "./tabs.js";
+import { parseNumero } from "./validacion.js";
 
 function emitSessionChange(detail) {
   if (typeof document !== "undefined") {
@@ -251,29 +252,33 @@ export function sincronizarCochesPerfil({ getCars, setCars }) {
   });
 }
 
+function refNum(id) {
+  var p = parseNumero($(id).value);
+  return p.valor !== undefined ? p.valor : 0;
+}
 function refDiscount() {
   var parts = $("ref-discount").value.split(":");
   return { type: parts[0], value: Number(parts[1] || 0) };
 }
 function refEffective() {
-  var pump = Number($("ref-price").value || 0), d = refDiscount();
+  var pump = refNum("ref-price"), d = refDiscount();
   if (d.type === "cents") return pump - d.value / 100;
   if (d.type === "percent") return pump * (1 - d.value / 100);
   return pump;
 }
 function refPreview() {
-  var litres = Number($("ref-litres").value || 0), eff = refEffective();
+  var litres = refNum("ref-litres"), eff = refEffective();
   $("ref-preview").textContent = litres > 0 && eff > 0
     ? "Precio efectivo " + fmt(eff, 3) + " €/l · total " + fmt(litres * eff, 2) + " €"
     : "Elige una gasolinera del ranking con «Registrar repostaje» o rellena precio e importe.";
 }
 function syncRefFromAmount() {
-  var eff = refEffective(), amount = Number($("ref-amount").value || 0);
+  var eff = refEffective(), amount = refNum("ref-amount");
   if (eff > 0 && amount > 0) $("ref-litres").value = (amount / eff).toFixed(2);
   refPreview();
 }
 function syncRefFromLitres() {
-  var eff = refEffective(), litres = Number($("ref-litres").value || 0);
+  var eff = refEffective(), litres = refNum("ref-litres");
   if (eff > 0 && litres > 0) $("ref-amount").value = (litres * eff).toFixed(2);
   refPreview();
 }
@@ -471,9 +476,9 @@ export function initCounter() {
     var d = refDiscount();
     counterFetch("/refuels", { method: "POST", body: JSON.stringify({
       car_id: $("ref-car").value, station_name: $("ref-station").value,
-      litres: Number($("ref-litres").value), pump_price: Number($("ref-price").value),
+      litres: refNum("ref-litres"), pump_price: refNum("ref-price"),
       discount_type: d.type, discount_value: d.value,
-      odometer_km: $("ref-odo").value === "" ? null : Number($("ref-odo").value),
+      odometer_km: $("ref-odo").value.trim() === "" ? null : refNum("ref-odo"),
       full_tank: $("ref-full").value === "1" }) })
       .then(function () { $("counter-status").textContent = "Repostaje guardado ✓"; if ($("refuel-modal").open) closeRefuelModal(); loadCounter(); })
       .catch(function (err) { if (err.sesionCaducada || err.sesionObsoleta) return; avisar(err.message); })
