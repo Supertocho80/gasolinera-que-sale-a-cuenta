@@ -388,14 +388,16 @@ export function syncPlannerSummary() {
   var c = car();
   var oLbl = state.origin ? state.origin.label : "";
   var dLbl = state.destination ? state.destination.label : "";
+  var cEn = c.medio ? translateText(c.name) : c.name;
+  var oEn = oLbl.replace(/\(reserva\)/g, "(fallback)");
   el.textContent = dLbl
     ? t(
         c.name + " · desde " + oLbl + " hasta " + dLbl,
-        c.name + " · from " + oLbl + " to " + dLbl
+        cEn + " · from " + oEn + " to " + dLbl
       )
     : t(
         c.name + " · desde " + oLbl + " · sin destino",
-        c.name + " · from " + oLbl + " · no destination"
+        cEn + " · from " + oEn + " · no destination"
       );
   syncPlanner();
   var origInp = $("plan-origin-input");
