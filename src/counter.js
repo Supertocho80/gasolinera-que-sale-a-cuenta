@@ -115,6 +115,7 @@ function botonGoogleContador() {
   });
 }
 
+var pendingRestoreCar = "";
 function cerrarSesion({ emitir = true, aviso = "" } = {}) {
   loadSeq++;
   counter.token = "";
@@ -123,6 +124,7 @@ function cerrarSesion({ emitir = true, aviso = "" } = {}) {
   counter.auth = "";
   counter.cars = [];
   pendingPrefillCar = false;
+  pendingRestoreCar = "";
   try {
     localStorage.removeItem("counter-token");
     localStorage.removeItem("counter-user");
@@ -141,6 +143,22 @@ function cerrarSesion({ emitir = true, aviso = "" } = {}) {
   if (!document.querySelector('[data-view="contador"]').hidden) botonGoogleContador();
   updateSessionButton();
   if (emitir) emitSessionChange({ salio: true });
+}
+
+function manejarSesionCaducada() {
+  var cocheElegido = $("ref-car") ? $("ref-car").value : "";
+  cerrarSesion({ aviso: MSG_CADUCADA });
+  if (cocheElegido) pendingRestoreCar = cocheElegido;
+  if ($("refuel-modal") && $("refuel-modal").open) {
+    $("modal-login").hidden = false;
+    $("modal-form-slot").hidden = true;
+    $("modal-title").textContent = "¿Quién eres?";
+    $("modal-status").textContent = MSG_CADUCADA;
+    ensureGoogleButton("modal-google-wrap", "modal-google-btn", "continue_with", {
+      alwaysShow: true,
+      msgId: "modal-google-msg",
+    });
+  }
 }
 
 function handleGoogleCredential(response) {
@@ -190,13 +208,25 @@ function ensureGoogleButton(wrapId, btnId, text, opts) {
 
 function counterFetch(path, opts) {
   opts = opts || {};
-  opts.headers = Object.assign({ "Content-Type": "application/json" }, opts.headers || {});
-  if (counter.token) opts.headers.Authorization = "Bearer " + counter.token;
-  return fetch(COUNTER_API + path, opts).then(function (r) {
+  var conAuth = opts.auth !== false && path !== "/auth/google";
+  var tokenEnviado = conAuth ? counter.token : "";
+  var fetchOpts = Object.assign({}, opts);
+  delete fetchOpts.auth;
+  fetchOpts.headers = Object.assign({ "Content-Type": "application/json" }, opts.headers || {});
+  if (tokenEnviado) fetchOpts.headers.Authorization = "Bearer " + tokenEnviado;
+  return fetch(COUNTER_API + path, fetchOpts).then(function (r) {
     return r.json().catch(function () { return {}; }).then(function (data) {
       if (!r.ok) {
         var err = new Error(data.error || ("Error " + r.status));
         err.status = r.status;
+        if (r.status === 401 && tokenEnviado) {
+          if (counter.token === tokenEnviado) {
+            err.sesionCaducada = true;
+            manejarSesionCaducada();
+          } else {
+            err.sesionObsoleta = true;
+          }
+        }
         throw err;
       }
       return data;
@@ -301,11 +331,12 @@ function populateCars(cars) {
   }).join("");
   var target = pendingPrefillCar
     ? cocheContador({ cocheWeb: car(), cochesApi: counter.cars, usuario: counter.user })
-    : prev;
+    : (prev || pendingRestoreCar);
   if (target && [].some.call(sel.options, function (o) { return o.value === target; })) {
     sel.value = target;
   }
   pendingPrefillCar = false;
+  pendingRestoreCar = "";
 }
 // Guardar se bloquea mientras se cargan los coches o hay un repostaje enviándose.
 function actualizarGuardar() {
@@ -324,19 +355,8 @@ function ensureCars() {
     populateCars(data.cars);
     return counter.cars;
   }).catch(function (err) {
-    if (err.status === 401) {
-      cerrarSesion({ aviso: MSG_CADUCADA });
-      if ($("refuel-modal").open) {
-        $("modal-login").hidden = false;
-        $("modal-form-slot").hidden = true;
-        $("modal-title").textContent = "¿Quién eres?";
-        $("modal-status").textContent = MSG_CADUCADA;
-        ensureGoogleButton("modal-google-wrap", "modal-google-btn", "continue_with", {
-          alwaysShow: true,
-          msgId: "modal-google-msg",
-        });
-      }
-    } else if ($("refuel-modal").open) {
+    if (err.sesionCaducada || err.sesionObsoleta) return;
+    if ($("refuel-modal").open) {
       $("modal-status").textContent = err.message;
     }
   }).then(function (res) {
@@ -400,11 +420,7 @@ export function loadCounter() {
     $("counter-status").textContent = "Hola, " + counter.user + ". Puedes añadir repostajes a cualquier coche dado de alta.";
     updateSessionButton();
   }).catch(function (err) {
-    if (seq !== loadSeq) return;
-    if (err.status === 401) {
-      cerrarSesion({ aviso: MSG_CADUCADA });
-      return;
-    }
+    if (seq !== loadSeq || err.sesionCaducada || err.sesionObsoleta) return;
     $("counter-status").textContent = err.status && err.status < 500
       ? err.message
       : "No se pudo cargar el contador. Inténtalo más tarde o cierra sesión.";
@@ -455,7 +471,7 @@ export function initCounter() {
       odometer_km: $("ref-odo").value === "" ? null : Number($("ref-odo").value),
       full_tank: $("ref-full").value === "1" }) })
       .then(function () { $("counter-status").textContent = "Repostaje guardado ✓"; if ($("refuel-modal").open) closeRefuelModal(); loadCounter(); })
-      .catch(function (err) { avisar(err.message); })
+      .catch(function (err) { if (err.sesionCaducada || err.sesionObsoleta) return; avisar(err.message); })
       .then(function () { guardando = false; actualizarGuardar(); });
   });
   $("counter-history").addEventListener("click", function (e) {
@@ -463,7 +479,7 @@ export function initCounter() {
     if (!btn || !window.confirm(currentLang() === "en" ? "Delete this refuel?" : "¿Borrar este repostaje?")) return;
     counterFetch("/refuels/" + btn.getAttribute("data-delete-ref"), { method: "DELETE" })
       .then(loadCounter)
-      .catch(function (err) { $("counter-status").textContent = err.message; });
+      .catch(function (err) { if (err.sesionCaducada || err.sesionObsoleta) return; $("counter-status").textContent = err.message; });
   });
   var sessionBtn = $("session-btn");
   var logoutModalCtrl = conectarModalCerrarSesion({
@@ -496,7 +512,7 @@ export function initCounter() {
       apiBase: COUNTER_API,
       storage: typeof localStorage !== "undefined" ? localStorage : null,
       onInvalid: function () {
-        if (counter.token === refreshToken) cerrarSesion({ aviso: MSG_CADUCADA });
+        if (counter.token === refreshToken) manejarSesionCaducada();
       },
     }).then(function (res) {
       if (counter.token !== refreshToken) return;
