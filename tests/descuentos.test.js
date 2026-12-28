@@ -56,3 +56,13 @@ test('v2 presente pero corrupto sin v1 válida deja todos los descuentos desacti
   const soloV1Rota = cargarDescuentos({ defs: DEFS, nuevo: null, antiguo: '{mal', primeraVisita: false });
   assert.deepEqual(estados(soloV1Rota), [[false, 10], [false, 8], [false, 0]]);
 });
+
+test('v2 corrupta con v1 residual válida recupera v1 y desactiva marcas no presentes en v1', () => {
+  const v1 = JSON.stringify({ Repsol: { on: true, value: 12 }, Carrefour: { value: 5 } });
+  const r = cargarDescuentos({ defs: DEFS, nuevo: '{corrupta', antiguo: v1, primeraVisita: false });
+  assert.deepEqual(estados(r), [[true, 12], [true, 5], [false, 0]]);
+
+  // Sin v2 (migración normal desde v1), las marcas nuevas siguen activas por compatibilidad
+  const mig = cargarDescuentos({ defs: DEFS, nuevo: null, antiguo: v1, primeraVisita: false });
+  assert.deepEqual(estados(mig), [[true, 12], [true, 5], [true, 0]]);
+});

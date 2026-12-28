@@ -41,7 +41,9 @@ export function cargarDescuentos({ defs, nuevo, antiguo, primeraVisita }) {
   }
   return defs.map((d) => {
     const entry = savedOld?.[d.label];
-    const on = typeof entry?.on === 'boolean' ? entry.on : true;
+    const on = typeof entry?.on === 'boolean'
+      ? entry.on
+      : (tieneNuevo ? Boolean(entry) : true);
     const value = valorValido(d, entry?.value);
     return { ...d, on, value };
   });
