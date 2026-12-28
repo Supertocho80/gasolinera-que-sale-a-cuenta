@@ -45,3 +45,14 @@ test('JSON roto no rompe', () => {
   const r = cargarDescuentos({ defs: DEFS, nuevo: '{', antiguo: '[1', primeraVisita: true });
   assert.deepEqual(estados(r), [[false, 10], [false, 8], [false, 0]]);
 });
+
+test('v2 presente pero corrupto sin v1 válida deja todos los descuentos desactivados', () => {
+  for (const corrupto of ['{', '[]', 'null', '123', '""', '']) {
+    const sinV1 = cargarDescuentos({ defs: DEFS, nuevo: corrupto, antiguo: null, primeraVisita: false });
+    assert.deepEqual(estados(sinV1), [[false, 10], [false, 8], [false, 0]], `nuevo=${JSON.stringify(corrupto)}`);
+    const v1Rota = cargarDescuentos({ defs: DEFS, nuevo: corrupto, antiguo: '{mal', primeraVisita: false });
+    assert.deepEqual(estados(v1Rota), [[false, 10], [false, 8], [false, 0]], `nuevo=${JSON.stringify(corrupto)} + v1 rota`);
+  }
+  const soloV1Rota = cargarDescuentos({ defs: DEFS, nuevo: null, antiguo: '{mal', primeraVisita: false });
+  assert.deepEqual(estados(soloV1Rota), [[false, 10], [false, 8], [false, 0]]);
+});
