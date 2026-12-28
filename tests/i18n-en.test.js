@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { translateText } from '../src/i18n.js';
 
 const PALABRAS_ESPANOLAS = /\b(gasolineras?|depósito|desvío|ahorras|repostajes?|surtidor|autovía|ciudad|carretera|ubicación|reserva|ejemplo|sugerencia|categoría|privacidad|últimos?|ahora|hace|frente|cercana|próxima|llenas|llenar|paradas?|descuento|recargo|cuentakilómetros|combustible|consumo|desactivar|añadir|borrar|cerrar|buscar|origen|destino|puesto|mostrando|actualizando|actualizado|hoy|días|minutos|sin|con|desde|hasta|para|antes|después|solo|más|menos)\b/i;
@@ -114,4 +115,21 @@ test("EN: saludos completos del contador sin mezcla de idiomas", () => {
     translateText("Hola, aleix. Revisa los datos y guarda."),
     "Hi, aleix. Check the details and save."
   );
+});
+
+test("EN: todos los nodos de texto del pie de index.html (incluido Corregir el mapa) se traducen", () => {
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const m = html.match(/<footer>([\s\S]*?)<\/footer>/);
+  assert.ok(m, "debe existir <footer> en index.html");
+  const propios = new Set(["davito.es", "Photon", "Valhalla"]);
+  const nodos = m[1].split(/<[^>]+>/).map((s) => s.trim()).filter(Boolean);
+  assert.ok(nodos.includes("Corregir el mapa"), "debe existir 'Corregir el mapa' en el pie");
+  for (const n of nodos) {
+    if (propios.has(n)) continue;
+    const trad = translateText(n);
+    assert.notEqual(trad, n, `nodo del pie sin traducir: "${n}"`);
+    const sinPropio = trad.replace("(Geoportal de Gasolineras)", "");
+    assert.equal(sinPropio.match(PALABRAS_ESPANOLAS), null, `queda español en "${trad}"`);
+  }
+  assert.equal(translateText("Corregir el mapa"), "Fix the map");
 });
