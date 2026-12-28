@@ -2123,7 +2123,8 @@ function syncGlobalCarBar() {
   var info = $("global-car-info");
   var c = car();
   if (!info || !c) return;
-  info.textContent = trText(c.name) + " · " + trText(c.fuel === "diesel" ? "Diésel" : "Gasolina 95") +
+  var carName = (c.custom || c.medio) ? trText(c.name) : c.name;
+  info.textContent = carName + " · " + trText(c.fuel === "diesel" ? "Diésel" : "Gasolina 95") +
     " · " + fmt(c.mixed, 1) + " l/100 km · " + c.tank + " l";
 }
 
@@ -2137,8 +2138,9 @@ function renderCars() {
   var conSesion = tieneAccesoContador();
   $("cars").innerHTML = state.cars.map(function (c, i) {
     if (!cocheVisible(c, { conSesion: conSesion, seleccionado: i === state.carIdx })) return "";
+    var carName = (c.custom || c.medio) ? trText(c.name) : c.name;
     return '<button type="button" class="car' + (c.custom ? " custom" : "") + '" data-i="' + i + '" aria-pressed="' + (i === state.carIdx) + '">' +
-      '<span class="nm">' + esc(c.name) + (c.custom ? " ✎" : "") + '</span>' +
+      '<span class="nm" data-no-i18n>' + esc(carName) + (c.custom ? " ✎" : "") + '</span>' +
       '<span class="meta">' + (c.custom ? "Pon tu combustible y tus consumos" :
         (c.fuel === "diesel" ? "Diésel" : "Gasolina 95") + " · " + fmt(c.mixed, 1) + " l/100 km · depósito " + c.tank + " l") + "</span></button>";
   }).join("");

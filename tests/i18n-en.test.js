@@ -115,6 +115,28 @@ test("EN: saludos completos del contador sin mezcla de idiomas", () => {
     translateText("Hola, aleix. Revisa los datos y guarda."),
     "Hi, aleix. Check the details and save."
   );
+  assert.equal(
+    translateText("Hola, a.b. Puedes añadir repostajes a cualquier coche dado de alta."),
+    "Hi, a.b. You can add refuels to any registered car."
+  );
+  assert.equal(
+    translateText("Hola, a.b. Revisa los datos y guarda."),
+    "Hi, a.b. Check the details and save."
+  );
+});
+
+test("EN: ventana del coche traduce metadatos de combustible y protege nombres de usuario", () => {
+  assert.equal(
+    translateText("Diésel · 6.9 l/100 km · depósito 55 l"),
+    "Diesel · 6.9 l/100 km · tank 55 l"
+  );
+  assert.equal(
+    translateText("Gasolina 95 · 7.9 l/100 km · depósito 50 l"),
+    "Petrol 95 · 7.9 l/100 km · tank 50 l"
+  );
+  const appJs = readFileSync(new URL("../src/app.js", import.meta.url), "utf8");
+  assert.match(appJs, /<span class="nm" data-no-i18n>/);
+  assert.match(appJs, /\(c\.custom \|\| c\.medio\) \? trText\(c\.name\) : c\.name/);
 });
 
 test("EN: historial del contador traduce Echó completo", () => {
