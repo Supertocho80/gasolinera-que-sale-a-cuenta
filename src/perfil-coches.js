@@ -320,3 +320,14 @@ export function limpiarPerfilAlSalir({ cars = [], storage = null } = {}) {
   }
   return out;
 }
+
+export function formatearMetaCoche(c, { fmt, tr = (s) => s, conDepositoLabel = true } = {}) {
+  const parts = [tr(c && c.fuel === "diesel" ? "Diésel" : "Gasolina 95")];
+  if (c && typeof c.mixed === "number" && Number.isFinite(c.mixed) && c.mixed > 0) {
+    parts.push((fmt ? fmt(c.mixed, 1) : String(c.mixed)) + " l/100 km");
+  }
+  if (c && typeof c.tank === "number" && Number.isFinite(c.tank) && c.tank > 0) {
+    parts.push((conDepositoLabel ? "depósito " : "") + c.tank + " l");
+  }
+  return parts.join(" · ");
+}

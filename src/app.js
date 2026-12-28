@@ -18,7 +18,7 @@ import { normalizarOrdenRanking, ordenarIndicesRanking, textoOrdenRanking } from
 import { classifyStep, precargarMixes, routeMix, routeSegments, routeSteps } from "./osrm.js";
 import { avisoSinDestino, directaEstimada, puntuar, reintentarFallidas, textoComparadas } from "./puntuacion.js";
 import { renderPanelDescuentos } from "./panel-descuentos.js";
-import { claveCoche, elegirIndiceTrasPerfil, esCocheGenerico, limpiarPerfilAlSalir } from "./perfil-coches.js";
+import { claveCoche, elegirIndiceTrasPerfil, esCocheGenerico, formatearMetaCoche, limpiarPerfilAlSalir } from "./perfil-coches.js";
 import { claveLineaRuta, claveListaMapa, crearCacheDescuento, crearCacheFiltrado } from "./perf-cache.js";
 import { decidirInicio, esAppAndroid, mensajeFalloGps, puedeLocalizarSolo } from "./permiso-ubicacion.js";
 import { checkStale, initPlanner, openHistory, restaurarPlanGuardado, syncPlannerSummary } from "./planner.js";
@@ -2123,8 +2123,7 @@ function syncGlobalCarBar() {
   var c = car();
   if (!info || !c) return;
   var carName = (c.custom || c.medio) ? trText(c.name) : c.name;
-  info.textContent = carName + " · " + trText(c.fuel === "diesel" ? "Diésel" : "Gasolina 95") +
-    " · " + fmt(c.mixed, 1) + " l/100 km · " + c.tank + " l";
+  info.textContent = carName + " · " + formatearMetaCoche(c, { fmt: fmt, tr: trText, conDepositoLabel: false });
 }
 
 function openCarModal() {
@@ -2141,7 +2140,7 @@ function renderCars() {
     return '<button type="button" class="car' + (c.custom ? " custom" : "") + '" data-i="' + i + '" aria-pressed="' + (i === state.carIdx) + '">' +
       '<span class="nm" data-no-i18n>' + esc(carName) + (c.custom ? " ✎" : "") + '</span>' +
       '<span class="meta">' + (c.custom ? "Pon tu combustible y tus consumos" :
-        (c.fuel === "diesel" ? "Diésel" : "Gasolina 95") + " · " + fmt(c.mixed, 1) + " l/100 km · depósito " + c.tank + " l") + "</span></button>";
+        formatearMetaCoche(c, { fmt: fmt, conDepositoLabel: true })) + "</span></button>";
   }).join("");
   Array.prototype.forEach.call($("cars").children, function (btn) {
     btn.addEventListener("click", function () {
@@ -2151,17 +2150,28 @@ function renderCars() {
     });
   });
   var c = car();
-  $("car-hint").textContent = c.custom
-    ? "Tu coche: " + (c.fuel === "diesel" ? "diésel" : "gasolina 95") + " · urbano " + fmt(c.city, 2) +
-      " · autovía " + fmt(c.hw, 2) + " · mixto " + fmt(c.mixed, 1) + " l/100 km (media) · depósito " + c.tank + " l."
-    : c.medio
-      ? "Combustible automático según el coche: " + (c.fuel === "diesel" ? "diésel" : "gasolina 95") +
-        ". Medias orientativas del parque español, no las de tu coche: ciudad " + fmt(c.city, 2) +
-        " · autovía " + fmt(c.hw, 2) + " · mixto " + fmt(c.mixed, 1) +
-        " l/100 km (depósito estimado). Para afinar usa «Mi coche»."
-      : "Combustible automático según el coche: " + (c.fuel === "diesel" ? "diésel" : "gasolina 95") +
-        ". Consumo ciudad " + fmt(c.city, 2) + " · autovía " + fmt(c.hw, 2) + " · mixto " + fmt(c.mixed, 1) +
-        " l/100 km. ¿No es el tuyo? Toca «Mi coche» y pon tus consumos.";
+  var hasNum = function (v) { return typeof v === "number" && isFinite(v) && v > 0; };
+  if (c.custom) {
+    var parts = ["Tu coche: " + (c.fuel === "diesel" ? "diésel" : "gasolina 95")];
+    if (hasNum(c.city)) parts.push("urbano " + fmt(c.city, 2));
+    if (hasNum(c.hw)) parts.push("autovía " + fmt(c.hw, 2));
+    if (hasNum(c.mixed)) parts.push("mixto " + fmt(c.mixed, 1) + " l/100 km (media)");
+    if (hasNum(c.tank)) parts.push("depósito " + c.tank + " l");
+    $("car-hint").textContent = parts.join(" · ") + ".";
+  } else if (c.medio) {
+    $("car-hint").textContent = "Combustible automático según el coche: " + (c.fuel === "diesel" ? "diésel" : "gasolina 95") +
+      ". Medias orientativas del parque español, no las de tu coche: ciudad " + fmt(c.city, 2) +
+      " · autovía " + fmt(c.hw, 2) + " · mixto " + fmt(c.mixed, 1) +
+      " l/100 km (depósito estimado). Para afinar usa «Mi coche».";
+  } else {
+    var cons = [];
+    if (hasNum(c.city)) cons.push("ciudad " + fmt(c.city, 2));
+    if (hasNum(c.hw)) cons.push("autovía " + fmt(c.hw, 2));
+    if (hasNum(c.mixed)) cons.push("mixto " + fmt(c.mixed, 1) + " l/100 km");
+    $("car-hint").textContent = "Combustible automático según el coche: " + (c.fuel === "diesel" ? "diésel" : "gasolina 95") +
+      (cons.length ? ". Consumo " + cons.join(" · ") : "") +
+      ". ¿No es el tuyo? Toca «Mi coche» y pon tus consumos.";
+  }
   updateSummaryLine();
 }
 function syncMyCar(opts) {
